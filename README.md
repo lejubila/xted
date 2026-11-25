@@ -208,7 +208,9 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
   Alt+C, Alt+W, Alt+R, Invio ed Esc; col browser dei file attivo: Invio apri, nuovo file, nuova cartella, rinomina, elimina, chiudi cartella,
   torna al testo, nascondi; con più cursori: prossima occorrenza, tutte, Esc un cursore; in uno
   snippet: Tab campo successivo, Esc; nel ridimensionamento dei pannelli: le frecce ed Esc. In base al
-  linguaggio si aggiungono: anteprima (Markdown), formatta e controlla (JSON), simboli e definizione
+  linguaggio si aggiungono: nel Markdown, dopo salva e apri, grassetto, corsivo, codice, link,
+  titolo, elenco e anteprima (con una selezione grassetto, corsivo, codice e link dopo copia e
+  taglia), formatta e controlla (JSON), simboli e definizione
   (codice). Quanti ne entrano, per importanza; un messaggio sta a sinistra e i tasti a destra. Se
   non entrano tutti si usano i nomi brevi (`^S`, `M-x`) per mostrarne di più; il pulsante cliccato
   resta in negativo finché non si rilascia. Dove stanno si sceglie con «Barra dei tasti» nella

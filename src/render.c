@@ -1083,6 +1083,7 @@ static size_t hint_key(Hint *h, size_t n, size_t max, uint32_t code, const char 
 static size_t context_hints(const Editor *e, Hint *h, size_t max)
 {
     size_t n = 0;
+    int md = e->doc->syn && strcmp(syn_name(e->doc->syn), "Markdown") == 0 && !e->doc->readonly;
 
     if (e->asking) {
         /* the answers, with the letter typed in the language of the interface (y for s) */
@@ -1148,6 +1149,13 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     if (edit_sel_active(e)) {
         n = hint_add(h, n, max, "copy", N_("copy"));
         n = hint_add(h, n, max, "cut", N_("cut"));
+        /* Markdown: the formatting works on the selection */
+        if (md) {
+            n = hint_add(h, n, max, "md_bold", N_("bold"));
+            n = hint_add(h, n, max, "md_italic", N_("italic"));
+            n = hint_add(h, n, max, "md_code", N_("code"));
+            n = hint_add(h, n, max, "md_link", N_("link"));
+        }
         n = hint_add(h, n, max, "comment", N_("comment"));
         n = hint_key(h, n, max, KEY_TAB, N_("indent"));
         n = hint_add(h, n, max, "cursor_next", N_("next occurrence"));
@@ -1168,7 +1176,15 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     {
         const char *lang = e->doc->syn ? syn_name(e->doc->syn) : "";
 
-        if (strcmp(lang, "Markdown") == 0) {
+        if (md) {
+            /* writing Markdown: open, then the formatting, before the keys of every file */
+            n = hint_add(h, n, max, "quick_open", N_("open"));
+            n = hint_add(h, n, max, "md_bold", N_("bold"));
+            n = hint_add(h, n, max, "md_italic", N_("italic"));
+            n = hint_add(h, n, max, "md_code", N_("code"));
+            n = hint_add(h, n, max, "md_link", N_("link"));
+            n = hint_add(h, n, max, "md_h1", N_("heading"));
+            n = hint_add(h, n, max, "md_list", N_("list"));
             n = hint_add(h, n, max, "md_preview", N_("preview"));
         } else if (strcmp(lang, "JSON") == 0) {
             n = hint_add(h, n, max, "json_format", N_("format"));
