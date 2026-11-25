@@ -1511,13 +1511,19 @@ static void test_mouse_borders(void)
     editor_free(&e);
 }
 
+/* A key, as the editor gets it. A scan of the project that the time limit of a keystroke cut
+ * short goes on in the editor while the user does not type (next_key): here it is taken to its
+ * end after each key, so that the suggestions do not depend on how busy the machine is. */
 static void kkey(Editor *e, uint32_t code, int mods)
 {
     Key k;
+    int guard = 0;
 
     k.code = code;
     k.mods = mods;
     editor_key(e, k);
+    while (e->comp.scanning && guard++ < 10000)
+        complete_resume(&e->comp, e->docs, e->ndocs, e->doc, e->cy, e->cx);
 }
 
 static void test_resize_mode(void)
