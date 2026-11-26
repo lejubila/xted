@@ -55,6 +55,10 @@ less install.sh
 sh install.sh
 ```
 
+Se installando altrove (per esempio con `sudo`) trova in `~/.local` un'installazione precedente,
+che avrebbe la precedenza nel menu e nel `PATH`, lo script lo segnala e dice come toglierla.
+`--uninstall` toglie anche i resti di un'installazione il cui binario è stato cancellato a mano.
+
 Gli stessi file si scaricano anche a mano dalla pagina delle
 [release](https://github.com/lejubila/xted/releases).
 

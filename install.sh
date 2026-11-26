@@ -68,7 +68,13 @@ refresh_desktop() {
 
 # ---- uninstall ------------------------------------------------------------
 if [ "$uninstall" = 1 ]; then
-    [ -e "$BIN/xted" ] || die "xted is not installed in $PREFIX (set PREFIX to the folder used)"
+    # what is left of an install is removed too, with the binary already deleted by hand
+    found=
+    for f in "$BIN/xted" "$APPS/xted.desktop" "$ICONS/scalable/apps/xted.svg" \
+        "$MAN/man1/xted.1" "$LANGDIR" "$DOLPHIN/xted.desktop" "$NEMO/xted.nemo_action"; do
+        [ -e "$f" ] && found=yes
+    done
+    [ -n "$found" ] || die "xted is not installed in $PREFIX (set PREFIX to the folder used)"
     rm -f "$BIN/xted" "$MAN/man1/xted.1" "$MAN/it/man1/xted.1"
     # xt only when it is our link
     if [ -L "$BIN/xt" ] && [ "$(readlink "$BIN/xt")" = xted ]; then
@@ -185,6 +191,20 @@ fi
 
 say "installed $("$BIN/xted" --version | head -n 1) in $BIN$also"
 [ -n "$desk" ] && say "in the menu of the applications too, and in \"Open with\" of the files"
+
+# an older install in the user's ~/.local comes before this one: its xted in PATH, its menu entry
+# over this one (hidden, if its xted is gone). With sudo the user is the one who called it.
+uhome=${HOME:-}
+if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && command -v getent >/dev/null 2>&1; then
+    uhome=$(getent passwd "$SUDO_USER" | cut -d: -f6) || uhome=
+fi
+if [ -n "$uhome" ] && ! [ "$uhome/.local" -ef "$PREFIX" ] &&
+    { [ -e "$uhome/.local/bin/xted" ] || [ -e "$uhome/.local/share/applications/xted.desktop" ]; }; then
+    say "warning: another install in $uhome/.local comes before this one (menu and PATH)."
+    say "to remove it, without sudo:"
+    printf '\n    curl -fsSL https://github.com/%s/releases/latest/download/install.sh | PREFIX="%s/.local" sh -s -- --uninstall\n\n' \
+        "$REPO" "$uhome"
+fi
 case ":${PATH:-}:" in
 *":$BIN:"*) ;;
 *)
