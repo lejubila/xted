@@ -81,6 +81,15 @@ Terminal su GNOME, Konsole su KDE, xfce4-terminal, mate-terminal), `x-terminal-e
 infine kitty, Alacritty, foot, WezTerm, Tilix, xterm. `XTED_DESKTOP=0` installa senza tutto
 questo; `--uninstall` lo toglie.
 
+Con **Ptyxis, kitty, Alacritty, foot e WezTerm** la finestra così aperta ha l'identità di xted
+(`io.github.lejubila.xted`): nella dock o nella barra delle applicazioni sta sotto l'icona di
+xted e non sotto quella del terminale, e il clic centrale (o «Nuova finestra») apre un altro
+xted. Vale quando il terminale è il predefinito di `xdg-terminal-exec`, quello del desktop o è
+indicato col solo nome in `terminal` o `$TERMINAL`; un comando con argomenti si usa com'è
+scritto. Con gli altri terminali, e per un xted lanciato da un terminale già aperto, l'icona
+resta quella del terminale. Dopo un aggiornamento GNOME può leggere la nuova voce solo alla
+sessione successiva.
+
 ### Windows
 
 xted gira anche su Windows 10 (1809 o successivo) e Windows 11, come un solo `xted.exe` senza

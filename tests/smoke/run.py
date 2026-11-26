@@ -784,11 +784,14 @@ def desktop_launcher():
     # fake terminals: they write how they were called; PATH has only them (never a real one)
     fake = b.path("fake")
     os.makedirs(fake)
-    for name in ("konsole", "xdg-terminal-exec", "myterm"):
+    def fake_term(name):
         with open(os.path.join(fake, name), "w") as f:
-            f.write("#!/bin/sh\n{ echo \"$(basename \"$0\")\"; for a in \"$@\"; do echo \"$a\"; done; pwd; } > %s\n"
-                    % b.path("called." + name))
+            f.write("#!/bin/sh\n{ echo %s; for a in \"$@\"; do echo \"$a\"; done; pwd; } > %s\n"
+                    % (name, b.path("called." + name)))
         os.chmod(os.path.join(fake, name), 0o755)
+
+    for name in ("konsole", "xdg-terminal-exec", "myterm"):
+        fake_term(name)
     env = dict(os.environ, XDG_CONFIG_HOME=b.cfg, XDG_STATE_HOME=b.state, XTED_IPC=b.path(".ipc.sock"),
                PATH=fake, XDG_CURRENT_DESKTOP="KDE")
     env.pop("TERMINAL", None)
@@ -810,7 +813,28 @@ def desktop_launcher():
     check("none open: the terminal is started (xdg-terminal-exec first)", c is not None and c[1] == EXE and
           c[2] == b.path("sub/b.txt") + ":3:1", (out, c))
     check("in the folder of the file", c is not None and os.path.realpath(c[3]) == os.path.realpath(b.path("sub")), c)
+    # its default terminal is one that can take the identity of xted: that one, started by us
+    ident = "io.github.lejubila.xted"
+    for name in ("ptyxis", "kitty", "alacritty", "foot", "wezterm"):
+        fake_term(name)
+    with open(os.path.join(fake, "xdg-terminal-exec"), "w") as f:
+        f.write("#!/bin/sh\n[ \"$1\" = --print-id ] && echo org.gnome.Ptyxis.desktop:new-window\n")
+    out = run("a.txt")
+    c = called("ptyxis")
+    check("the default of xdg-terminal-exec is ptyxis: a window with the identity of xted",
+          c is not None and c[1:5] == ["--standalone", "--gapplication-app-id=" + ident, "--", EXE], repr((out, c)))
     os.remove(os.path.join(fake, "xdg-terminal-exec"))
+    for name, words in (("kitty", ["--class", ident]), ("alacritty", ["--class", ident, "-e"]),
+                        ("foot", ["--app-id=" + ident]),
+                        ("wezterm", ["start", "--always-new-process", "--class", ident, "--"])):
+        b.write(".cfg/xted/config", "terminal = %s\n" % name)
+        run("a.txt")
+        c = called(name)
+        check("terminal = %s: its words for the identity of xted" % name,
+              c is not None and c[1:len(words) + 2] == words + [EXE], c)
+    b.write(".cfg/xted/config", "")
+    for name in ("ptyxis", "kitty", "alacritty", "foot", "wezterm"):
+        os.remove(os.path.join(fake, name))
     out = run("a.txt")
     c = called("konsole")
     check("then the terminal of the desktop (KDE: konsole -e)", c is not None and c[1] == "-e" and c[2] == EXE, c)

@@ -75,6 +75,8 @@ What the icon and "Open with" of the desktop run (xted.desktop): the files go to
 open, with no window of their own; when there is none, a terminal emulator is started with xted
 in it, in the folder of the first file (see
 .BR terminal ).
+With ptyxis, kitty, alacritty, foot and wezterm the window takes the identity of xted
+(io.github.lejubila.xted), so the dock shows it under the icon of xted.
 From a terminal it is as
 .BR \-\^\-remote .
 .PP
@@ -390,6 +392,8 @@ as a command (for example
 .B kitty
 or
 .BR "alacritty \-e" ).
+A name alone gets the same words xted would use for it; a command with arguments is used as it
+is, and so keeps the icon of the terminal.
 When it is not set: $TERMINAL, xdg-terminal-exec, the one of the desktop, x-terminal-emulator,
 then the usual ones.
 .TP

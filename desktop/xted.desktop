@@ -11,6 +11,16 @@ Icon=xted
 Exec=xted --desktop %F
 Terminal=false
 StartupNotify=false
+# the identity xted --desktop gives to the window of the terminal (APP_ID in src/launch.c): the
+# dock shows it under this icon
+StartupWMClass=io.github.lejubila.xted
+Actions=new-window;
 Categories=Utility;TextEditor;
 Keywords=text;editor;terminal;code;
 MimeType=text/plain;text/markdown;text/x-markdown;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-python;text/x-python3;text/x-script.python;application/x-shellscript;text/x-shellscript;text/javascript;application/javascript;application/x-javascript;text/x-typescript;application/typescript;application/json;application/x-yaml;application/yaml;text/x-yaml;application/toml;text/x-toml;text/x-php;application/x-php;text/css;text/html;text/xml;application/xml;text/x-java;text/x-csharp;text/x-go;text/x-rust;text/x-makefile;text/x-cmake;text/x-log;text/x-readme;text/x-sql;application/sql;text/x-ini;text/x-lua;text/x-ruby;text/x-perl;text/csv;text/x-diff;text/x-patch;application/x-desktop;
+
+# the middle click on the icon in the dock: without it the terminal would open a window of its own
+[Desktop Action new-window]
+Name=New Window
+Name[it]=Nuova finestra
+Exec=xted --desktop

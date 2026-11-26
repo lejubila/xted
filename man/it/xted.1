@@ -75,6 +75,8 @@ Quello che lanciano l'icona e «Apri con» del desktop (xted.desktop): i file va
 aperto, senza nessuna finestra in più; se non ce n'è uno, si avvia un emulatore di terminale con
 xted dentro, nella cartella del primo file (vedi
 .BR terminal ).
+Con ptyxis, kitty, alacritty, foot e wezterm la finestra prende l'identità di xted
+(io.github.lejubila.xted), così la dock la mostra sotto l'icona di xted.
 Da un terminale è come
 .BR \-\^\-remote .
 .PP
@@ -392,6 +394,8 @@ come comando (per esempio
 .B kitty
 oppure
 .BR "alacritty \-e" ).
+Un nome da solo riceve gli argomenti che xted userebbe per quel terminale; un comando con
+argomenti si usa com'è scritto, e quindi mantiene l'icona del terminale.
 Se non è indicato: $TERMINAL, xdg-terminal-exec, quello del desktop, x-terminal-emulator, poi i
 soliti.
 .TP
