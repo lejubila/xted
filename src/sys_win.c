@@ -1,10 +1,12 @@
 /* The calls of sys.h on Windows. Paths are given back with '/' (Windows takes both), so the rest
  * of the editor, which splits them at '/', needs no change. */
 
+#define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include "sys.h"
+#include "win/appid.h"
 
 #include <ctype.h>
 #include <direct.h>
@@ -96,6 +98,45 @@ static void env_dir(const char *name, const char *from)
     _putenv_s(name, buf);
 }
 
+/* Started by "xtedw --classic": the console window gets the identity of xted, and what the
+ * taskbar needs to start it again when pinned from the window. shell32 is loaded only here, so
+ * xted.exe imports nothing more. A window that refuses it just keeps the console's icon. */
+static void window_identity(void)
+{
+    typedef HRESULT (WINAPI *StoreFn)(HWND, REFIID, void **);
+    WCHAR dir[MAX_PATH], command[MAX_PATH + 32], icon[MAX_PATH + 32], flag[2], *slash;
+    HWND w = GetConsoleWindow();
+    IPropertyStore *s = NULL;
+    HMODULE shell;
+    StoreFn store;
+
+    if (!GetEnvironmentVariableW(XTED_APPID_ENV, flag, 2))
+        return;
+    /* not for what xted runs: another console is another window */
+    SetEnvironmentVariableW(XTED_APPID_ENV, NULL);
+    if (!w || !GetModuleFileNameW(NULL, dir, MAX_PATH) || !(slash = wcsrchr(dir, L'\\')))
+        return;
+    *slash = L'\0';
+    shell = LoadLibraryW(L"shell32.dll");
+    if (!shell)
+        return;
+    store = (StoreFn)(void *)GetProcAddress(shell, "SHGetPropertyStoreForWindow");
+    if (!store || FAILED(store(w, &appid_iid_store, (void **)&s)) || !s)
+        return;
+    /* joined by hand: swprintf would add the wide formatting to xted.exe, over 640 KB */
+    wcscpy(command, L"\"");
+    wcscat(command, dir);
+    wcscat(command, L"\\xtedw.exe\" --classic");
+    wcscpy(icon, dir);
+    wcscat(icon, L"\\xtedw.exe,0");
+    appid_set(s, APPID_RELAUNCH_COMMAND, command);
+    appid_set(s, APPID_RELAUNCH_NAME, L"xted");
+    appid_set(s, APPID_RELAUNCH_ICON, icon);
+    appid_set(s, APPID_ID, XTED_APPID);
+    IPropertyStore_Commit(s);
+    IPropertyStore_Release(s);
+}
+
 /* Files in binary mode, as on POSIX: the C library of Windows would otherwise write CR LF for
  * every LF and stop reading at Ctrl+Z. The line ends are the editor's business.
  * The folders of the user as the variables the editor reads on every system: the configuration
@@ -109,6 +150,7 @@ void sys_init(void)
     env_dir("XDG_CONFIG_HOME", "APPDATA");
     env_dir("XDG_STATE_HOME", "LOCALAPPDATA");
     env_dir("HOME", "USERPROFILE");
+    window_identity();
 }
 
 char *sys_getcwd(char *buf, size_t n)

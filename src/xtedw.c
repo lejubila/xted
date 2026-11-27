@@ -2,13 +2,21 @@
  * the windows subsystem, so no console appears when the files go to the xted already open (the
  * single instance, ipc.h); else it starts xted.exe, next to it, in a console of its own, in the
  * folder of the first file. Files chosen together make Explorer start one xtedw for each: the
- * first starts xted, the others wait for it and hand it theirs. It carries the icon. */
+ * first starts xted, the others wait for it and hand it theirs. It carries the icon.
+ * With --classic xted runs in the classic console (conhost.exe), whose window can take the
+ * identity of xted: the taskbar shows it with the icon of xted, which Windows Terminal does not
+ * allow. "--shortcut file.lnk [description]" makes the shortcut with that identity, for
+ * install.ps1: WScript.Shell cannot set it. */
 
+#define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include "ipc.h"
+#include "win/appid.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -105,10 +113,49 @@ static void slashes(char *p)
             *p = '/';
 }
 
-/* Starts xted.exe (next to this program) with the files, in a new console. */
-static int start_xted(const WCHAR *const *files, int n)
+/* The shortcut of the classic console: this program with --classic, the icon, the identity. */
+static HRESULT make_shortcut(const WCHAR *file, const WCHAR *description)
 {
-    WCHAR exe[MAX_PATH], dir[MAX_PATH], *slash, *line;
+    WCHAR self[MAX_PATH], home[MAX_PATH];
+    IShellLinkW *link = NULL;
+    IPropertyStore *store = NULL;
+    IPersistFile *disk = NULL;
+    HRESULT hr;
+
+    if (!GetModuleFileNameW(NULL, self, MAX_PATH))
+        return E_FAIL;
+    hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW,
+                          (void **)&link);
+    if (FAILED(hr))
+        return hr;
+    IShellLinkW_SetPath(link, self);
+    IShellLinkW_SetArguments(link, L"--classic");
+    IShellLinkW_SetIconLocation(link, self, 0);
+    IShellLinkW_SetDescription(link, description);
+    if (GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH))
+        IShellLinkW_SetWorkingDirectory(link, home);
+    hr = IShellLinkW_QueryInterface(link, &appid_iid_store, (void **)&store);
+    if (SUCCEEDED(hr)) {
+        hr = appid_set(store, APPID_ID, XTED_APPID);
+        if (SUCCEEDED(hr))
+            hr = IPropertyStore_Commit(store);
+        IPropertyStore_Release(store);
+    }
+    if (SUCCEEDED(hr))
+        hr = IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&disk);
+    if (SUCCEEDED(hr)) {
+        hr = IPersistFile_Save(disk, file, TRUE);
+        IPersistFile_Release(disk);
+    }
+    IShellLinkW_Release(link);
+    return hr;
+}
+
+/* Starts xted.exe (next to this program) with the files, in a new console: the default one of
+ * Windows, or the classic one. */
+static int start_xted(const WCHAR *const *files, int n, int classic)
+{
+    WCHAR exe[MAX_PATH], dir[MAX_PATH], host[MAX_PATH], *slash, *line;
     size_t len = 0, cap;
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -121,11 +168,19 @@ static int start_xted(const WCHAR *const *files, int n)
     if (!slash)
         return -1;
     wcscpy(slash + 1, L"xted.exe");
-    cap = wcslen(exe) + 8;
+    host[0] = L'\0';
+    if (classic) {
+        if (!GetSystemDirectoryW(host, MAX_PATH - 16))
+            return -1;
+        wcscat(host, L"\\conhost.exe");
+    }
+    cap = wcslen(host) + wcslen(exe) + 8;
     for (i = 0; i < n; i++)
         cap += wcslen(files[i]) + 4;
     line = xmalloc(cap * sizeof *line);
-    len += (size_t)swprintf(line, cap, L"\"%ls\"", exe);
+    if (classic)
+        len += (size_t)swprintf(line, cap, L"\"%ls\" ", host);
+    len += (size_t)swprintf(line + len, cap - len, L"\"%ls\"", exe);
     for (i = 0; i < n; i++)
         len += (size_t)swprintf(line + len, cap - len, L" \"%ls\"", files[i]);
     /* the folder of the first file (that folder, for one), else the user's */
@@ -145,7 +200,10 @@ static int start_xted(const WCHAR *const *files, int n)
         dir[0] = L'\0';
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
-    if (!CreateProcessW(exe, line, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, dir[0] ? dir : NULL, &si, &pi)) {
+    /* conhost.exe makes the window itself, and passes the variable on to xted.exe */
+    SetEnvironmentVariableW(XTED_APPID_ENV, classic ? L"1" : NULL);
+    if (!CreateProcessW(classic ? host : exe, line, NULL, NULL, FALSE, classic ? 0 : CREATE_NEW_CONSOLE,
+                        NULL, dir[0] ? dir : NULL, &si, &pi)) {
         free(line);
         return -1;
     }
@@ -157,7 +215,7 @@ static int start_xted(const WCHAR *const *files, int n)
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
-    int argc, i, n = 0, waited;
+    int argc, i, n = 0, waited, classic = 0;
     WCHAR **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const WCHAR **files;
     IpcFile *f;
@@ -169,13 +227,25 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     (void)show;
     if (!argv)
         return 1;
+    if (argc >= 3 && wcscmp(argv[1], L"--shortcut") == 0) {
+        HRESULT hr = CoInitialize(NULL);
+
+        if (SUCCEEDED(hr)) {
+            hr = make_shortcut(argv[2], argc > 3 ? argv[3] : L"xted");
+            CoUninitialize();
+        }
+        return FAILED(hr);
+    }
     files = xmalloc((size_t)argc * sizeof *files);
     f = xmalloc((size_t)argc * sizeof *f);
     for (i = 1; i < argc; i++) {
         WCHAR full[MAX_PATH];
 
-        if (argv[i][0] == L'-')
+        if (argv[i][0] == L'-') {
+            if (wcscmp(argv[i], L"--classic") == 0)
+                classic = 1;
             continue;
+        }
         if (!GetFullPathNameW(argv[i], MAX_PATH, full, NULL))
             continue;
         f[n].path = utf8(full);
@@ -198,7 +268,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                 return 0;
         }
     }
-    if (start_xted(files, n) < 0) {
+    if (start_xted(files, n, classic) < 0) {
         MessageBoxW(NULL, L"Cannot start xted.exe: it must be in the folder of xtedw.exe.", L"xted",
                     MB_ICONERROR);
         return 1;

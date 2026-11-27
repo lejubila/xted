@@ -12,6 +12,9 @@
 #   $env:XTED_URL = 'url'         where the release files are (a mirror; default: GitHub)
 #   $env:XTED_UNINSTALL = '1'     removes what it installs
 #   $env:XTED_DESKTOP = '0'       without the Start menu, "Open with" and the menu of the files
+#   $env:XTED_CLASSIC = '1'       the desktop opens xted in the classic console, with the icon of
+#                                 xted on the taskbar ('0': back to Windows' default terminal;
+#                                 without it an update keeps what was chosen)
 # or, with the script saved: .\install.ps1 [-Uninstall]
 #
 # Everything is in a function and an error is an exception: through "| iex" an exit would close
@@ -61,9 +64,49 @@ function Send-AssocChanged {
     } catch { }
 }
 
+# the classic console: asked now, or what the last install chose
+function Get-Classic {
+    if ($env:XTED_CLASSIC -eq '1') { return $true }
+    if ($env:XTED_CLASSIC -eq '0') { return $false }
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$Classes\Applications\xtedw.exe\shell\open\command")
+    if (-not $k) { return $false }
+    $c = [string]$k.GetValue('')
+    $k.Close()
+    return $c.Contains(' --classic ')
+}
+
 function Install-Desktop($w) {
     $it = (Get-UICulture).TwoLetterISOLanguageName -eq 'it'
-    $open = "`"$w`" `"%1`""
+    $desc = 'Text editor for the terminal'
+    if ($it) { $desc = 'Editor di testo nel terminale' }
+    $classic = Get-Classic
+    # the xtedw.exe of an older release would take "--shortcut file" for a file to open
+    if ($classic -and -not [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($w)).Contains('--shortcut')) {
+        Say 'this version has no classic console: the default terminal is used'
+        $classic = $false
+    }
+    # the Start menu: made anew, a shortcut loaded and saved again keeps what it had
+    Remove-Item -Force $Link -ErrorAction SilentlyContinue
+    if ($classic) {
+        # only xtedw.exe can give the shortcut the identity of the window
+        $p = Start-Process -FilePath $w -ArgumentList "--shortcut `"$Link`" `"$desc`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0 -or -not (Test-Path $Link)) {
+            Say 'cannot make the shortcut of the classic console: the default terminal is used'
+            $classic = $false
+        }
+    }
+    if (-not $classic) {
+        $sh = New-Object -ComObject WScript.Shell
+        $lnk = $sh.CreateShortcut($Link)
+        $lnk.TargetPath = $w
+        $lnk.IconLocation = "$w,0"
+        $lnk.WorkingDirectory = $env:USERPROFILE
+        $lnk.Description = $desc
+        $lnk.Save()
+    }
+    $run = "`"$w`""
+    if ($classic) { $run = "`"$w`" --classic" }
+    $open = "$run `"%1`""
     # "Open with": xted among the programs of the text files (the default is the user's choice:
     # Windows lets no program take it by itself)
     Set-Reg 'Applications\xtedw.exe' 'FriendlyAppName' 'xted'
@@ -84,18 +127,13 @@ function Install-Desktop($w) {
     for ($i = 0; $i -lt 3; $i++) {
         Set-Reg $Menu[$i] '' $labels[$i]
         Set-Reg $Menu[$i] 'Icon' "`"$w`",0"
-        Set-Reg "$($Menu[$i])\command" '' "`"$w`" `"$($what[$i])`""
+        Set-Reg "$($Menu[$i])\command" '' "$run `"$($what[$i])`""
     }
-    # the Start menu
-    $sh = New-Object -ComObject WScript.Shell
-    $lnk = $sh.CreateShortcut($Link)
-    $lnk.TargetPath = $w
-    $lnk.IconLocation = "$w,0"
-    $lnk.WorkingDirectory = $env:USERPROFILE
-    $lnk.Description = 'Text editor for the terminal'
-    if ($it) { $lnk.Description = 'Editor di testo nel terminale' }
-    $lnk.Save()
     Send-AssocChanged
+    if ($classic) {
+        if ($it) { Say 'dal desktop xted si apre nella console classica, con la sua icona sulla barra ($env:XTED_CLASSIC = ''0'' per tornare indietro)' }
+        else { Say 'from the desktop xted opens in the classic console, with its icon on the taskbar ($env:XTED_CLASSIC = ''0'' to go back)' }
+    }
 }
 
 function Remove-Desktop {

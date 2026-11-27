@@ -127,6 +127,22 @@ piano (nella console classica; Windows Terminal la lascia dov'è); se no, `xtedw
 nuova console con xted nella cartella del file. Più file scelti insieme vanno nello stesso xted.
 `$env:XTED_DESKTOP = '0'` installa senza tutto questo; la disinstallazione lo toglie.
 
+Con Windows Terminal (il predefinito di Windows 11), sulla barra delle applicazioni c'è l'icona
+del terminale, e non si può cambiare. Per avere quella di xted, anche agganciata alla barra, si
+installa scegliendo la **console classica** per quello che si apre dal desktop:
+
+```
+$env:XTED_CLASSIC = '1'; irm https://github.com/lejubila/xted/releases/latest/download/install.ps1 | iex
+```
+
+Menu Start, «Apri con» e «Apri con xted» lanciano allora `xtedw.exe --classic`, che apre xted in
+`conhost.exe`: la finestra ha l'identità di xted, l'icona agganciata la riunisce e il clic
+centrale (o `Maiusc`+clic) apre un altro xted. Si rinuncia alle schede e all'aspetto di Windows
+Terminal (font e colori sono quelli della console classica). La scelta resta negli
+aggiornamenti; `$env:XTED_CLASSIC = '0'` torna al terminale predefinito. Un'icona già agganciata
+va tolta e rimessa dal menu Start dopo aver cambiato scelta. Un `xted` scritto in un terminale
+già aperto non cambia.
+
 Su Windows:
 
 - la configurazione è in `%APPDATA%\xted` (`config`, `syntax\`, `themes\`, `lang\`), la sessione

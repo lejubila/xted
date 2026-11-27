@@ -110,8 +110,9 @@ $(BUILD)/%.o: src/%.c
 	@mkdir -p $(BUILD)
 	$(CC) $(ALLFLAGS) -c -o $@ $<
 
-# Windows: the manifest (UTF-8 code page) into the program
-$(BUILD)/xted_res.o: src/win/xted.rc src/win/xted.manifest
+# Windows: the manifest (UTF-8 code page) and the icon into the program (the classic console
+# shows the icon of the program it runs)
+$(BUILD)/xted_res.o: src/win/xted.rc src/win/xted.manifest desktop/xted.ico
 	@mkdir -p $(BUILD)
 	cd src/win && $(WINDRES) xted.rc -O coff -o $(CURDIR)/$@
 
@@ -121,9 +122,9 @@ $(BUILD)/xtedw_res.o: src/win/xtedw.rc src/win/xted.manifest desktop/xted.ico
 	@mkdir -p $(BUILD)
 	cd src/win && $(WINDRES) xtedw.rc -O coff -o $(CURDIR)/$@
 
-$(BUILD)/xtedw.exe: src/xtedw.c src/ipc.c src/ipc_win.c $(BUILD)/xtedw_res.o
+$(BUILD)/xtedw.exe: src/xtedw.c src/ipc.c src/ipc_win.c src/win/appid.h $(BUILD)/xtedw_res.o
 	$(CC) $(WARN) $(DEFS) $(CFLAGS) -Isrc -mwindows -o $@ src/xtedw.c src/ipc.c src/ipc_win.c \
-	    $(BUILD)/xtedw_res.o $(LDFLAGS) -lshell32
+	    $(BUILD)/xtedw_res.o $(LDFLAGS) -lshell32 -lole32 -luuid
 	$(STRIP) -s $@
 
 # on Windows with the program's manifest: the tests run with its UTF-8 code page
