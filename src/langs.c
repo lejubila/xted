@@ -34,7 +34,7 @@
  *                             followed by a blank; sp = START at line start or after a blank; w =
  *                             START is a whole word (in any case with nocase); var = the
  *                             variables inside get the class variable, of these KINDS: $
- *                             ($x ${x} $(x)), T (${x} only), P ({$x}), K ($x ${x}), \ (\(x)),
+ *                             ($x ${x} $(x); c: $(x) is code), T (${x} only), P ({$x}), K ($x ${x}), \ (\(x)),
  *                             { ({x}, {{ is not), # (#{x} #@x), % (%x% %1 %~dp0 %%i), ! (!x!).
  *                             The first region
  *                             that matches wins.
@@ -296,7 +296,7 @@ static const char *const lang_shell[] = {
         "continue pwd true false",
     "region variable ${ }",
     "region comment # $",
-    "region string \" \" ml esc=\\ var=$",
+    "region string \" \" ml esc=\\ var=$c",
     "region string ' ' ml",
     "sigil variable $",
     "number",
@@ -967,9 +967,9 @@ static const char *const lang_powershell[] = {
         "-cnotmatch -creplace -csplit -ieq -ine -ilike -imatch -ireplace",
     "region comment <# #> ml",
     "region comment # $",
-    "region string @\" \"@ ml var=$",
+    "region string @\" \"@ ml var=$c",
     "region string @' '@ ml",
-    "region string \" \" ml esc=` var=$",
+    "region string \" \" ml esc=` var=$c",
     "region string ' ' ml",
     "sigil variable $ scope",
     "dashwords function constant",

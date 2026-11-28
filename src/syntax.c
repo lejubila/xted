@@ -596,9 +596,14 @@ static void fill(uint8_t *cls, size_t a, size_t b, uint8_t c)
 }
 
 /* Returns the offset just past the end of the region, searching from `from`. */
-static size_t find_end(const Region *r, const char *s, size_t len, size_t from, int *closed)
+static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, size_t to,
+                     size_t *skip, size_t *code);
+
+/* syn: for a region with var=, whose interpolations are skipped ("${m["k"]}" goes on). */
+static size_t find_end(const Syntax *syn, const Region *r, const char *s, size_t len, size_t from,
+                       int *closed)
 {
-    size_t i = from;
+    size_t i = from, n, skip, code;
 
     if (!r->end) {
         *closed = 1;
@@ -609,6 +614,10 @@ static size_t find_end(const Region *r, const char *s, size_t len, size_t from, 
         return from;
     }
     while (i < len) {
+        if (r->var && (n = var_at(syn, r->var, s, i, len, &skip, &code)) > 0) {
+            i += n;
+            continue;
+        }
         if (r->esc && s[i] == r->esc) {
             i += 2;
             continue;
@@ -648,30 +657,42 @@ static size_t name_end(const char *t, size_t j, size_t to)
  * T ${..} only  (JavaScript's templates)    P {$..}  (PHP)    K $name ${..}  (Kotlin)
  * \ \(..)  (Swift: before the escape character, which it is too)
  * { {..}, {{ and }} are plain  (Python's f-strings, C#'s $"")    # #{..} #@x  (Ruby)
- * % %x% %1 %* %~dp0 %%i  (Batch; %% is plain)    ! !x!  (Batch's delayed expansion) */
+ * % %x% %1 %* %~dp0 %%i  (Batch; %% is plain)    ! !x!  (Batch's delayed expansion)
+ * c  with $: $(..) is a command, code  (shell, PowerShell; Makefile's $(CC) is a variable)
+ * Code inside (*code: where it starts, from t[i]; it ends before the last byte; 0: none): T, P,
+ * K's ${..}, \(..), {..}, #{..}, and $(..) with c. */
 static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, size_t to,
-                     size_t *skip)
+                     size_t *skip, size_t *code)
 {
     char c = t[i], d = i + 1 < to ? t[i + 1] : '\0';
     size_t j;
 
     *skip = 1;
-    if (c == '\\')
+    *code = 0;
+    if (c == '\\') {
+        *code = 2;
         return d == '(' && strchr(k, '\\') && (j = close_of(t, i + 1, to, '(', ')')) ? j - i : 0;
+    }
     if (!c || !strchr(k, c)) {
+        *code = 2;
         if (c == '$' && d == '{' && strchr(k, 'T'))
             return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+        *code = 1;
         if (c == '{' && d == '$' && strchr(k, 'P'))
             return (j = close_of(t, i, to, '{', '}')) ? j - i : 0;
+        *code = 0;
         if (c == '$' && strchr(k, 'K')) {
+            *code = 2;
             if (d == '{')
                 return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+            *code = 0;
             return isalpha((uint8_t)d) || d == '_' ? name_end(t, i + 1, to) - i : 0;
         }
         return 0;
     }
     switch (c) {
     case '$':
+        *code = d == '(' && strchr(k, 'c') ? 2 : 0;
         if (d == '{' || d == '(')
             return (j = close_of(t, i + 1, to, d, d == '{' ? '}' : ')')) ? j - i : 0;
         if (isalpha((uint8_t)d) || d == '_') {
@@ -687,10 +708,13 @@ static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, si
             *skip = 2;
             return 0;
         }
+        *code = 1;
         return c == '{' && (j = close_of(t, i, to, '{', '}')) ? j - i : 0;
     case '#':
+        *code = 2;
         if (d == '{')
             return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+        *code = 0;
         if (d == '@' || d == '$') {
             j = i + 2 + (i + 2 < to && t[i + 2] == '@');
             return j < to && (isalpha((uint8_t)t[j]) || t[j] == '_') ? name_end(t, j, to) - i : 0;
@@ -733,22 +757,28 @@ static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, si
     }
 }
 
-/* The variables in t[from, to), the text of a region with var= (escaped characters skipped). */
-static void fill_vars(const Syntax *s, const Region *r, const char *t, size_t from, size_t to,
+static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t len,
+                          uint8_t *cls, int depth);
+
+/* The variables in t[from, to), the text of a region with var= (escaped characters skipped):
+ * their delimiters get the class variable, the code inside is colored as the language. */
+static void fill_vars(Syntax *s, const Region *r, const char *t, size_t from, size_t to,
                       uint8_t *cls)
 {
-    size_t i = from, n, skip;
+    size_t i = from, n, skip, code;
 
     if (!cls || !r->var)
         return;
     while (i < to) {
-        n = var_at(s, r->var, t, i, to, &skip);
+        n = var_at(s, r->var, t, i, to, &skip, &code);
         if (!n && r->esc && t[i] == r->esc) {
             i += 2;
             continue;
         }
         if (n) {
             fill(cls, i, i + n, SC_VARIABLE);
+            if (code && n > code + 1)
+                line_impl(s, 0, t + i + code, n - code - 1, cls + i + code, 1);
             i += n;
         } else {
             i += skip;
@@ -813,9 +843,6 @@ static Syntax *embed_sub(Region *r)
     }
     return r->sub;
 }
-
-static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t len,
-                          uint8_t *cls, int depth);
 
 /* Classifies text[*pi..] as the language embedded by region k, up to its end token (taken
  * from the first occurrence in the line). Returns 0 when the end was found, else the state
@@ -1011,7 +1038,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
     } else if (st) {
         const Region *r = &s->reg[st - 1];
         int closed;
-        size_t e = find_end(r, text, len, 0, &closed);
+        size_t e = find_end(s, r, text, len, 0, &closed);
 
         fill(cls, 0, e, r->cls);
         fill_vars(s, r, text, 0, closed ? e - r->el : e, cls);
@@ -1077,7 +1104,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
                 continue;
             if (r->ns && (i + r->sl >= len || text[i + r->sl] == ' ' || text[i + r->sl] == '\t'))
                 continue;
-            e = find_end(r, text, len, i + r->sl, &closed);
+            e = find_end(s, r, text, len, i + r->sl, &closed);
             {
                 /* strkey: a string followed by ":" is a key ("name": in JSON) */
                 uint8_t rc = r->cls;
@@ -1101,7 +1128,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
         if (matched)
             continue;
         if (s->vars) {
-            size_t skip, n = var_at(s, s->vars, text, i, len, &skip);
+            size_t skip, code, n = var_at(s, s->vars, text, i, len, &skip, &code);
 
             if (n || skip > 1) {        /* skip > 1: Batch's %% is a plain % */
                 fill(cls, i, i + (n ? n : skip), n ? SC_VARIABLE : SC_NORMAL);

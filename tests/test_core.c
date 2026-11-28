@@ -1021,11 +1021,13 @@ static void test_syntax_more(void)
         syn_free(f);
     }
     CLS(kt, st, "@Composable fun greet(name: String): Unit {", "ppppppppppp.kkk.fffff.....o.TTTTTT.o.TTTT..");
-    CLS(kt, st, "val s = \"Hi $name, ${a.b} \\$no\"", "kkk...o.ssssvvvvvssvvvvvvssssss");
+    CLS(kt, st, "val s = \"Hi $name, ${a.b} \\$no\"", "kkk...o.ssssvvvvvssvv...vssssss");
     CLS(kt, st, "/* c */ x?.let { null }", "ccccccc..o.......CCCC..");
     CLS(sw, st, "@State var count: Int = 0", "pppppp.kkk......o.TTT.o.n");
-    CLS(sw, st, "let s = \"Hi \\(name) \\n \\(a + b)\"", "kkk...o.ssssvvvvvvvssssvvvvvvvvs");
+    CLS(sw, st, "let s = \"Hi \\(name) \\n \\(a + b)\"", "kkk...o.ssssvv....vssssvv..o..vs");
     CLS(sw, st, "#if DEBUG", "ppppppppp");
+    CLS(kt, st, "val s = \"${map[\"k\"] ?: 0} ok\"", "kkk...o.svv....sss..oo.nvssss");
+    CLS(sw, st, "let t = \"\\(String(x)) items\"", "kkk...o.svvTTTTTT...vsssssss");
     CLS(pl, st, "my ($x, @list, %h) = (1, 2);", "kk..vv..vvvvv..vv..o..n..n..");
     CLS(pl, st, "print \"Hi $name\\n\" if $x eq 'a';", "fffff.ssssvvvvvsss.kk.vv.kk.sss.");
     CLS(pl, st, "=head1 NAME", "ccccccccccc");
@@ -1086,7 +1088,7 @@ static void test_syntax_vars(void)
     CLS(ps, st, "gci -Path $env:TEMP -Recurse | ? { $_.Length -gt 1kb }",
         "....CCCCC.vvvvvvvvv.CCCCCCCC.o.....vv........ooo.nnn..");
     CLS(ps, st, "$x = \"Hi $name, $($a.b) ${env:T} `$no\"",
-        "vv.o.ssssvvvvvssvvvvvvvsvvvvvvvvssssss");
+        "vv.o.ssssvvvvvssvvvv..vsvvvvvvvvssssss");
     CLS(ps, st, "$s = 'no $var'", "vv.o.sssssssss");
     CLS(ps, st, "if ($TRUE -and -not $false) {}", "kk..CCCCC.oooo.oooo.CCCCCC....");
     CLS(ps, st, "$h = @\"", "vv.o.ss");
@@ -1095,19 +1097,28 @@ static void test_syntax_vars(void)
     CHECK(st == 0);
 
     CLS(sh, st, "echo \"$HOME/x ${a:-b} $(date) $1 \\$no $\"",
-        "TTTT.svvvvvsssvvvvvvvsvvvvvvvsvvssssssss");
+        "TTTT.svvvvvsssvvvvvvvsvv....vsvvssssssss");
     CLS(sh, st, "echo '$no'", "TTTT.sssss");
-    CLS(php, st, "$s = \"a $b {$c->d} \\$no\";", "vv.o.sssvvsvvvvvvvssssss.");
+    CLS(php, st, "$s = \"a $b {$c->d} \\$no\";", "vv.o.sssvvsvvvoo.vssssss.");
     CLS(php, st, "$t = 'no $x';", "vv.o.sssssss.");
-    CLS(py, st, "x = f\"a {b} {{no}} {c:>3}\"", "..o.ssssvvvssssssssvvvvvvs");
+    CLS(py, st, "x = f\"a {b} {{no}} {c:>3}\"", "..o.ssssv.vssssssssv.oonvs");
     CLS(py, st, "y = \"no {b}\"", "..o.ssssssss");
     CLS(py, st, "if f(x): elif\"\"", "kk.f...o.kkkkss");    /* f" only as a prefix */
-    CLS(js, st, "s = `a ${b} $c`", "..o.sssvvvvssss");
+    CLS(js, st, "s = `a ${b} $c`", "..o.sssvv.vssss");
     CLS(js, st, "t = \"${no}\"", "..o.sssssss");
-    CLS(cs, st, "var s = $\"a {b} {{no}}\";", "kkk...o.ssssvvvssssssss.");
-    CLS(rb, st, "s = \"a #{b} #@c\"", "..o.sssvvvvsvvvs");
+    CLS(cs, st, "var s = $\"a {b} {{no}}\";", "kkk...o.ssssv.vssssssss.");
+    CLS(rb, st, "s = \"a #{b} #@c\"", "..o.sssvv.vsvvvs");
     CLS(rb, st, "t = 'no #{x}'", "..o.sssssssss");
     CLS(mk, st, "X = \"$(CC) $@\" '$(LD)'", "..o.svvvvvsvvs.svvvvvs");
+    /* the code inside is colored as the language, and its quotes do not end the string */
+    CLS(sh, st, "x=\"$(echo \"a b\" | wc -c) done\"", ".osvvTTTT.sssss.o......vssssss");
+    CLS(py, st, "y = f\"{d['k'] + 1:>3} x\"", "..o.ssv..sss..o.noonvsss");
+    CLS(js, st, "t = `n: ${items.map(i => i * 2).join(\", \")}`",
+        "..o.ssssvv......fff...oo...o.n..ffff.ssss.vs");
+    CLS(rb, st, "s = \"#{name.upcase if ok} !\"", "..o.svv............kk...vsss");
+    CLS(ps, st, "\"Count: $($list.Count + 1)\"", "ssssssssvvvvvvv.......o.nvs");
+    CLS(mk, st, "X = \"$(CC) ${LD}\"", "..o.svvvvvsvvvvvs");     /* variables, not code */
+    CHECK(st == 0);
 
     /* the comment of Batch is rem, taken back in any case but not from a word */
     ed_load(&e, "echo a\nREM b\nremove");

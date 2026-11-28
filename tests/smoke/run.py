@@ -228,7 +228,7 @@ def windows_scripts():
     b.write("g.ini", "; note\n[core]\n")
     for name, lang, word in (("a.bat", "Batch", b"%~dp0"), ("b.ps1", "PowerShell", b"$name"),
                              ("c.lua", "Lua", None), ("d.kt", "Kotlin", b"$who"),
-                             ("e.swift", "Swift", b"\\(who)"), ("f.pl", "Perl", b"$who"), ("g.ini", "INI", None)):
+                             ("e.swift", "Swift", b"\\("), ("f.pl", "Perl", b"$who"), ("g.ini", "INI", None)):
         r = b.run([name], env={"COLORTERM": "truecolor"})
         check("%s: the language is %s" % (name, lang), lang in r.screen().text(), r.screen().lines()[-2])
         if word:

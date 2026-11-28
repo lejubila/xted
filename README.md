@@ -359,7 +359,10 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   PowerShell, PHP (anche `{$x}`), Perl, Makefile, Dockerfile e Dotenv; `$x` e `${x}` in Kotlin;
   `\(x)` in Swift; `${x}` nei template di
   JavaScript/TypeScript; `{x}` nelle f-string di Python e nelle stringhe `$"…"` di C#; `#{x}` in
-  Ruby; `%x%`, `%1`, `%~dp0`, `%%i` e `!x!` in Batch (anche fuori dalle stringhe). In Batch i
+  Ruby; `%x%`, `%1`, `%~dp0`, `%%i` e `!x!` in Batch (anche fuori dalle stringhe). Il codice
+  dentro `${…}` (JavaScript/TypeScript, Kotlin), `{…}`, `#{…}`, `\(…)` e `$(…)` (Shell, PowerShell)
+  è colorato come il resto del linguaggio, e le sue virgolette non chiudono la stringa
+  (`"${m["k"]}"`, `"$(echo "a b")"`). In Batch i
   commenti sono `rem` (in ogni maiuscola) e `::`, le etichette `:nome` sono elencate da Ctrl+T;
   in PowerShell sono colorati i cmdlet (`Get-ChildItem`), gli operatori (`-eq`, `-like`), i
   parametri (`-Recurse`), i commenti `<# … #>` e le here-string `@" … "@`. I file `.env`, `.env.local`, `.env.example`, `.env.production`
