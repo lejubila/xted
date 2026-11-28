@@ -920,9 +920,9 @@ salvataggio delle impostazioni, comandi e comportamento dell'editor senza termin
 
 Versione 0.15.0 (`src/version.h`).
 
-Le fasi 1–9 della roadmap di `SPEC.md` sono completate: nucleo, editing, sintassi,
-multifile, ricerca, produttività, strumenti, configurazione e rifiniture. Resta fuori il
-client LSP (opzionale). La guida è sempre a portata di `F1`.
+Le fasi della roadmap di `SPEC.md` sono completate: nucleo, editing, sintassi, multifile,
+ricerca, produttività, strumenti e, della fase avanzata, mouse e linguaggi aggiuntivi. Restano
+il client LSP (opzionale) e le altre voci segnate *(da fare)* in `SPEC.md`. La guida è sempre a portata di `F1`.
 
 ## Licenza
 

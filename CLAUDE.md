@@ -134,4 +134,4 @@ make install         # in $(PREFIX)/bin (predefinito /usr/local): xted e il coll
 2. Prima di scrivere codice, proporre un piano (file coinvolti, strutture dati) e aspettare l'ok.
 3. A fine fase: compilare senza warning, eseguire i test (anche con `make SAN=1`) e `make smoke`, provare l'editor in un terminale. Una funzione nuova visibile a schermo ha il suo scenario in `tests/smoke/run.py`.
 4. Poi commit Git, solo su richiesta esplicita dell'utente.
-5. Le decisioni ancora aperte in `SPEC.md` (nome, scorciatoie predefinite) non si decidono da soli: chiedere.
+5. Le scelte che `SPEC.md` non prende (nuove funzioni, scorciatoie predefinite, limiti) non si decidono da soli: chiedere. Una funzione realizzata perde il segno *(da fare)* in `SPEC.md`.
