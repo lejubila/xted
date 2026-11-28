@@ -3954,6 +3954,8 @@ static void test_theme_list(void)
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
         CHECK(theme_by_name(names[i]) == (int)i);
         CHECK(theme_get(i)->has_bg == (i > 0));        /* only dark leaves the terminal's */
+        /* the operators (= < -> +) stand out from the text */
+        CHECK(memcmp(&theme_get(i)->cls[SC_OPERATOR], &theme_get(i)->fg, sizeof(Rgb)) != 0);
     }
 
     ed_load(&e, "x");
