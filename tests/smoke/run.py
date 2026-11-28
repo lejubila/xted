@@ -241,7 +241,7 @@ def theme_list():
     r.type(alt("t"))
     t = r.screen().text()
     check("Alt+T lists the themes", all(n in t for n in ("dark", "light", "nord", "dracula",
-          "gruvbox-dark", "contrast", "gruvbox-light", "github-light", "solarized-light")), t[-600:])
+          "gruvbox-dark", "contrast", "dos-blue", "gruvbox-light", "github-light", "solarized-light")), t[-600:])
     r.type(DOWN, DOWN)
     check("the highlighted theme is shown at once", corner() == (46, 52, 64), repr(corner()))
     r.type(ESC)

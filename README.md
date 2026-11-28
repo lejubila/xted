@@ -852,6 +852,7 @@ conservarla c'è «Salva le impostazioni…», o la chiave `theme` del file di c
 | `dracula` | scuro, colori vivaci |
 | `gruvbox-dark` | scuro, toni caldi |
 | `contrast` | nero con colori netti, per la massima leggibilità |
+| `dos-blue` | sfondo blu e barre grigie, come gli editor del DOS (QuickBASIC, EDIT) |
 | `gruvbox-light` | chiaro, color crema |
 | `github-light` | chiaro, fondo bianco |
 | `solarized-light` | chiaro, avorio e a basso contrasto (anche i commenti) |

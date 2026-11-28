@@ -3931,7 +3931,7 @@ static void test_user_themes_syntax(void)
         syn_free(s2);
         buf_free(&b2);
         editor_free(&e);
-        CHECK(theme_count() == 9 && theme_by_name("notte") == -1);   /* only the built-in ones */
+        CHECK(theme_count() == 10 && theme_by_name("notte") == -1);   /* only the built-in ones */
         unsetenv("XDG_CONFIG_HOME");
         snprintf(cmd, sizeof cmd, "rm -rf %s", xdg);
         CHECK(system(cmd) == 0);
@@ -3941,7 +3941,7 @@ static void test_user_themes_syntax(void)
 static void test_theme_list(void)
 {
     static const char *const names[] = {
-        "dark", "light", "nord", "dracula", "gruvbox-dark", "contrast", "gruvbox-light",
+        "dark", "light", "nord", "dracula", "gruvbox-dark", "contrast", "dos-blue", "gruvbox-light",
         "github-light", "solarized-light"
     };
     static const char mine[] = "name nord\nbackground #000000\n";

@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* dark and light are xted's own, as contrast. The others follow the palettes of these projects,
+/* dark and light are xted's own, as contrast and dos-blue (the blue of the DOS editors). The others follow the palettes of these projects,
  * all MIT licensed: Nord (Sven Greb), Dracula (Dracula Theme), Gruvbox (Pavel Pertsev),
  * Solarized (Ethan Schoonover) and GitHub's light theme (Primer); a few shades are adjusted to
  * be readable here (comments of nord and dracula, matches, the highlighted row). */
@@ -143,6 +143,28 @@ static const Theme themes[] = {
         },
         { 122, 92, 0 }, { 28, 28, 28 }, { 0, 80, 160 },
         { 64, 224, 64 }, { 255, 208, 0 }, { 255, 96, 96 }
+    },
+    {
+        "dos-blue", 1, { 192, 192, 192 }, { 0, 0, 170 },
+        {
+            /* normal */   { 192, 192, 192 },
+            /* comment */  { 138, 180, 232 },
+            /* string */   { 255, 255, 85 },
+            /* keyword */  { 255, 255, 255 },
+            /* type */     { 85, 255, 85 },
+            /* constant */ { 255, 119, 255 },
+            /* number */   { 85, 255, 255 },
+            /* preproc */  { 192, 192, 192 },
+            /* function */ { 255, 255, 255 },
+            /* operator */ { 192, 192, 192 },
+            /* variable */ { 85, 255, 255 },
+            /* heading */  { 255, 255, 255 },
+            /* emphasis */ { 255, 255, 85 },
+            /* code */     { 255, 255, 85 },
+            /* link */     { 85, 255, 255 },
+        },
+        { 107, 74, 0 }, { 0, 0, 112 }, { 0, 0, 255 },
+        { 85, 255, 85 }, { 255, 255, 85 }, { 255, 119, 119 }
     },
     {
         "gruvbox-light", 1, { 60, 56, 54 }, { 251, 241, 199 },
