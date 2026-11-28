@@ -11,7 +11,12 @@
  *   number                    highlight numeric literals
  *   nocase                    word lists ignore case (SQL)
  *   calls CLASS               identifier followed by '(' gets CLASS
- *   sigil CLASS CHAR          CHAR followed by a name (shell $var, Python @decorator)
+ *   sigil CLASS CHAR [scope]  CHAR followed by a name (shell $var, Python @decorator); scope:
+ *                             the name goes on after one ':' (PowerShell's $env:PATH). A word
+ *                             of the word lists written with CHAR gets its class ($true)
+ *   vars KINDS                variables in the text too, of the kinds of var= (Batch's %x%)
+ *   dashwords CLASS PCLASS    PowerShell: Verb-Noun is one name of CLASS; -word is a word of
+ *                             the lists (-eq) or a parameter of PCLASS
  *   key CLASS CHAR            the key a line starts with (after blanks, "export", YAML's "- "),
  *                             when CHAR follows it: APP_KEY=... in a .env file, name: in YAML
  *   blockscalar CLASS         YAML's key: | and key: >: the lines indented beyond the key get CLASS
@@ -23,11 +28,15 @@
  *                             alias), one level deep; START and END take CLASS. open= also
  *                             colors the rest of the opening tag up to TEXT; peek leaves END
  *                             to this language. Write embeds before the regions.
- *   region CLASS START END [ml] [bol] [ns] [sp] [esc=C]
+ *   region CLASS START END [ml] [bol] [ns] [sp] [w] [esc=C] [var=KINDS]
  *                             END "$" = end of line, "-" = the START token alone; ml = continues
  *                             on the next lines; bol = only at line start; ns = START not
- *                             followed by a blank; sp = START at line start or after a blank. The
- *                             first region that matches wins.
+ *                             followed by a blank; sp = START at line start or after a blank; w =
+ *                             START is a whole word (in any case with nocase); var = the
+ *                             variables inside get the class variable, of these KINDS: $
+ *                             ($x ${x} $(x)), T (${x} only), P ({$x}), { ({x}, {{ is not),
+ *                             # (#{x} #@x), % (%x% %1 %~dp0 %%i), ! (!x!). The first region
+ *                             that matches wins.
  *   decl KIND PATTERN         a definition for the autosuggest index. KIND: class func method
  *                             prop const var ns (ns: a block that is only a scope) recv (a method
  *                             written outside its type, % the type: Go). A func inside a class is
@@ -115,6 +124,16 @@ static const char *const lang_python[] = {
     "words constant True False None Ellipsis NotImplemented __name__ __file__",
     "words variable self cls",
     "region comment # $",
+    "region string f\"\"\" \"\"\" ml esc=\\ var={",
+    "region string f''' ''' ml esc=\\ var={",
+    "region string f\" \" esc=\\ var={",
+    "region string f' ' esc=\\ var={",
+    "region string F\" \" esc=\\ var={",
+    "region string F' ' esc=\\ var={",
+    "region string rf\" \" var={",
+    "region string rf' ' var={",
+    "region string fr\" \" var={",
+    "region string fr' ' var={",
     "region string \"\"\" \"\"\" ml esc=\\",
     "region string ''' ''' ml esc=\\",
     "region string \" \" esc=\\",
@@ -169,7 +188,7 @@ static const char *const lang_js[] = {
     "region comment // $",
     "region string \" \" esc=\\",
     "region string ' ' esc=\\",
-    "region string ` ` ml esc=\\",
+    "region string ` ` ml esc=\\ var=T",
     "number",
     "calls function",
     "operators +-*/%=<>!&|^~?:",
@@ -225,7 +244,7 @@ static const char *const lang_ts[] = {
     "region comment // $",
     "region string \" \" esc=\\",
     "region string ' ' esc=\\",
-    "region string ` ` ml esc=\\",
+    "region string ` ` ml esc=\\ var=T",
     "number",
     "calls function",
     "operators +-*/%=<>!&|^~?:",
@@ -276,7 +295,7 @@ static const char *const lang_shell[] = {
         "continue pwd true false",
     "region variable ${ }",
     "region comment # $",
-    "region string \" \" ml esc=\\",
+    "region string \" \" ml esc=\\ var=$",
     "region string ' ' ml",
     "sigil variable $",
     "number",
@@ -350,7 +369,7 @@ static const char *const lang_php[] = {
     "region comment /* */ ml",
     "region comment // $",
     "region comment # $",
-    "region string \" \" ml esc=\\",
+    "region string \" \" ml esc=\\ var=$P",
     "region string ' ' ml esc=\\",
     "sigil variable $",
     "number",
@@ -482,7 +501,7 @@ static const char *const lang_dotenv[] = {
     "key variable =",
     "region comment # $ bol",
     "region variable ${ }",
-    "region string \" \" ml esc=\\",
+    "region string \" \" ml esc=\\ var=$",
     "region string ' ' ml",
     "sigil variable $",
     "number",
@@ -663,6 +682,9 @@ static const char *const lang_csharp[] = {
     "region comment /* */ ml",
     "region comment // $",
     "region preproc # $ bol",
+    "region string $@\" \" ml var={",
+    "region string @$\" \" ml var={",
+    "region string $\" \" esc=\\ var={",
     "region string @\" \" ml",
     "region string \" \" esc=\\",
     "region string ' ' esc=\\",
@@ -700,7 +722,7 @@ static const char *const lang_ruby[] = {
     "sigil variable @",
     "region comment =begin =end ml bol",
     "region comment # $",
-    "region string \" \" ml esc=\\",
+    "region string \" \" ml esc=\\ var=#",
     "region string ' ' ml esc=\\",
     "number",
     "calls function",
@@ -719,8 +741,8 @@ static const char *const lang_make[] = {
     "region variable $( ) ",
     "region variable ${ }",
     "region comment # $",
-    "region string \" \" esc=\\",
-    "region string ' '",
+    "region string \" \" esc=\\ var=$",
+    "region string ' ' var=$",
     "sigil variable $",
     "operators :=+?!|",
     NULL
@@ -736,11 +758,70 @@ static const char *const lang_docker[] = {
         "ONBUILD STOPSIGNAL HEALTHCHECK SHELL MAINTAINER AS",
     "region variable ${ }",
     "region comment # $ bol",
-    "region string \" \" esc=\\",
+    "region string \" \" esc=\\ var=$",
     "region string ' '",
     "sigil variable $",
     "number",
     "operators =|&;",
+    NULL
+};
+
+static const char *const lang_batch[] = {
+    "name Batch",
+    "comment rem",
+    "ext bat cmd",
+    "alias batch bat cmd dosbatch",
+    "nocase",
+    "words keyword if else for in do goto call exit not exist defined errorlevel cmdextversion "
+        "setlocal endlocal enabledelayedexpansion disabledelayedexpansion enableextensions "
+        "disableextensions shift pause",
+    "words type echo set cd chdir pushd popd copy xcopy robocopy move del erase ren rename md "
+        "mkdir rd rmdir type start title cls color choice find findstr where dir path prompt ver "
+        "timeout assoc ftype attrib mklink",
+    "words operator equ neq lss leq gtr geq",
+    "words constant nul con on off",
+    "vars %!",
+    "region comment rem $ w",
+    "region comment :: $ bol",
+    "region function : $ bol",
+    "region string \" \" var=%!",
+    "number",
+    "operators |&<>=()@",
+    "decl func : @",
+    NULL
+};
+
+static const char *const lang_powershell[] = {
+    "name PowerShell",
+    "comment #",
+    "ext ps1 psm1 psd1",
+    "shebang pwsh powershell",
+    "alias powershell ps1 pwsh posh",
+    "nocase",
+    "words keyword begin break catch class continue data do dynamicparam else elseif end enum "
+        "exit filter finally for foreach function hidden if in param process return static "
+        "switch throw trap try until using while workflow",
+    "words type string int long bool byte char decimal double float single array hashtable "
+        "object void datetime regex xml scriptblock psobject pscustomobject guid",
+    "words constant $true $false $null",
+    "words variable $_ $psitem $args $this $input",
+    "words operator -eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -contains "
+        "-notcontains -in -notin -replace -and -or -not -xor -is -isnot -as -band -bor -bxor "
+        "-bnot -shl -shr -split -join -f -ceq -cne -cgt -cge -clt -cle -clike -cnotlike -cmatch "
+        "-cnotmatch -creplace -csplit -ieq -ine -ilike -imatch -ireplace",
+    "region comment <# #> ml",
+    "region comment # $",
+    "region string @\" \"@ ml var=$",
+    "region string @' '@ ml",
+    "region string \" \" ml esc=` var=$",
+    "region string ' ' ml",
+    "sigil variable $ scope",
+    "dashwords function constant",
+    "number",
+    "calls function",
+    "operators +-*/%=<>!|,;",
+    "decl func function|filter @",
+    "decl class class|enum @",
     NULL
 };
 
@@ -783,6 +864,8 @@ const LangDef lang_defs[] = {
     { "Makefile", lang_make },
     { "Dockerfile", lang_docker },
     { "Diff", lang_diff },
+    { "Batch", lang_batch },
+    { "PowerShell", lang_powershell },
 };
 
 const size_t lang_ndefs = sizeof lang_defs / sizeof lang_defs[0];

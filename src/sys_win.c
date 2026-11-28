@@ -123,7 +123,7 @@ static void window_identity(void)
     store = (StoreFn)(void *)GetProcAddress(shell, "SHGetPropertyStoreForWindow");
     if (!store || FAILED(store(w, &appid_iid_store, (void **)&s)) || !s)
         return;
-    /* joined by hand: swprintf would add the wide formatting to xted.exe, over 640 KB */
+    /* joined by hand: swprintf would add 12 KB of wide formatting to xted.exe */
     wcscpy(command, L"\"");
     wcscat(command, dir);
     wcscat(command, L"\\xtedw.exe\" --classic");

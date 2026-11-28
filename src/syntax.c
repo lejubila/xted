@@ -18,6 +18,8 @@ typedef struct {
     char esc;               /* escape character, 0 for none */
     int ml, bol, ns;        /* multi-line, only at line start, start not followed by a space */
     int sp;                 /* only at line start or after a blank (YAML's " # comment") */
+    int word;               /* START is a whole word (Batch's rem) */
+    char *var;              /* var=KINDS: the variables written inside it (see var_at) */
     /* "embed": the text up to `end` belongs to another language, resolved the first time it is needed */
     int embed, peek;        /* peek: `end` is left for the outer language */
     char *lang, *open;      /* language name; text that closes the opening tag, or NULL */
@@ -51,6 +53,10 @@ struct Syntax {
     char *pool;             /* storage for the words */
     int number, calls, sigil, key, block, strkey;
     int nocase;             /* word lists ignore case */
+    int sigil_scope;        /* a sigil name goes on after one ':' (PowerShell's $env:PATH) */
+    int dashw;              /* PowerShell: Verb-Noun names and -words (see line_impl) */
+    uint8_t dash_cls, param_cls;
+    char *vars;             /* vars KINDS: variables in the text itself (Batch's %x%) */
     char *cmt, *cmt_end;    /* comment markers for the toggle command; cmt_end may be NULL */
     SynRule *rules;         /* symbol rules (decl/include/bind/attr), see langs.c */
     size_t nrules, rulecap;
@@ -190,6 +196,7 @@ void syn_free(Syntax *s)
         free(s->reg[i].end);
         free(s->reg[i].lang);
         free(s->reg[i].open);
+        free(s->reg[i].var);
         syn_free(s->reg[i].sub);
     }
     free(s->reg);
@@ -202,6 +209,7 @@ void syn_free(Syntax *s)
         free((char *)s->rules[i].pat);
     free(s->rules);
     free(s->seps);
+    free(s->vars);
     free(s->scratch);
     free(s);
 }
@@ -371,6 +379,23 @@ Syntax *syn_parse(const char *text, size_t n, char *err, size_t errlen)
             s->sigil = 1;
             set_chars(s->sigch, t[2].p, t[2].n);   /* one or more: $, or & * ! in YAML */
             s->sigil_cls = (uint8_t)cl;
+            s->sigil_scope = nt > 3 && tok_is(t[3], "scope");
+        } else if (tok_is(t[0], "vars")) {
+            if (nt < 2)
+                PERR(tr("line %zu: vars needs the kinds of variables"), lineno);
+            free(s->vars);
+            s->vars = xmalloc(t[1].n + 1);
+            memcpy(s->vars, t[1].p, t[1].n);
+            s->vars[t[1].n] = '\0';
+        } else if (tok_is(t[0], "dashwords")) {
+            int cl = nt > 2 ? class_by_name(t[1].p, t[1].n) : -1;
+            int pc = nt > 2 ? class_by_name(t[2].p, t[2].n) : -1;
+
+            if (cl < 0 || pc < 0)
+                PERR(tr("line %zu: dashwords needs two classes"), lineno);
+            s->dashw = 1;
+            s->dash_cls = (uint8_t)cl;
+            s->param_cls = (uint8_t)pc;
         } else if (tok_is(t[0], "strkey")) {
             int cl = nt > 1 ? class_by_name(t[1].p, t[1].n) : -1;
 
@@ -486,6 +511,13 @@ Syntax *syn_parse(const char *text, size_t n, char *err, size_t errlen)
                     r->ns = 1;
                 else if (tok_is(t[i], "sp"))
                     r->sp = 1;
+                else if (tok_is(t[i], "w"))
+                    r->word = 1;
+                else if (t[i].n > 4 && memcmp(t[i].p, "var=", 4) == 0 && !r->var) {
+                    r->var = xmalloc(t[i].n - 3);
+                    memcpy(r->var, t[i].p + 4, t[i].n - 4);
+                    r->var[t[i].n - 4] = '\0';
+                }
                 else if (t[i].n == 5 && memcmp(t[i].p, "esc=", 4) == 0)
                     r->esc = t[i].p[4];
                 else
@@ -589,6 +621,131 @@ static size_t find_end(const Region *r, const char *s, size_t len, size_t from, 
     }
     *closed = 0;
     return len;
+}
+
+/* The end of the bracket opened at t[i] (just past its partner), or 0 if it stays open. */
+static size_t close_of(const char *t, size_t i, size_t to, char open, char close)
+{
+    size_t j, depth = 0;
+
+    for (j = i; j < to; j++)
+        if (t[j] == open)
+            depth++;
+        else if (t[j] == close && --depth == 0)
+            return j + 1;
+    return 0;
+}
+
+static size_t name_end(const char *t, size_t j, size_t to)
+{
+    while (j < to && (isalnum((uint8_t)t[j]) || t[j] == '_'))
+        j++;
+    return j;
+}
+
+/* The length of the variable at t[i] (0: none, and *skip bytes are plain text), of the kinds:
+ * $ $name ${..} $(..) $1 $?  (shell, PHP, PowerShell, Makefile, Dockerfile, .env)
+ * T ${..} only  (JavaScript's templates)    P {$..}  (PHP)
+ * { {..}, {{ and }} are plain  (Python's f-strings, C#'s $"")    # #{..} #@x  (Ruby)
+ * % %x% %1 %* %~dp0 %%i  (Batch; %% is plain)    ! !x!  (Batch's delayed expansion) */
+static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, size_t to,
+                     size_t *skip)
+{
+    char c = t[i], d = i + 1 < to ? t[i + 1] : '\0';
+    size_t j;
+
+    *skip = 1;
+    if (!c || !strchr(k, c)) {
+        if (c == '$' && d == '{' && strchr(k, 'T'))
+            return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+        if (c == '{' && d == '$' && strchr(k, 'P'))
+            return (j = close_of(t, i, to, '{', '}')) ? j - i : 0;
+        return 0;
+    }
+    switch (c) {
+    case '$':
+        if (d == '{' || d == '(')
+            return (j = close_of(t, i + 1, to, d, d == '{' ? '}' : ')')) ? j - i : 0;
+        if (isalpha((uint8_t)d) || d == '_') {
+            j = name_end(t, i + 1, to);
+            if (s->sigil_scope && j + 1 < to && t[j] == ':' && isalpha((uint8_t)t[j + 1]))
+                j = name_end(t, j + 1, to);
+            return j - i;
+        }
+        return d && (isdigit((uint8_t)d) || strchr("?@#$!*^<+", d)) ? 2 : 0;
+    case '{':
+    case '}':
+        if (d == c) {
+            *skip = 2;
+            return 0;
+        }
+        return c == '{' && (j = close_of(t, i, to, '{', '}')) ? j - i : 0;
+    case '#':
+        if (d == '{')
+            return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+        if (d == '@' || d == '$') {
+            j = i + 2 + (i + 2 < to && t[i + 2] == '@');
+            return j < to && (isalpha((uint8_t)t[j]) || t[j] == '_') ? name_end(t, j, to) - i : 0;
+        }
+        return 0;
+    case '%':
+        j = i + 1;
+        if (d == '%') {
+            j++;
+            if (j < to && t[j] == '~') {            /* %%~nxi: modifiers, then the name */
+                while (++j < to && isalpha((uint8_t)t[j]))
+                    ;
+                return j > i + 3 ? j - i : 0;
+            }
+            if (j < to && isalpha((uint8_t)t[j]))
+                return j + 1 - i;
+            *skip = 2;
+            return 0;
+        }
+        if (d == '~') {
+            while (++j < to && isalpha((uint8_t)t[j]))
+                ;
+            if (j < to && isdigit((uint8_t)t[j]))
+                j++;
+            return j > i + 2 ? j - i : 0;
+        }
+        if (d && (isdigit((uint8_t)d) || d == '*'))
+            return 2;
+        /* %name% (also %name:~0,5% and %name:a=b%): no blank or quote before the closing % */
+        while (j < to && t[j] != '%' && t[j] != ' ' && t[j] != '\t' && t[j] != '"')
+            j++;
+        return j < to && t[j] == '%' && j > i + 1 ? j + 1 - i : 0;
+    case '!':
+        j = i + 1;
+        while (j < to && t[j] != '!' && t[j] != ' ' && t[j] != '\t' && t[j] != '"')
+            j++;
+        return j < to && t[j] == '!' && j > i + 1 ? j + 1 - i : 0;
+    default:
+        return 0;
+    }
+}
+
+/* The variables in t[from, to), the text of a region with var= (escaped characters skipped). */
+static void fill_vars(const Syntax *s, const Region *r, const char *t, size_t from, size_t to,
+                      uint8_t *cls)
+{
+    size_t i = from, n, skip;
+
+    if (!cls || !r->var)
+        return;
+    while (i < to) {
+        if (r->esc && t[i] == r->esc) {
+            i += 2;
+            continue;
+        }
+        n = var_at(s, r->var, t, i, to, &skip);
+        if (n) {
+            fill(cls, i, i + n, SC_VARIABLE);
+            i += n;
+        } else {
+            i += skip;
+        }
+    }
 }
 
 static int only_blanks_before(const char *s, size_t i)
@@ -849,6 +1006,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
         size_t e = find_end(r, text, len, 0, &closed);
 
         fill(cls, 0, e, r->cls);
+        fill_vars(s, r, text, 0, closed ? e - r->el : e, cls);
         i = e;
         if (closed)
             st = 0;
@@ -892,8 +1050,11 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
             int closed;
             size_t e;
 
-            if (c != (uint8_t)r->start[0] || i + r->sl > len ||
-                memcmp(text + i, r->start, r->sl) != 0)
+            if ((!s->nocase && c != (uint8_t)r->start[0]) || i + r->sl > len ||
+                !same_word(text + i, r->start, r->sl, s->nocase))
+                continue;
+            if (r->word && ((i > 0 && s->idch[(uint8_t)text[i - 1]]) ||
+                            (i + r->sl < len && s->idch[(uint8_t)text[i + r->sl]])))
                 continue;
             if (r->embed) {
                 if (!depth && embed_start(s, k, text, len, &i, cls, &st)) {
@@ -921,6 +1082,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
                         rc = s->strkey_cls;
                 }
                 fill(cls, i, e, rc);
+                fill_vars(s, r, text, i + r->sl, closed ? e - r->el : e, cls);
             }
             i = e;
             if (!closed && r->ml)
@@ -930,14 +1092,31 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
         }
         if (matched)
             continue;
+        if (s->vars) {
+            size_t skip, n = var_at(s, s->vars, text, i, len, &skip);
+
+            if (n || skip > 1) {        /* skip > 1: Batch's %% is a plain % */
+                fill(cls, i, i + (n ? n : skip), n ? SC_VARIABLE : SC_NORMAL);
+                i += n ? n : skip;
+                continue;
+            }
+        }
 
         if (s->idstart[c]) {
-            int wc;
+            int wc, dashed = 0;
 
             j = i + 1;
             while (j < len && s->idch[(uint8_t)text[j]])
                 j++;
+            /* PowerShell's Get-ChildItem: one name */
+            while (s->dashw && j + 1 < len && text[j] == '-' && s->idstart[(uint8_t)text[j + 1]]) {
+                for (j += 2; j < len && s->idch[(uint8_t)text[j]]; j++)
+                    ;
+                dashed = 1;
+            }
             wc = lookup(s, text + i, j - i);
+            if (wc < 0 && dashed)
+                wc = s->dash_cls;
             if (wc < 0 && s->calls && j < len && text[j] == '(')
                 wc = s->call_cls;
             fill(cls, i, j, wc < 0 ? SC_NORMAL : (uint8_t)wc);
@@ -946,6 +1125,16 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
                                                 isdigit((uint8_t)text[i + 1])))) {
             j = scan_number(s, text, len, c == '.' ? i + 1 : i);
             fill(cls, i, j, SC_NUMBER);
+            i = j;
+        } else if (s->dashw && c == '-' && i + 1 < len && s->idstart[(uint8_t)text[i + 1]] &&
+                   (i == 0 || !s->idch[(uint8_t)text[i - 1]])) {
+            /* PowerShell's -eq, -like (in the word lists), -Recurse (a parameter) */
+            int wc;
+
+            for (j = i + 2; j < len && s->idch[(uint8_t)text[j]]; j++)
+                ;
+            wc = lookup(s, text + i, j - i);
+            fill(cls, i, j, wc < 0 ? s->param_cls : (uint8_t)wc);
             i = j;
         } else if (s->sigil && s->sigch[c] && i + 1 < len &&
                    (s->idstart[(uint8_t)text[i + 1]] || isdigit((uint8_t)text[i + 1]) ||
@@ -959,7 +1148,15 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
             } else if (j == i + 1) {
                 j++;
             }
-            fill(cls, i, j, s->sigil_cls);
+            if (s->sigil_scope && j + 1 < len && text[j] == ':' && s->idstart[(uint8_t)text[j + 1]])
+                for (j += 2; j < len && s->idch[(uint8_t)text[j]]; j++)
+                    ;
+            {
+                /* a word list may name a sigil word: PowerShell's $true */
+                int wc = lookup(s, text + i, j - i);
+
+                fill(cls, i, j, wc < 0 ? s->sigil_cls : (uint8_t)wc);
+            }
             i = j;
         } else {
             fill(cls, i, i + 1, s->opch[c] ? SC_OPERATOR : SC_NORMAL);

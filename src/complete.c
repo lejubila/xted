@@ -452,8 +452,8 @@ static const struct {
 
 /* The languages of a fenced block. */
 static const char *const md_langs[] = {
-    "bash", "c", "cpp", "csharp", "css", "diff", "go", "html", "ini", "java", "javascript", "json",
-    "kotlin", "lua", "makefile", "markdown", "perl", "php", "python", "ruby", "rust", "sh", "sql",
+    "bash", "bat", "c", "cpp", "csharp", "css", "diff", "go", "html", "ini", "java", "javascript", "json",
+    "kotlin", "lua", "makefile", "markdown", "perl", "php", "powershell", "python", "ruby", "rust", "sh", "sql",
     "swift", "text", "toml", "typescript", "xml", "yaml",
 };
 

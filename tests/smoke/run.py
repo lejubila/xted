@@ -216,6 +216,20 @@ def light_theme():
 
 
 @scenario
+def windows_scripts():
+    b = Box()
+    b.write("a.bat", "@echo off\nset \"P=%~dp0bin\"\n")
+    b.write("b.ps1", "$x = \"Hi $name\"\n")
+    var = b"38;2;156;220;254"                  # the variable colour of the dark theme
+    for name, lang, word in (("a.bat", "Batch", b"%~dp0"), ("b.ps1", "PowerShell", b"$name")):
+        r = b.run([name], env={"COLORTERM": "truecolor"})
+        check("%s: the language is %s" % (name, lang), lang in r.screen().text(), r.screen().lines()[-2])
+        check("%s: the variable in the string has its colour" % name, var + b"m" + word in r.out, r.out[-400:])
+        quit_(r)
+    b.close()
+
+
+@scenario
 def theme_list():
     b = Box()
     b.write("a.txt", "x\n")

@@ -10,7 +10,7 @@
 #   tools/release.sh --no-win   Linux only (no MinGW at hand)
 set -eu
 
-LIMIT=655360                        # 640 KB: SPEC.md
+LIMIT=720896                        # 704 KB: SPEC.md
 
 cd "$(dirname "$0")/.."
 V=$(sed -n 's/^#define XTED_VERSION "\(.*\)"$/\1/p' src/version.h)

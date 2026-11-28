@@ -974,6 +974,91 @@ static const char *cls_str(Syntax *s, uint16_t *state, const char *text)
 
 #define CLS(s, st, text, want) CHECK(strcmp(cls_str((s), &(st), (text)), (want)) == 0)
 
+/* Batch, PowerShell and the variables written inside strings. */
+static void test_syntax_vars(void)
+{
+    Syntax *bat = lang("BAT"), *ps = lang("ps1"), *sh = lang("sh"), *php = lang("php");
+    Syntax *py = lang("py"), *js = lang("js"), *cs = lang("cs"), *rb = lang("rb"), *mk = lang("mk");
+    uint16_t st = 0;
+    Editor e;
+
+    CHECK(bat && ps && sh && php && py && js && cs && rb && mk);
+    {
+        /* the names of the fenced blocks of Markdown */
+        Syntax *a = syn_by_name("bat"), *b = syn_by_name("powershell"), *c = syn_by_name("cmd");
+
+        CHECK(a && b && c && strcmp(syn_name(b), "PowerShell") == 0 && strcmp(syn_name(c), "Batch") == 0);
+        syn_free(a);
+        syn_free(b);
+        syn_free(c);
+    }
+    CHECK(strcmp(syn_name(bat), "Batch") == 0 && strcmp(syn_name(ps), "PowerShell") == 0);
+    CLS(bat, st, "@echo off", "oTTTT.CCC");
+    CLS(bat, st, "REM a comment", "ccccccccccccc");
+    CLS(bat, st, "remove x", "........");               /* rem only as a word */
+    CLS(bat, st, ":: note", "ccccccc");
+    CLS(bat, st, ":loop", "fffff");
+    CLS(bat, st, "set \"P=%~dp0\\bin\"", "TTT.sssvvvvvsssss");
+    CLS(bat, st, "echo %1 %2 %* 50% off", "TTTT.vv.vv.vv.nn..CCC");
+    CLS(bat, st, "for %%i in (*.txt) do echo %%~nxi", "kkk.vvv.kk.o.....o.kk.TTTT.vvvvvv");
+    CLS(bat, st, "set /a x=10%%3", "TTT.....onn..n");     /* %% is a plain % */
+    CLS(bat, st, "echo !count! %PATH:~0,5%", "TTTT.vvvvvvv.vvvvvvvvvvv");
+    CLS(bat, st, "if \"%x%\" equ \"1\" call :sub", "kk.svvvs.ooo.sss.kkkk.....");
+
+    CLS(ps, st, "<# a", "cccc");
+    CHECK(st != 0);
+    CLS(ps, st, "b #>", "cccc");
+    CLS(ps, st, "function Get-Thing {", "kkkkkkkk.fffffffff..");
+    CLS(ps, st, "param([string]$Path)", "kkkkk..TTTTTT.vvvvv.");
+    CLS(ps, st, "gci -Path $env:TEMP -Recurse | ? { $_.Length -gt 1kb }",
+        "....CCCCC.vvvvvvvvv.CCCCCCCC.o.....vv........ooo.nnn..");
+    CLS(ps, st, "$x = \"Hi $name, $($a.b) ${env:T} `$no\"",
+        "vv.o.ssssvvvvvssvvvvvvvsvvvvvvvvssssss");
+    CLS(ps, st, "$s = 'no $var'", "vv.o.sssssssss");
+    CLS(ps, st, "if ($TRUE -and -not $false) {}", "kk..CCCCC.oooo.oooo.CCCCCC....");
+    CLS(ps, st, "$h = @\"", "vv.o.ss");
+    CLS(ps, st, "  Hello $who", "ssssssssvvvv");
+    CLS(ps, st, "\"@", "ss");
+    CHECK(st == 0);
+
+    CLS(sh, st, "echo \"$HOME/x ${a:-b} $(date) $1 \\$no $\"",
+        "TTTT.svvvvvsssvvvvvvvsvvvvvvvsvvssssssss");
+    CLS(sh, st, "echo '$no'", "TTTT.sssss");
+    CLS(php, st, "$s = \"a $b {$c->d} \\$no\";", "vv.o.sssvvsvvvvvvvssssss.");
+    CLS(php, st, "$t = 'no $x';", "vv.o.sssssss.");
+    CLS(py, st, "x = f\"a {b} {{no}} {c:>3}\"", "..o.ssssvvvssssssssvvvvvvs");
+    CLS(py, st, "y = \"no {b}\"", "..o.ssssssss");
+    CLS(py, st, "if f(x): elif\"\"", "kk.f...o.kkkkss");    /* f" only as a prefix */
+    CLS(js, st, "s = `a ${b} $c`", "..o.sssvvvvssss");
+    CLS(js, st, "t = \"${no}\"", "..o.sssssss");
+    CLS(cs, st, "var s = $\"a {b} {{no}}\";", "kkk...o.ssssvvvssssssss.");
+    CLS(rb, st, "s = \"a #{b} #@c\"", "..o.sssvvvvsvvvs");
+    CLS(rb, st, "t = 'no #{x}'", "..o.sssssssss");
+    CLS(mk, st, "X = \"$(CC) $@\" '$(LD)'", "..o.svvvvvsvvs.svvvvvs");
+
+    /* the comment of Batch is rem, taken back in any case but not from a word */
+    ed_load(&e, "echo a\nREM b\nremove");
+    doc_set_syntax(e.doc, bat);
+    edit_toggle_comment(&e);
+    CHECK(buf_is(e.buf, "rem echo a\nREM b\nremove"));
+    e.cy = 1;
+    edit_toggle_comment(&e);
+    CHECK(buf_is(e.buf, "rem echo a\nb\nremove"));
+    e.cy = 2;
+    edit_toggle_comment(&e);
+    CHECK(buf_is(e.buf, "rem echo a\nb\nrem remove"));
+    editor_free(&e);
+
+    syn_free(ps);
+    syn_free(sh);
+    syn_free(php);
+    syn_free(py);
+    syn_free(js);
+    syn_free(cs);
+    syn_free(rb);
+    syn_free(mk);
+}
+
 static void test_syntax_lines(void)
 {
     Syntax *c = lang("c"), *py = lang("py"), *sh = lang("sh"), *md = lang("md"), *js = lang("js");
@@ -4401,6 +4486,29 @@ static void test_outline(void)
     syn_free(d.syn);
     buf_free(&d.buf);
     sym_cache_free(c);
+
+    /* the labels of Batch, the functions and classes of PowerShell */
+    c = sym_cache_new();
+    put_file(dir, "o.bat", "@echo off\ncall :build\n:: note\n:build\nexit /b\n");
+    snprintf(path, sizeof path, "%s/o.bat", dir);
+    memset(&d, 0, sizeof d);
+    CHECK(doc_load(&d, path, err, sizeof err) == 0);
+    out_text[0] = '\0';
+    CHECK(sym_outline(c, &d, out_cb, NULL) == 1 && strstr(out_text, "build") != NULL);
+    syn_free(d.syn);
+    buf_free(&d.buf);
+    sym_cache_free(c);
+    c = sym_cache_new();
+    put_file(dir, "o.ps1", "class Box {\n}\nfunction Get-Thing {\n    param($a)\n}\n");
+    snprintf(path, sizeof path, "%s/o.ps1", dir);
+    memset(&d, 0, sizeof d);
+    CHECK(doc_load(&d, path, err, sizeof err) == 0);
+    out_text[0] = '\0';
+    CHECK(sym_outline(c, &d, out_cb, NULL) == 2);
+    CHECK(strstr(out_text, "Box") != NULL && strstr(out_text, "Get-Thing") != NULL);
+    syn_free(d.syn);
+    buf_free(&d.buf);
+    sym_cache_free(c);
 }
 
 /* Names longer than any keyword (13+ letters) are still classes, methods and types. */
@@ -7415,6 +7523,7 @@ int main(void)
     test_indent();
     test_snippet_defs();
     test_syntax_lines();
+    test_syntax_vars();
     test_syntax_parse();
     test_mouse();
     test_mouse_borders();

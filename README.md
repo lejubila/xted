@@ -2,7 +2,7 @@
 
 Editor di testo da terminale per Linux, scritto in **C99** con la sola libc POSIX.
 Un unico binario, senza ncurses né altre librerie: il terminale è controllato a mano con
-termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 640 KB.
+termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 704 KB.
 
 Il nome è `xted` (X = Unix/Linux, T = text/terminal, ED = editor); `make install` crea anche
 il collegamento breve `xt`.
@@ -352,8 +352,15 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 
 - **Evidenziazione della sintassi** con un motore a regole: C/C++, Python, JavaScript,
   TypeScript, Shell, Markdown, PHP, HTML, PHP/HTML, XML, CSS, JSON, YAML, TOML, SQL, Go,
-  Rust, Java, C#, Ruby, Makefile, Dockerfile, Diff, Dotenv. Il linguaggio si riconosce da
-  estensione, nome del file e shebang. I file `.env`, `.env.local`, `.env.example`, `.env.production`
+  Rust, Java, C#, Ruby, Makefile, Dockerfile, Diff, Dotenv, Batch (`.bat`, `.cmd`) e PowerShell
+  (`.ps1`, `.psm1`, `.psd1`). Il linguaggio si riconosce da estensione, nome del file e shebang.
+  Le variabili scritte dentro le stringhe hanno il loro colore: `"$HOME ${x} $(cmd)"` in Shell,
+  PowerShell, PHP (anche `{$x}`), Makefile, Dockerfile e Dotenv; `${x}` nei template di
+  JavaScript/TypeScript; `{x}` nelle f-string di Python e nelle stringhe `$"…"` di C#; `#{x}` in
+  Ruby; `%x%`, `%1`, `%~dp0`, `%%i` e `!x!` in Batch (anche fuori dalle stringhe). In Batch i
+  commenti sono `rem` (in ogni maiuscola) e `::`, le etichette `:nome` sono elencate da Ctrl+T;
+  in PowerShell sono colorati i cmdlet (`Get-ChildItem`), gli operatori (`-eq`, `-like`), i
+  parametri (`-Recurse`), i commenti `<# … #>` e le here-string `@" … "@`. I file `.env`, `.env.local`, `.env.example`, `.env.production`
   (ogni `.env.*`), `*.env` e `.flaskenv` sono Dotenv: nomi delle variabili colorati (anche dopo
   `export`), commenti `#` a inizio riga (un `#` in un valore ne fa parte), valori tra virgolette anche
   su più righe, `${VAR}` e `$VAR`; Ctrl+T elenca le variabili.

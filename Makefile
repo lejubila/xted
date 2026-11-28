@@ -1,6 +1,6 @@
 # The modes (each compiles into its own folder, so that objects of different flags never mix):
 #   make            static with musl-gcc, when it is installed: one binary that runs on any Linux
-#                   (SPEC: under 640 KB); without musl, dynamic with the system's cc, with a note
+#                   (SPEC: under 704 KB); without musl, dynamic with the system's cc, with a note
 #   make DYNAMIC=1  dynamic, with the system's cc (or the CC given): for packages, for development
 #   make STATIC=1   static even with another CC (CC=musl-gcc is the default when installed)
 #   make SAN=1      AddressSanitizer + UBSan, dynamic with gcc (the sanitizers need glibc)

@@ -964,11 +964,18 @@ static size_t lead_blank(const Line *l)
     return n;
 }
 
+/* m at l[at], in any case (Batch's REM and rem); a marker that is a word only as a word. */
 static int has_marker(const Line *l, size_t at, const char *m)
 {
-    size_t n = strlen(m);
+    size_t n = strlen(m), k;
 
-    return l->len >= at + n && memcmp(l->s + at, m, n) == 0;
+    if (l->len < at + n)
+        return 0;
+    for (k = 0; k < n; k++)
+        if (tolower((unsigned char)l->s[at + k]) != tolower((unsigned char)m[k]))
+            return 0;
+    return !(n && isalnum((unsigned char)m[n - 1]) && at + n < l->len &&
+             (isalnum((unsigned char)l->s[at + n]) || l->s[at + n] == '_'));
 }
 
 /* Moves a byte offset of line y after n bytes were inserted (n > 0) or
