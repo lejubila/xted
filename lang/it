@@ -217,6 +217,7 @@ The file changed on disk. Overwrite? (y = yes, n = no)	Il file è cambiato su di
 The file is not in a Git repository	Il file non è in un repository Git
 The selection must be on one line	La selezione deve stare su una riga
 Theme: %s	Tema: %s
+Theme	Tema
 This is the only pane	È l'unico pannello
 To save: %s	Da salvare: %s
 Toggle Git markers	Attiva/disattiva gli indicatori Git

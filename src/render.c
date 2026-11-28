@@ -1152,7 +1152,8 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_ENTER, N_("choose"));
         n = hint_key(h, n, max, KEY_UP, "");
         n = hint_key(h, n, max, KEY_DOWN, "");
-        return hint_key(h, n, max, KEY_ESC, N_("close"));
+        /* in the list of the themes Esc also takes the preview back */
+        return hint_key(h, n, max, KEY_ESC, e->picker_kind == PK_THEMES ? N_("cancel") : N_("close"));
     }
     if (e->snip.on) {
         n = hint_key(h, n, max, KEY_TAB, N_("next field"));

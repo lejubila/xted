@@ -3846,11 +3846,69 @@ static void test_user_themes_syntax(void)
         syn_free(s2);
         buf_free(&b2);
         editor_free(&e);
-        CHECK(theme_count() == 2);
+        CHECK(theme_count() == 9 && theme_by_name("notte") == -1);   /* only the built-in ones */
         unsetenv("XDG_CONFIG_HOME");
         snprintf(cmd, sizeof cmd, "rm -rf %s", xdg);
         CHECK(system(cmd) == 0);
     }
+}
+
+static void test_theme_list(void)
+{
+    static const char *const names[] = {
+        "dark", "light", "nord", "dracula", "gruvbox-dark", "contrast", "gruvbox-light",
+        "github-light", "solarized-light"
+    };
+    static const char mine[] = "name nord\nbackground #000000\n";
+    char err[128];
+    const Theme *start;
+    size_t i, n;
+    Editor e;
+
+    CHECK(theme_count() == sizeof names / sizeof names[0]);
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        CHECK(theme_by_name(names[i]) == (int)i);
+        CHECK(theme_get(i)->has_bg == (i > 0));        /* only dark leaves the terminal's */
+    }
+
+    ed_load(&e, "x");
+    start = e.theme;
+    editor_cmd_theme(&e);
+    CHECK(e.picker.on && e.picker_kind == PK_THEMES && e.picker.nitems == theme_count());
+    CHECK(picker_chosen(&e.picker) == 0);               /* the one in use */
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(strcmp(e.theme->name, "light") == 0 && e.theme_idx == 0);     /* a preview */
+    kkey(&e, KEY_ESC, 0);
+    CHECK(!e.picker.on && e.theme == start && e.pend == 0);
+
+    editor_cmd_theme(&e);
+    kkey(&e, 'n', 0);
+    kkey(&e, 'o', 0);
+    kkey(&e, 'r', 0);
+    CHECK(strcmp(e.theme->name, "nord") == 0);          /* the query moves the preview too */
+    kkey(&e, 'q', 0);
+    CHECK(e.theme == start);                            /* nothing matches */
+    kkey(&e, KEY_BACKSPACE, 0);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.picker.on && strcmp(e.theme->name, "nord") == 0 && e.theme_idx == 2);
+    CHECK((e.pend & PEND_THEME) != 0);
+
+    editor_cmd_theme(&e);
+    CHECK(picker_chosen(&e.picker) == 2);               /* the list opens on it */
+    e.pend = 0;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.pend == 0);                                 /* the same theme: nothing to save */
+    editor_free(&e);
+
+    /* a theme of the user with the name of a built-in one is listed once, in its place */
+    n = theme_count();
+    CHECK(theme_add_user(mine, strlen(mine), err, sizeof err) == 0);
+    ed_load(&e, "x");
+    editor_cmd_theme(&e);
+    CHECK(theme_count() == n + 1 && e.picker.nitems == n);
+    CHECK(e.theme_list[n - 1] == n);
+    editor_free(&e);
+    theme_clear_user();
 }
 
 static void test_git(void)
@@ -4633,6 +4691,8 @@ static void test_save_project(void)
     editor_activate(&e, b);
     editor_cmd_indent_spaces4(&e);
     editor_cmd_theme(&e);
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_ENTER, 0);
     editor_cmd_toggle_mouse(&e);
     editor_cmd_save_settings(&e);
     CHECK(e.picker.on && e.picker_kind == PK_SAVECFG);
@@ -7371,6 +7431,7 @@ int main(void)
     test_syntax_incremental();
     test_syntax_brackets();
     test_theme();
+    test_theme_list();
     test_fuzzy_picker();
     test_layout();
     test_layout_resize();

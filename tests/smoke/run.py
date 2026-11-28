@@ -216,6 +216,36 @@ def light_theme():
 
 
 @scenario
+def theme_list():
+    b = Box()
+    b.write("a.txt", "x\n")
+    r = b.run(["a.txt"], rows=24, env={"COLORTERM": "truecolor"})
+
+    def corner():
+        return r.screen().back[2][40]      # an empty row of the text
+
+    r.type(alt("t"))
+    t = r.screen().text()
+    check("Alt+T lists the themes", all(n in t for n in ("dark", "light", "nord", "dracula",
+          "gruvbox-dark", "contrast", "gruvbox-light", "github-light", "solarized-light")), t[-600:])
+    r.type(DOWN, DOWN)
+    check("the highlighted theme is shown at once", corner() == (46, 52, 64), repr(corner()))
+    r.type(ESC)
+    check("Esc goes back to the theme in use",
+          corner() is None and "solarized-light" not in r.screen().text(), repr(corner()))
+    r.type(alt("t"), "drac", ENTER)
+    check("Enter keeps the theme", corner() == (40, 42, 54) and
+          "Theme: dracula" in r.screen().text(), repr(corner()))
+    r.type(alt("x"), "change theme", ENTER)
+    t = r.screen().text()
+    check("the palette opens the list too", "solarized-light" in t and "nord" in t, t[-600:])
+    r.type(ESC)
+    check("closing it keeps the theme", corner() == (40, 42, 54), repr(corner()))
+    quit_(r)
+    b.close()
+
+
+@scenario
 def save_settings():
     b = Box()
     b.write("a.py", "x = 1\n")

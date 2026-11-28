@@ -57,7 +57,7 @@ Le funzionalità e la roadmap a fasi sono in `SPEC.md`, che è la fonte di verit
 | `src/edit.[ch]` | Comandi di modifica: selezione, appunti, operazioni sulle righe, indentazione, autoindent, coppie automatiche (`edit_type`, `edit_backspace_pair`, Invio tra `{}`; chiave `autopair`) |
 | `src/syntax.[ch]` | Motore di evidenziazione a regioni (parser delle definizioni, stato per riga, rilevamento del linguaggio, parentesi corrispondenti, linguaggi dell'utente da `syntax/`) |
 | `src/langs.[ch]` | Definizioni dei linguaggi incorporate, come dati testuali: un nuovo linguaggio è solo una voce qui (direttive in testa al file, anche `nocase`, le regioni a soli token `END = -` e `embed` per i linguaggi annidati, un livello; `decl/include/bind/attr/synonym/docmember/member/scope` per l'indice dei simboli) |
-| `src/theme.[ch]` | Temi colore e codifica SGR con ripiego truecolor → 256 → 16 colori |
+| `src/theme.[ch]` | Temi colore (quelli incorporati in `themes[]`, poi quelli dell'utente) e codifica SGR con ripiego truecolor → 256 → 16 colori; `editor_cmd_theme` (Alt+T, `PK_THEMES`) ne apre l'elenco: `theme_preview` (anche da `prepare_frame`, per la rotella) mostra quello evidenziato, `Editor.theme_idx` resta quello in uso finché non si conferma |
 | `src/doc.[ch]` | `Doc`: buffer + linguaggio + stato su disco (cambiamenti, sola lettura) di un file aperto; `View` (cursore/scorrimento/selezione) |
 | `src/layout.[ch]` | Albero degli split e geometria dei pannelli (quote per mille `Node.frac`), bordi (`layout_border_at/set_size/resize/equalize`); senza terminale |
 | `src/fuzzy.[ch]`, `src/picker.[ch]` | Punteggio fuzzy e lista filtrabile (elenco buffer, apertura rapida) |

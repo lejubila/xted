@@ -25,7 +25,7 @@
 #define MSG_TTL_MS 5000
 #define SIDEBAR_W 28
 
-enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG };
+enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -169,7 +169,8 @@ typedef struct Editor {
     size_t paste_y0, paste_x0, paste_y1, paste_x1;
     size_t paste_idx;       /* kill ring entry that was pasted */
 
-    size_t theme_idx;
+    size_t theme_idx;       /* the theme in use: e->theme differs only while one is previewed */
+    size_t *theme_list;     /* PK_THEMES: the theme of each item */
     const Theme *theme;
     int color_depth;
     int colors_mode;        /* COLOR_* chosen in the palette or the configuration, -1 for auto */

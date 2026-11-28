@@ -617,7 +617,7 @@ annulla, `Invio` conferma.
 |---|---|
 | `F1` | Guida: versione e crediti, tutti i comandi con le scorciatoie attuali, i tasti delle liste e della ricerca, i file usati |
 | `Alt+X` | Command palette |
-| `Alt+T` | Cambia tema |
+| `Alt+T` | Elenco dei temi, con l'anteprima |
 | `Ctrl+L` | Ridisegna lo schermo |
 
 ### Markdown
@@ -718,7 +718,7 @@ maiuscole) le cambia per quel linguaggio; `[keys]` contiene le scorciatoie.
 
 ```
 # globali
-theme = light             # dark (predefinito) o light, o un tema tuo (anche scuro/chiaro)
+theme = light             # uno dei temi incorporati (dark è il predefinito) o un tema tuo
 language = auto           # auto (da LC_ALL, LC_MESSAGES, LANG), en, it, o un codice con catalogo
 mouse = on
 single_instance = on      # il primo xted riceve i file di xted --remote (icona, «Apri con»)
@@ -831,12 +831,38 @@ inglese nel codice. La traduzione sta in file esterni, non nel binario: oggi c'�
 - `tools/i18n_check.py` confronta i testi del codice con il catalogo e segnala quelli senza
   traduzione o non più usati.
 
+## Temi
+
+`Alt+T` (o «Cambia tema» nella palette) apre l'elenco dei temi: quello evidenziato si vede
+subito, `Invio` lo tiene, `Esc` torna a quello di prima. La scelta vale per la sessione: per
+conservarla c'è «Salva le impostazioni…», o la chiave `theme` del file di configurazione.
+
+| Tema | Aspetto |
+|---|---|
+| `dark` | scuro, sullo sfondo del terminale (il predefinito) |
+| `light` | chiaro, grigio (`scuro` e `chiaro` si accettano come nomi di questi due) |
+| `nord` | scuro, blu-grigio freddo |
+| `dracula` | scuro, colori vivaci |
+| `gruvbox-dark` | scuro, toni caldi |
+| `contrast` | nero con colori netti, per la massima leggibilità |
+| `gruvbox-light` | chiaro, color crema |
+| `github-light` | chiaro, fondo bianco |
+| `solarized-light` | chiaro, avorio e a basso contrasto (anche i commenti) |
+
+I colori di `nord`, `dracula`, `gruvbox-*`, `solarized-light` e `github-light` si rifanno a
+[Nord](https://www.nordtheme.com) (Sven Greb), [Dracula](https://draculatheme.com) (Dracula
+Theme), [Gruvbox](https://github.com/morhetz/gruvbox) (Pavel Pertsev),
+[Solarized](https://github.com/altercation/solarized) (Ethan Schoonover) e al tema chiaro di
+GitHub ([Primer](https://primer.style)), tutti con licenza MIT; qualche tono è ritoccato.
+
 ## Temi e linguaggi dell'utente
 
 **Temi** (`themes/NOME`): righe `chiave valore` con i colori `#rrggbb`:
 `name`, `foreground`, `background` (anche `none` per usare lo sfondo del terminale), una riga
 per classe di sintassi, `match`, `popup`, `popup_sel`, `git_add`, `git_mod`, `git_del`. Ciò
-che manca viene dal tema `dark`. I colori si adattano al terminale: truecolor, 256 o 16
+che manca viene dal tema `dark` (in un tema con uno sfondo chiaro va quindi scritto anche
+`popup`, il colore degli elenchi e del browser dei file). Un tema con il nome di uno
+incorporato ne prende il posto. I colori si adattano al terminale: truecolor, 256 o 16
 colori, rilevati da `$COLORTERM` e `$TERM`; con `NO_COLOR` si disattivano.
 
 I temi con uno sfondo (come `light`) colorano anche barre, tab, riga di stato, elenchi e

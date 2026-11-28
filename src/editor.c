@@ -250,6 +250,7 @@ void editor_free(Editor *e)
     picker_free(&e->picker);
     free(e->outline);
     free(e->pal);
+    free(e->theme_list);
     find_free(e);
     complete_free(&e->comp);
     cur_clear(e);
@@ -649,11 +650,14 @@ static void md_refresh(Editor *e, Win *w)
     }
 }
 
+static void theme_preview(Editor *e);
+
 static void prepare_frame(Editor *e)
 {
     Win *w[64];
     size_t n, i;
 
+    theme_preview(e);       /* the wheel of the mouse moves in the list without a key */
     relayout(e);
     if (e->tree_ready)
         tree_fit(&e->tree, (size_t)(e->rows - e->text_y - EDITOR_BOTTOM(e)));
@@ -1738,6 +1742,8 @@ static void cmd_quick_open(Editor *e)
 static void save_settings_to(Editor *e, size_t idx);
 
 static void palette_open(Editor *e, const char *query);
+static void theme_choose(Editor *e, long idx);
+static void show_theme(Editor *e, size_t idx);
 
 static void picker_accept(Editor *e)
 {
@@ -1748,7 +1754,8 @@ static void picker_accept(Editor *e)
         int c = (int)e->pal[idx];
 
         e->pal_last = (size_t)c;
-        if (commands[c].state != ST_NONE) {
+        /* the theme has a list of its own, which takes the place of the palette */
+        if (commands[c].state != ST_NONE && commands[c].state != ST_THEME) {
             /* a setting: it changes, the palette stays open and shows the new value */
             char query[PICKER_QMAX];
             size_t top = e->picker.top, sel = e->picker.sel;
@@ -1765,6 +1772,10 @@ static void picker_accept(Editor *e)
         }
     }
     picker_close(&e->picker);
+    if (kind == PK_THEMES) {
+        theme_choose(e, idx);
+        return;
+    }
     if (idx < 0)
         return;
     if (kind == PK_BUFFERS) {
@@ -1807,6 +1818,8 @@ static void handle_picker(Editor *e, Key k)
         if (e->picker_kind == PK_COMMANDS && picker_chosen(p) >= 0)
             e->pal_last = e->pal[picker_chosen(p)];     /* the next palette opens here */
         picker_close(p);
+        if (e->picker_kind == PK_THEMES)
+            show_theme(e, e->theme_idx);
     } else if (k.code == KEY_ENTER) {
         picker_accept(e);
     } else if (k.code == KEY_UP) {
@@ -1822,6 +1835,7 @@ static void handle_picker(Editor *e, Key k)
     } else if (is_printable(k.code) && !(k.mods & (MOD_ALT | MOD_CTRL))) {
         picker_type(p, k.code);
     }
+    theme_preview(e);
 }
 
 void editor_show_tree(Editor *e, const char *dir)
@@ -3347,13 +3361,61 @@ void editor_cmd_indent_detect(Editor *e)
     render_invalidate(e->render);
 }
 
+/* The list of the themes: the highlighted one is shown at once (theme_preview), Enter keeps it
+ * and Esc goes back to the one in use. */
 void editor_cmd_theme(Editor *e)
 {
-    e->theme_idx++;
-    e->theme = theme_get(e->theme_idx);
-    e->pend |= PEND_THEME;
-    render_invalidate(e->render);
-    editor_set_msg(e, MSG_TTL_MS, tr("Theme: %s"), e->theme->name);
+    size_t i, j, n = 0, cur = 0, count = theme_count();
+
+    free(e->theme_list);
+    e->theme_list = xmalloc(count * sizeof *e->theme_list);
+    picker_open(&e->picker, tr("Theme"));
+    e->picker_kind = PK_THEMES;
+    for (i = 0; i < count; i++) {
+        /* a theme of the user takes the place of one with the same name */
+        for (j = i + 1; j < count; j++)
+            if (strcmp(theme_get(i)->name, theme_get(j)->name) == 0)
+                break;
+        if (j < count)
+            continue;
+        if (i == e->theme_idx % count)
+            cur = n;
+        e->theme_list[n++] = i;
+        picker_add(&e->picker, theme_get(i)->name);
+    }
+    picker_filter(&e->picker);
+    picker_select_item(&e->picker, cur);
+}
+
+static void show_theme(Editor *e, size_t idx)
+{
+    if (e->theme != theme_get(idx)) {
+        e->theme = theme_get(idx);
+        render_invalidate(e->render);
+    }
+}
+
+/* While the list of the themes is open the screen has the highlighted one; with nothing to
+ * highlight (the query matches no theme) the one in use. */
+static void theme_preview(Editor *e)
+{
+    long idx;
+
+    if (!e->picker.on || e->picker_kind != PK_THEMES)
+        return;
+    idx = picker_chosen(&e->picker);
+    show_theme(e, idx >= 0 ? e->theme_list[idx] : e->theme_idx);
+}
+
+static void theme_choose(Editor *e, long idx)
+{
+    if (idx >= 0 && e->theme_list[idx] != e->theme_idx) {
+        e->theme_idx = e->theme_list[idx];
+        e->pend |= PEND_THEME;
+    }
+    show_theme(e, e->theme_idx);
+    if (idx >= 0)
+        editor_set_msg(e, MSG_TTL_MS, tr("Theme: %s"), e->theme->name);
 }
 
 static const char *colors_name(int mode)
