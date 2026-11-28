@@ -181,6 +181,31 @@ static void fg_back(SBuf *o, const Editor *e)
         sbuf_adds(o, "\x1b[39m");
 }
 
+/* The theme's text colour on bg, for what is not drawn as text, bar or list: else those cells
+ * keep the terminal's own colours, a dark strip beside a light theme. Nothing without a theme
+ * background. */
+static void base_on(SBuf *o, const Editor *e, Rgb bg)
+{
+    if (themed(e)) {
+        theme_bg(o, e->color_depth, bg);
+        theme_fg(o, e->color_depth, e->theme->fg);
+    }
+}
+
+static void base_off(SBuf *o, const Editor *e)
+{
+    if (themed(e))
+        sbuf_adds(o, "\x1b[0m");
+}
+
+/* The vertical line between the browser and the panes, and between two panes. */
+static void separator(SBuf *o, const Editor *e)
+{
+    base_on(o, e, e->theme->bg);
+    sbuf_adds(o, e->glyphs == GLYPHS_ASCII ? "\x1b[2m|\x1b[22m" : "\x1b[2m\xe2\x94\x82\x1b[22m");
+    base_off(o, e);
+}
+
 /* The background of a list row: the popup colours (the highlighted one for the chosen row);
  * without a theme background the chosen row is reverse video. */
 static void row_on(SBuf *o, const Editor *e, int sel)
@@ -917,10 +942,14 @@ static void sidebar_row(SBuf *o, const Editor *e, int y)
         int sel = i == e->tree.sel;
         size_t ind = (size_t)en->depth * 2;
 
-        if (sel)
+        if (sel) {
             bar(o, e, e->sidebar_focus ? BAR_ON : BAR_DIM);
-        else if (en->is_dir)
-            sbuf_adds(o, "\x1b[1m");
+        } else {
+            /* the browser is a panel of its own: the grey of the list rows */
+            base_on(o, e, e->theme->popup);
+            if (en->is_dir)
+                sbuf_adds(o, "\x1b[1m");
+        }
         if (ind > w / 2)
             ind = w / 2;
         spaces(o, ind);
@@ -937,7 +966,9 @@ static void sidebar_row(SBuf *o, const Editor *e, int y)
         sbuf_adds(o, "\x1b[0m");
         return;
     }
+    base_on(o, e, e->theme->popup);
     spaces(o, w);
+    base_off(o, e);
 }
 
 /* *pcol receives the cursor column (0-based) when a prompt is active. */
@@ -1748,7 +1779,7 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
         sidebar_row(o, e, y - e->text_y);
         x = e->sidebar_w;
         if (x < e->cols) {
-            sbuf_adds(o, e->glyphs == GLYPHS_ASCII ? "\x1b[2m|\x1b[22m" : "\x1b[2m\xe2\x94\x82\x1b[22m");
+            separator(o, e);
             x++;
         }
     }
@@ -1756,7 +1787,7 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
         const Win *w = win_at(wins, nwins, x, y);
 
         if (!w) {
-            sbuf_adds(o, e->glyphs == GLYPHS_ASCII ? "\x1b[2m|\x1b[22m" : "\x1b[2m\xe2\x94\x82\x1b[22m");
+            separator(o, e);
             x++;
             continue;
         }
@@ -1835,11 +1866,15 @@ void render_frame(Render *r, const Editor *e)
         int bottom = e->rows - EDITOR_BOTTOM(e);
 
         row->len = 0;
-        if (y == e->rows - 1)
+        if (y == e->rows - 1) {
+            base_on(row, e, e->theme->bg);
             message_row(row, e, &pcol);
-        else if (y == e->rows - 2 && e->keybar == KEYBAR_LINE)
+            base_off(row, e);
+        } else if (y == e->rows - 2 && e->keybar == KEYBAR_LINE) {
+            base_on(row, e, e->theme->bg);
             keybar_row(row, e);
-        else if (e->picker.on && y >= bottom - render_picker_height(e))
+            base_off(row, e);
+        } else if (e->picker.on && y >= bottom - render_picker_height(e))
             picker_row(row, e, y - (bottom - render_picker_height(e)));
         else if (e->text_y == 1 && y == 0)
             tab_row(row, e);

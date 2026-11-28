@@ -1,7 +1,9 @@
 """A small terminal emulator for the smoke tests: runs xted on a pseudo-terminal, feeds it keys
-and reads back the screen it drew (text and cursor), plus the raw bytes for checks on colors.
+and reads back the screen it drew (text, cursor and the background of each cell), plus the raw
+bytes for the other checks on colors.
 
-Only what xted writes is understood: cursor moves, erase of line and screen, SGR (ignored),
+Only what xted writes is understood: cursor moves, erase of line and screen, SGR (only the
+background is kept: None is the terminal's own),
 private modes (ignored) and OSC strings (skipped)."""
 import fcntl
 import os
@@ -18,7 +20,25 @@ class Screen:
     def __init__(self, rows, cols):
         self.rows, self.cols = rows, cols
         self.cells = [[" "] * cols for _ in range(rows)]
+        self.back = [[None] * cols for _ in range(rows)]
+        self.bg = None
         self.r = self.c = 0
+
+    def _sgr(self, nums):
+        i = 0
+        while i < len(nums):
+            v = nums[i]
+            if v in (38, 48):               # 5;n or 2;r;g;b
+                n = 3 if nums[i + 1:i + 2] == [5] else 5
+                if v == 48:
+                    self.bg = tuple(nums[i + 2:i + n])
+                i += n
+                continue
+            if v in (0, 49):
+                self.bg = None
+            elif 40 <= v <= 47 or 100 <= v <= 107:
+                self.bg = (v,)
+            i += 1
 
     def _put(self, ch):
         w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
@@ -27,8 +47,10 @@ class Screen:
         if self.c + w > self.cols or self.r >= self.rows:
             return
         self.cells[self.r][self.c] = ch
+        self.back[self.r][self.c] = self.bg
         if w == 2 and self.c + 1 < self.cols:
             self.cells[self.r][self.c + 1] = ""
+            self.back[self.r][self.c + 1] = self.bg
         self.c += w
 
     def feed(self, data):
@@ -70,28 +92,23 @@ class Screen:
         a = nums[0] if nums else 0
         if priv:
             return
-        if final in "Hf":
+        if final == "m":
+            self._sgr(nums or [0])
+        elif final in "Hf":
             r = (nums[0] if len(nums) > 0 and nums[0] else 1) - 1
             c = (nums[1] if len(nums) > 1 and nums[1] else 1) - 1
             self.r, self.c = min(r, self.rows - 1), min(c, self.cols - 1)
         elif final == "K":
-            row = self.cells[self.r]
-            if a == 0:
-                for k in range(self.c, self.cols):
-                    row[k] = " "
-            elif a == 1:
-                for k in range(0, self.c + 1):
-                    row[k] = " "
-            else:
-                self.cells[self.r] = [" "] * self.cols
+            first, last = (self.c, self.cols) if a == 0 else (0, self.c + 1) if a == 1 else (0, self.cols)
+            self._erase(self.r, first, last)
         elif final == "J":
             if a == 2 or a == 3:
-                self.cells = [[" "] * self.cols for _ in range(self.rows)]
+                for r in range(self.rows):
+                    self._erase(r, 0, self.cols)
             elif a == 0:
-                for k in range(self.c, self.cols):
-                    self.cells[self.r][k] = " "
+                self._erase(self.r, self.c, self.cols)
                 for r in range(self.r + 1, self.rows):
-                    self.cells[r] = [" "] * self.cols
+                    self._erase(r, 0, self.cols)
         elif final == "A":
             self.r = max(self.r - max(a, 1), 0)
         elif final == "B":
@@ -100,6 +117,11 @@ class Screen:
             self.c = min(self.c + max(a, 1), self.cols - 1)
         elif final == "D":
             self.c = max(self.c - max(a, 1), 0)
+
+    def _erase(self, r, first, last):
+        for k in range(first, min(last, self.cols)):
+            self.cells[r][k] = " "
+            self.back[r][k] = self.bg
 
     def lines(self):
         return ["".join(row).rstrip() for row in self.cells]

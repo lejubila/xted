@@ -184,6 +184,34 @@ def light_theme():
     check("the bars use the theme's text color as background", b"48;2;56;58;66" in raw)
     check("the cursor gets the theme's color (OSC 12)", b"\x1b]12;#383a42" in raw)
     quit_(r)
+
+    # no cell keeps the terminal's own background: browser, separators, bottom rows
+    text_bg, grey = (236, 236, 239), (222, 222, 228)
+    b.write("sub/y.txt", "y\n")
+    b.write(".cfg/xted/config", "theme = light\nkeybar = line\n")
+    r = b.run(["a.txt"], env={"COLORTERM": "truecolor"})
+
+    def bare():
+        s = r.screen()
+        return [(y, x) for y in range(s.rows) for x in range(s.cols) if s.back[y][x] is None]
+
+    r.type(ctrl("b"))
+    s = r.screen()
+    edge = s.lines()[1].index("\u2502")
+    check("light theme: browser and key bar have a background", not bare(), repr(bare()[:5]))
+    check("light theme: the browser is grey, rows and the empty ones",
+          s.back[2][0] == grey and s.back[12][0] == grey, repr((s.back[2][0], s.back[12][0])))
+    check("light theme: the separator and the last row are as the text",
+          s.back[2][edge] == text_bg and s.back[s.rows - 1][s.cols - 1] == text_bg,
+          repr((s.back[2][edge], s.back[s.rows - 1][s.cols - 1])))
+    r.type(ESC, alt("x"), "split", ENTER)
+    check("light theme: the line between two panes has a background",
+          r.screen().lines()[2].count("\u2502") == 2 and not bare(), repr(bare()[:5]))
+    r.type("z", ctrl("q"))
+    check("light theme: a question has a background",
+          "unsaved" in r.screen().text().lower() and not bare(), repr(bare()[:5]))
+    r.type("n")
+    r.finish()
     b.close()
 
 
