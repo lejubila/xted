@@ -974,6 +974,79 @@ static const char *cls_str(Syntax *s, uint16_t *state, const char *text)
 
 #define CLS(s, st, text, want) CHECK(strcmp(cls_str((s), &(st), (text)), (want)) == 0)
 
+static void test_syntax_lua(void)
+{
+    Syntax *lua = lang("lua"), *md = syn_by_name("lua");
+    uint16_t st = 0;
+    Editor e;
+
+    CHECK(lua && md && strcmp(syn_name(lua), "Lua") == 0);
+    syn_free(md);
+    CLS(lua, st, "local x = 0x1F + 2.5e3 -- note", "kkkkk...o.nnnn.o.nnnnn.ccccccc");
+    CLS(lua, st, "--[[ long", "ccccccccc");
+    CHECK(st != 0);
+    CLS(lua, st, "still ]] y = 1", "cccccccc...o.n");
+    CLS(lua, st, "--[==[ a ]] b", "ccccccccccccc");         /* only ]==] closes it */
+    CLS(lua, st, "]==] z", "cccc..");
+    CLS(lua, st, "s = [[ text", "..o.sssssss");
+    CLS(lua, st, "more ]] .. 'a\\'b' .. \"c\"", "sssssss.oo.ssssss.oo.sss");
+    CHECK(st == 0);
+    CLS(lua, st, "local t <const> = {1, 2}", "kkkkk...ppppppp.o..n..n.");
+    CLS(lua, st, "::top:: goto top", "ppppppp.kkkk....");
+    CLS(lua, st, "if a ~= b and not c then print(#t // 2) end",
+        "kk...oo...kkk.kkk...kkkk.fffff.o..oo.n..kkk");
+    CLS(lua, st, "for k, v in pairs(self.items) do table.insert(r, v) end",
+        "kkk......kk.fffff.vvvvo.......kk.TTTTToffffff.......kkk");
+
+    ed_load(&e, "x = 1");
+    doc_set_syntax(e.doc, lua);
+    edit_toggle_comment(&e);
+    CHECK(buf_is(e.buf, "-- x = 1"));
+    editor_free(&e);
+}
+
+static void test_syntax_more(void)
+{
+    Syntax *kt = lang("kt"), *sw = lang("swift"), *pl = lang("pl"), *ini = lang("ini");
+    static const char *const fenced[] = { "kotlin", "swift", "perl", "ini" };
+    uint16_t st = 0;
+    size_t i;
+    Editor e;
+
+    CHECK(kt && sw && pl && ini);
+    for (i = 0; i < 4; i++) {
+        Syntax *f = syn_by_name(fenced[i]);
+
+        CHECK(f != NULL);
+        syn_free(f);
+    }
+    CLS(kt, st, "@Composable fun greet(name: String): Unit {", "ppppppppppp.kkk.fffff.....o.TTTTTT.o.TTTT..");
+    CLS(kt, st, "val s = \"Hi $name, ${a.b} \\$no\"", "kkk...o.ssssvvvvvssvvvvvvssssss");
+    CLS(kt, st, "/* c */ x?.let { null }", "ccccccc..o.......CCCC..");
+    CLS(sw, st, "@State var count: Int = 0", "pppppp.kkk......o.TTT.o.n");
+    CLS(sw, st, "let s = \"Hi \\(name) \\n \\(a + b)\"", "kkk...o.ssssvvvvvvvssssvvvvvvvvs");
+    CLS(sw, st, "#if DEBUG", "ppppppppp");
+    CLS(pl, st, "my ($x, @list, %h) = (1, 2);", "kk..vv..vvvvv..vv..o..n..n..");
+    CLS(pl, st, "print \"Hi $name\\n\" if $x eq 'a';", "fffff.ssssvvvvvsss.kk.vv.kk.sss.");
+    CLS(pl, st, "=head1 NAME", "ccccccccccc");
+    CLS(pl, st, "text", "cccc");
+    CLS(pl, st, "=cut", "cccc");
+    CHECK(st == 0);
+    CLS(ini, st, "[Desktop Entry]", "hhhhhhhhhhhhhhh");
+    CLS(ini, st, "; comment", "ccccccccc");
+    CLS(ini, st, "Terminal=False", "vvvvvvvvoCCCCC");
+    CLS(ini, st, "path = \"C:\\x\"", "vvvv.o.ssssss");
+
+    ed_load(&e, "a = 1");
+    doc_set_syntax(e.doc, ini);
+    edit_toggle_comment(&e);
+    CHECK(buf_is(e.buf, "; a = 1"));
+    editor_free(&e);
+    syn_free(kt);
+    syn_free(sw);
+    syn_free(pl);
+}
+
 /* Batch, PowerShell and the variables written inside strings. */
 static void test_syntax_vars(void)
 {
@@ -4489,6 +4562,52 @@ static void test_outline(void)
     buf_free(&d.buf);
     sym_cache_free(c);
 
+    /* the functions of Lua, also those of a table and its methods */
+    c = sym_cache_new();
+    put_file(dir, "o.lua", "local M = {}\nlocal function helper(a)\nend\nfunction M.new(x, y)\nend\n"
+             "function M:run()\nend\nreturn M\n");
+    snprintf(path, sizeof path, "%s/o.lua", dir);
+    memset(&d, 0, sizeof d);
+    CHECK(doc_load(&d, path, err, sizeof err) == 0);
+    out_text[0] = '\0';
+    CHECK(sym_outline(c, &d, out_cb, NULL) == 3);
+    CHECK(strstr(out_text, "helper(a)@1") != NULL && strstr(out_text, "new(x, y)@3") != NULL &&
+          strstr(out_text, "run()@5") != NULL);
+    syn_free(d.syn);
+    buf_free(&d.buf);
+    sym_cache_free(c);
+
+    /* Kotlin, Swift, Perl and the sections of INI */
+    {
+        static const char *const src[][3] = {
+            { "o.kt", "data class P(val x: Int)\nfun String.shout() = uppercase()\n"
+                      "private fun <T> pick(a: T): T = a\nval top = 1\n",
+              "0:P()@0,11 1:shout()@1,11 1:pick(a: T)@2,16 " },
+            { "o.swift", "struct Point {\n    func moved(by d: Int) -> Point { self }\n}\n"
+                         "extension Point {\n}\nfunc main() {}\n",
+              "0:Point()@0,7 2:Point.moved(by d: Int)@1,9 0:Point()@3,10 1:main()@5,5 " },
+            { "o.pl", "package My::Tool;\nsub run {\n}\nsub _help { 1 }\n",
+              "0:Tool()@0,12 1:run()@1,4 1:_help()@3,4 " },
+            { "o.ini", "; c\n[core]\nname = x\n[remote \"origin\"]\nurl = y\n",
+              "0:core()@1,1 0:remote()@3,1 " },
+        };
+        size_t k;
+
+        for (k = 0; k < 4; k++) {
+            c = sym_cache_new();
+            put_file(dir, src[k][0], src[k][1]);
+            snprintf(path, sizeof path, "%s/%s", dir, src[k][0]);
+            memset(&d, 0, sizeof d);
+            CHECK(doc_load(&d, path, err, sizeof err) == 0);
+            out_text[0] = '\0';
+            sym_outline(c, &d, out_cb, NULL);
+            CHECK(strcmp(out_text, src[k][2]) == 0);
+            syn_free(d.syn);
+            buf_free(&d.buf);
+            sym_cache_free(c);
+        }
+    }
+
     /* the labels of Batch, the functions and classes of PowerShell */
     c = sym_cache_new();
     put_file(dir, "o.bat", "@echo off\ncall :build\n:: note\n:build\nexit /b\n");
@@ -7526,6 +7645,8 @@ int main(void)
     test_snippet_defs();
     test_syntax_lines();
     test_syntax_vars();
+    test_syntax_lua();
+    test_syntax_more();
     test_syntax_parse();
     test_mouse();
     test_mouse_borders();

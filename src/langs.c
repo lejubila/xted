@@ -34,8 +34,9 @@
  *                             followed by a blank; sp = START at line start or after a blank; w =
  *                             START is a whole word (in any case with nocase); var = the
  *                             variables inside get the class variable, of these KINDS: $
- *                             ($x ${x} $(x)), T (${x} only), P ({$x}), { ({x}, {{ is not),
- *                             # (#{x} #@x), % (%x% %1 %~dp0 %%i), ! (!x!). The first region
+ *                             ($x ${x} $(x)), T (${x} only), P ({$x}), K ($x ${x}), \ (\(x)),
+ *                             { ({x}, {{ is not), # (#{x} #@x), % (%x% %1 %~dp0 %%i), ! (!x!).
+ *                             The first region
  *                             that matches wins.
  *   decl KIND PATTERN         a definition for the autosuggest index. KIND: class func method
  *                             prop const var ns (ns: a block that is only a scope) recv (a method
@@ -766,6 +767,161 @@ static const char *const lang_docker[] = {
     NULL
 };
 
+static const char *const lang_lua[] = {
+    "name Lua",
+    "comment --",
+    "ext lua",
+    "shebang lua luajit",
+    "alias lua",
+    "words keyword and break do else elseif end for function goto if in local not or repeat "
+        "return then until while",
+    "words constant nil true false",
+    "words variable self _G _ENV _VERSION",
+    "words function assert collectgarbage dofile error getmetatable ipairs load loadfile next "
+        "pairs pcall print rawequal rawget rawlen rawset require select setmetatable tonumber "
+        "tostring type unpack xpcall",
+    "words type table string math io os coroutine utf8 debug package",
+    "region comment --[==[ ]==] ml",
+    "region comment --[=[ ]=] ml",
+    "region comment --[[ ]] ml",
+    "region comment -- $",
+    "region string [==[ ]==] ml",
+    "region string [=[ ]=] ml",
+    "region string [[ ]] ml",
+    "region string \" \" esc=\\",
+    "region string ' ' esc=\\",
+    "region preproc :: ::",
+    "region preproc <const> -",
+    "region preproc <close> -",
+    "number",
+    "calls function",
+    "operators +-*/%^#&~|<>=.:",
+    "member . :",
+    "decl func local? function @ . @ ( ^",
+    "decl func local? function @ : @ ( ^",
+    "decl func local? function @ ( ^",
+    "include require ~",
+    "include require ( ~",
+    NULL
+};
+
+static const char *const lang_kotlin[] = {
+    "name Kotlin",
+    "comment //",
+    "ext kt kts",
+    "alias kotlin kt",
+    "words keyword package import class interface object fun val var if else when for while do "
+        "return break continue throw try catch finally is in as this super typealias constructor "
+        "init companion data enum sealed open abstract override private protected public "
+        "internal lateinit inline suspend operator infix tailrec vararg reified crossinline "
+        "noinline const by where get set out annotation inner value",
+    "words type Int Long Short Byte Double Float Boolean Char String Unit Any Nothing Array List "
+        "MutableList Map MutableMap Set MutableSet Pair Sequence",
+    "words constant true false null",
+    "sigil preproc @",
+    "region comment /* */ ml",
+    "region comment // $",
+    "region string \"\"\" \"\"\" ml var=K",
+    "region string \" \" esc=\\ var=K",
+    "region string ' ' esc=\\",
+    "number",
+    "calls function",
+    "operators +-*/%=<>!&|^~?:",
+    "member . ?.",
+    "decl class public|private|protected|internal|open|abstract|sealed|data|enum|annotation|inner|value|final* class|interface|object @",
+    "decl func public|private|protected|internal|open|abstract|override|inline|suspend|operator|infix|tailrec|final* fun <> @ . @ ( ^",
+    "decl func public|private|protected|internal|open|abstract|override|inline|suspend|operator|infix|tailrec|final* fun <> @ ( ^",
+    "decl prop public|private|protected|internal|open|override|lateinit|const|final* val|var @",
+    "decl var public|private|protected|internal|lateinit|const* val|var @",
+    "include import &",
+    NULL
+};
+
+static const char *const lang_swift[] = {
+    "name Swift",
+    "comment //",
+    "ext swift",
+    "alias swift",
+    "words keyword import class struct enum protocol extension func let var if else guard switch "
+        "case default for in while repeat return break continue fallthrough throw throws "
+        "rethrows try catch do defer where as is self Self super init deinit subscript static "
+        "private fileprivate internal public open final override mutating nonmutating lazy weak "
+        "unowned inout typealias associatedtype some any async await actor convenience "
+        "required indirect operator get set willSet didSet",
+    "words type Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 Double Float Bool "
+        "String Character Array Dictionary Set Optional Void Any AnyObject Error Never Result",
+    "words constant true false nil",
+    "sigil preproc @",
+    "region comment /* */ ml",
+    "region comment // $",
+    "region preproc # $ bol",
+    "region string \"\"\" \"\"\" ml esc=\\ var=\\",
+    "region string \" \" esc=\\ var=\\",
+    "number",
+    "calls function",
+    "operators +-*/%=<>!&|^~?:",
+    "member .",
+    "decl class public|private|fileprivate|internal|open|final|indirect* class|struct|enum|protocol|extension|actor @",
+    "decl func public|private|fileprivate|internal|open|final|override|static|class|mutating* func @ <> ( ^",
+    "include import &",
+    NULL
+};
+
+static const char *const lang_perl[] = {
+    "name Perl",
+    "comment #",
+    "ext pl pm t",
+    "shebang perl",
+    "alias perl pl",
+    "words keyword my our local sub if elsif else unless while until for foreach last next redo "
+        "return package use no require do eval BEGIN END and or not eq ne lt gt le ge cmp x qw "
+        "q qq wantarray",
+    "words function print printf say push pop shift unshift split join map grep sort reverse "
+        "keys values each exists delete defined die warn open close chomp chop length substr "
+        "index sprintf lc uc ref bless scalar",
+    "words constant undef __FILE__ __LINE__ __PACKAGE__",
+    "region comment =pod =cut ml bol",
+    "region comment =head1 =cut ml bol",
+    "region comment =head2 =cut ml bol",
+    "region comment =head3 =cut ml bol",
+    "region comment =over =cut ml bol",
+    "region comment =begin =cut ml bol",
+    "region comment =encoding =cut ml bol",
+    "region comment # $",
+    "region string \" \" ml esc=\\ var=$",
+    "region string ` ` ml esc=\\ var=$",
+    "region string ' ' ml esc=\\",
+    "sigil variable $@%",
+    "number",
+    "calls function",
+    "operators +-*/%=<>!&|^~?:.",
+    "member -> ::",
+    "decl func sub @",
+    "decl class package @ :: @ :: @",
+    "decl class package @ :: @",
+    "decl class package @",
+    NULL
+};
+
+static const char *const lang_ini[] = {
+    "name INI",
+    "comment ;",
+    "ext ini cfg inf desktop service socket timer mount target",
+    "file .gitconfig .editorconfig .npmrc",
+    "alias ini dosini",
+    "nocase",
+    "words constant true false yes no on off",
+    "key variable =",
+    "region heading [ ] bol",
+    "region comment ; $ bol",
+    "region comment # $ bol",
+    "region string \" \" esc=\\",
+    "number",
+    "operators =",
+    "decl class [ @",
+    NULL
+};
+
 static const char *const lang_batch[] = {
     "name Batch",
     "comment rem",
@@ -864,6 +1020,11 @@ const LangDef lang_defs[] = {
     { "Makefile", lang_make },
     { "Dockerfile", lang_docker },
     { "Diff", lang_diff },
+    { "Lua", lang_lua },
+    { "Kotlin", lang_kotlin },
+    { "Swift", lang_swift },
+    { "Perl", lang_perl },
+    { "INI", lang_ini },
     { "Batch", lang_batch },
     { "PowerShell", lang_powershell },
 };

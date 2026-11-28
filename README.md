@@ -352,10 +352,12 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 
 - **Evidenziazione della sintassi** con un motore a regole: C/C++, Python, JavaScript,
   TypeScript, Shell, Markdown, PHP, HTML, PHP/HTML, XML, CSS, JSON, YAML, TOML, SQL, Go,
-  Rust, Java, C#, Ruby, Makefile, Dockerfile, Diff, Dotenv, Batch (`.bat`, `.cmd`) e PowerShell
-  (`.ps1`, `.psm1`, `.psd1`). Il linguaggio si riconosce da estensione, nome del file e shebang.
+  Rust, Java, C#, Ruby, Makefile, Dockerfile, Diff, Dotenv, Lua, Kotlin, Swift, Perl, INI (anche
+  `.cfg`, `.desktop`, le unità di systemd, `.gitconfig`, `.editorconfig`), Batch (`.bat`, `.cmd`) e
+  PowerShell (`.ps1`, `.psm1`, `.psd1`). Il linguaggio si riconosce da estensione, nome del file e shebang.
   Le variabili scritte dentro le stringhe hanno il loro colore: `"$HOME ${x} $(cmd)"` in Shell,
-  PowerShell, PHP (anche `{$x}`), Makefile, Dockerfile e Dotenv; `${x}` nei template di
+  PowerShell, PHP (anche `{$x}`), Perl, Makefile, Dockerfile e Dotenv; `$x` e `${x}` in Kotlin;
+  `\(x)` in Swift; `${x}` nei template di
   JavaScript/TypeScript; `{x}` nelle f-string di Python e nelle stringhe `$"…"` di C#; `#{x}` in
   Ruby; `%x%`, `%1`, `%~dp0`, `%%i` e `!x!` in Batch (anche fuori dalle stringhe). In Batch i
   commenti sono `rem` (in ogni maiuscola) e `::`, le etichette `:nome` sono elencate da Ctrl+T;

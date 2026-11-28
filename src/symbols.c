@@ -337,6 +337,8 @@ int pat_match(const char *pat, const char *s, size_t len, size_t from, PatMatch 
             }
         }
         kw = il >= 2 && isalpha((unsigned char)p[0]) && p[il - 1] != '?' && p[il - 1] != '*';
+        /* after the . or : of a member any word is a name: Lua's function M.new */
+        kw = kw || (il == 1 && (*p == '.' || *p == ':'));
         p = e;
     }
     m->end = i;

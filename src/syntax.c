@@ -644,8 +644,9 @@ static size_t name_end(const char *t, size_t j, size_t to)
 }
 
 /* The length of the variable at t[i] (0: none, and *skip bytes are plain text), of the kinds:
- * $ $name ${..} $(..) $1 $?  (shell, PHP, PowerShell, Makefile, Dockerfile, .env)
- * T ${..} only  (JavaScript's templates)    P {$..}  (PHP)
+ * $ $name ${..} $(..) $1 $?  (shell, PHP, PowerShell, Makefile, Dockerfile, .env, Perl)
+ * T ${..} only  (JavaScript's templates)    P {$..}  (PHP)    K $name ${..}  (Kotlin)
+ * \ \(..)  (Swift: before the escape character, which it is too)
  * { {..}, {{ and }} are plain  (Python's f-strings, C#'s $"")    # #{..} #@x  (Ruby)
  * % %x% %1 %* %~dp0 %%i  (Batch; %% is plain)    ! !x!  (Batch's delayed expansion) */
 static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, size_t to,
@@ -655,11 +656,18 @@ static size_t var_at(const Syntax *s, const char *k, const char *t, size_t i, si
     size_t j;
 
     *skip = 1;
+    if (c == '\\')
+        return d == '(' && strchr(k, '\\') && (j = close_of(t, i + 1, to, '(', ')')) ? j - i : 0;
     if (!c || !strchr(k, c)) {
         if (c == '$' && d == '{' && strchr(k, 'T'))
             return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
         if (c == '{' && d == '$' && strchr(k, 'P'))
             return (j = close_of(t, i, to, '{', '}')) ? j - i : 0;
+        if (c == '$' && strchr(k, 'K')) {
+            if (d == '{')
+                return (j = close_of(t, i + 1, to, '{', '}')) ? j - i : 0;
+            return isalpha((uint8_t)d) || d == '_' ? name_end(t, i + 1, to) - i : 0;
+        }
         return 0;
     }
     switch (c) {
@@ -734,11 +742,11 @@ static void fill_vars(const Syntax *s, const Region *r, const char *t, size_t fr
     if (!cls || !r->var)
         return;
     while (i < to) {
-        if (r->esc && t[i] == r->esc) {
+        n = var_at(s, r->var, t, i, to, &skip);
+        if (!n && r->esc && t[i] == r->esc) {
             i += 2;
             continue;
         }
-        n = var_at(s, r->var, t, i, to, &skip);
         if (n) {
             fill(cls, i, i + n, SC_VARIABLE);
             i += n;

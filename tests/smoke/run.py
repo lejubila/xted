@@ -221,10 +221,21 @@ def windows_scripts():
     b.write("a.bat", "@echo off\nset \"P=%~dp0bin\"\n")
     b.write("b.ps1", "$x = \"Hi $name\"\n")
     var = b"38;2;156;220;254"                  # the variable colour of the dark theme
-    for name, lang, word in (("a.bat", "Batch", b"%~dp0"), ("b.ps1", "PowerShell", b"$name")):
+    b.write("c.lua", "local s = \"x\" -- note\n")
+    b.write("d.kt", "val s = \"Hi $who\"\n")
+    b.write("e.swift", "let s = \"Hi \\(who)\"\n")
+    b.write("f.pl", "my $s = \"Hi $who\";\n")
+    b.write("g.ini", "; note\n[core]\n")
+    for name, lang, word in (("a.bat", "Batch", b"%~dp0"), ("b.ps1", "PowerShell", b"$name"),
+                             ("c.lua", "Lua", None), ("d.kt", "Kotlin", b"$who"),
+                             ("e.swift", "Swift", b"\\(who)"), ("f.pl", "Perl", b"$who"), ("g.ini", "INI", None)):
         r = b.run([name], env={"COLORTERM": "truecolor"})
         check("%s: the language is %s" % (name, lang), lang in r.screen().text(), r.screen().lines()[-2])
-        check("%s: the variable in the string has its colour" % name, var + b"m" + word in r.out, r.out[-400:])
+        if word:
+            check("%s: the variable in the string has its colour" % name, var + b"m" + word in r.out, r.out[-400:])
+        else:                                   # the comment colour of the dark theme
+            mark = b"-- note" if name.endswith(".lua") else b"; note"
+            check("%s: the comment has its colour" % name, b"38;2;106;153;85m" + mark in r.out, r.out[-400:])
         quit_(r)
     b.close()
 
