@@ -6415,12 +6415,24 @@ static size_t name_pos(Syntax *syn, const Buffer *b, const Sym *s)
     return (size_t)-1;
 }
 
+/* The name of s as the outline shows it: members after their class ("Class::m" in PHP). */
+static void qualified(Doc *cur, const SymIndex *x, const Sym *s, char *q, size_t cap)
+{
+    const char *sep = strncmp(syn_name(cur->syn), "PHP", 3) == 0 ? "::" : ".";
+
+    if (s->owner >= 0 && (size_t)s->owner < x->n && x->v[s->owner].name[0])
+        snprintf(q, cap, "%s%s%s", x->v[s->owner].name, sep, s->name);
+    else if (s->kind == RULE_METHOD && s->ret[0] == '\x01')
+        snprintf(q, cap, "%s%s%s", s->ret + 1, sep, s->name);    /* its type is elsewhere */
+    else
+        snprintf(q, cap, "%s", s->name);
+}
+
 int sym_outline(SymCache *c, Doc *cur, OutlineFn fn, void *ctx)
 {
     const SymIndex *x;
     OutRow *rows;
     size_t i, n = 0;
-    const char *sep;
 
     if (!cur->syn || syn_rule_count(cur->syn) == 0)
         return 0;
@@ -6441,21 +6453,60 @@ int sym_outline(SymCache *c, Doc *cur, OutlineFn fn, void *ctx)
         n++;
     }
     qsort(rows, n, sizeof *rows, out_cmp);
-    sep = strncmp(syn_name(cur->syn), "PHP", 3) == 0 ? "::" : ".";
     for (i = 0; i < n; i++) {
         const Sym *s = rows[i].s;
         char q[2 * PM_NAME + 4];
 
-        if (s->owner >= 0 && (size_t)s->owner < x->n && x->v[s->owner].name[0])
-            snprintf(q, sizeof q, "%s%s%s", x->v[s->owner].name, sep, s->name);
-        else if (s->kind == RULE_METHOD && s->ret[0] == '\x01')
-            snprintf(q, sizeof q, "%s%s%s", s->ret + 1, sep, s->name);    /* its type is elsewhere */
-        else
-            snprintf(q, sizeof q, "%s", s->name);
+        qualified(cur, x, s, q, sizeof q);
         fn(ctx, s->kind, q, s->sig, rows[i].y, rows[i].x);
     }
     free(rows);
     return (int)n;
+}
+
+#define SCOPE_FUNC_MAX 3000     /* longer functions are not followed to their end */
+
+void sym_scope_at(SymCache *c, Doc *cur, size_t y, char *out, size_t cap)
+{
+    const SymIndex *x;
+    const Sym *best = NULL;
+    size_t i, tries = 0, below = (size_t)-1;
+
+    if (cap)
+        out[0] = '\0';
+    if (!cur->syn || syn_rule_count(cur->syn) == 0 || y >= cur->buf.nlines)
+        return;
+    x = index_of_doc(c, cur);
+    /* the nearest function above that has not ended yet, going outwards (nested functions) */
+    while (!best && tries++ < 8) {
+        const Sym *f = NULL;
+
+        for (i = 0; i < x->n; i++) {
+            const Sym *s = &x->v[i];
+
+            if ((s->kind == RULE_FUNC || s->kind == RULE_METHOD) && s->name[0] && s->y0 <= y &&
+                (below == (size_t)-1 || s->y0 < below) && (!f || s->y0 >= f->y0))
+                f = s;
+        }
+        if (!f)
+            break;
+        below = f->y0;
+        if (y - f->y0 <= SCOPE_FUNC_MAX && name_pos(cur->syn, &cur->buf, f) != (size_t)-1 &&
+            !func_ended(cur->syn, &cur->buf, f->y0, y))
+            best = f;
+    }
+    /* outside any function: the innermost class whose block holds the line */
+    if (!best) {
+        for (i = 0; i < x->n; i++) {
+            const Sym *s = &x->v[i];
+
+            if (s->kind == RULE_CLASS && s->name[0] && s->y0 <= y && y <= s->y1 &&
+                (!best || s->y0 >= best->y0))
+                best = s;
+        }
+    }
+    if (best)
+        qualified(cur, x, best, out, cap);
 }
 
 

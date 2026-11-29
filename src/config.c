@@ -31,6 +31,7 @@ void config_init(Config *c)
     c->single_instance = -1;
     c->keep_unsaved = -1;
     c->recent_files = -1;
+    c->current_function = -1;
     c->colors = -1;
     c->glyphs = -1;
     c->keybar = -1;
@@ -348,13 +349,16 @@ int config_parse(Config *c, const char *text, size_t n)
                         r = 0;
                 } else if (!strcmp(key, "clipboard") || !strcmp(key, "git") ||
                            !strcmp(key, "mouse") || !strcmp(key, "single_instance") ||
-                           !strcmp(key, "keep_unsaved") || !strcmp(key, "recent_files")) {
+                           !strcmp(key, "keep_unsaved") || !strcmp(key, "recent_files") ||
+                           !strcmp(key, "current_function")) {
                     int b = parse_bool(lv);
 
                     if (b < 0) {
                         r = -2;
                     } else {
-                        if (key[0] == 'c')
+                        if (key[0] == 'c' && key[1] == 'u')
+                            c->current_function = b;
+                        else if (key[0] == 'c')
                             c->clipboard = b;
                         else if (key[0] == 'g')
                             c->git = b;

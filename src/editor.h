@@ -46,7 +46,8 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 #define EDITOR_BOTTOM(e) ((e)->keybar == KEYBAR_LINE ? 2 : 1)
 
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
-       PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512 };
+       PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
+       PEND_SCOPE = 1024 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -201,6 +202,10 @@ typedef struct Editor {
     const Doc *hint_doc;    /* where it was computed, to do it again only after a change */
     size_t hint_y, hint_x;
     unsigned long hint_gen;
+    char scope[128];        /* "Class::method" the cursor is in, for the status bar */
+    const Doc *scope_doc;   /* where it was computed; NULL to do it again */
+    size_t scope_y;
+    unsigned long scope_gen;
 
     char msg[256];
     long msg_until;         /* monotonic ms when msg expires; 0 = sticky */
@@ -335,6 +340,7 @@ void editor_cmd_jump_forward(Editor *e);
 void editor_unsaved_sync(Editor *e, int force);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
+void editor_cmd_toggle_scope(Editor *e);
 void editor_cmd_toggle_clipboard(Editor *e);
 void editor_cmd_language(Editor *e);
 /* F1: the help page, a read-only document "[Help]" made from the commands and their keys. */

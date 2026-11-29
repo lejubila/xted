@@ -4816,6 +4816,132 @@ static void test_outline(void)
     sym_cache_free(c);
 }
 
+/* The definition the cursor is in, for the status bar: the function or method, else the class. */
+static void scope_is(const char *dir, const char *name, const char *text, size_t y,
+                     const char *want)
+{
+    char path[128], err[128], got[128];
+    Doc d;
+    SymCache *c = sym_cache_new();
+
+    put_file(dir, name, text);
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    memset(&d, 0, sizeof d);
+    CHECK(doc_load(&d, path, err, sizeof err) == 0);
+    sym_scope_at(c, &d, y, got, sizeof got);
+    if (strcmp(got, want) != 0)
+        fprintf(stderr, "  %s line %zu: «%s», expected «%s»\n", name, y, got, want);
+    CHECK(strcmp(got, want) == 0);
+    syn_free(d.syn);
+    buf_free(&d.buf);
+    sym_cache_free(c);
+}
+
+static void test_scope(void)
+{
+    static const char php[] = "<?php\n"
+                              "class Thing\n"
+                              "{\n"
+                              "    const MAX = 3;\n"
+                              "    public function run(int $n)\n"
+                              "    {\n"
+                              "        return $n;\n"
+                              "    }\n"
+                              "\n"
+                              "}\n"
+                              "function helper($a) {\n"
+                              "    return 1;\n"
+                              "}\n"
+                              "$x = 1;\n";
+    static const char c[] = "#include <stdio.h>\n"
+                            "int add(int a, int b);\n"
+                            "\n"
+                            "static int twice(int a)\n"
+                            "{\n"
+                            "    if (a) {\n"
+                            "        a++;\n"
+                            "    }\n"
+                            "    return a * 2;\n"
+                            "}\n"
+                            "int g;\n";
+    static const char py[] = "class K:\n"
+                             "    def go(self, a):\n"
+                             "        x = 1\n"
+                             "\n"
+                             "        return x\n"
+                             "    y = 2\n"
+                             "\n"
+                             "def free():\n"
+                             "    pass\n"
+                             "z = 3\n";
+    static const char js[] = "function outer() {\n"
+                             "    function inner() {\n"
+                             "        return 1;\n"
+                             "    }\n"
+                             "    return inner();\n"
+                             "}\n";
+    char dir[64], path[128], err[128];
+    Editor e;
+    Doc *d;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    scope_is(dir, "s.php", php, 6, "Thing::run");
+    scope_is(dir, "s.php", php, 4, "Thing::run");           /* on the line of the name */
+    scope_is(dir, "s.php", php, 3, "Thing");                /* in the class, outside methods */
+    scope_is(dir, "s.php", php, 8, "Thing");
+    scope_is(dir, "s.php", php, 11, "helper");
+    scope_is(dir, "s.php", php, 13, "");                    /* outside everything */
+    scope_is(dir, "s.c", c, 6, "twice");
+    scope_is(dir, "s.c", c, 9, "twice");                    /* on the closing brace */
+    scope_is(dir, "s.c", c, 2, "");                         /* after a prototype */
+    scope_is(dir, "s.c", c, 10, "");
+    scope_is(dir, "s.py", py, 4, "K.go");                   /* after a blank line */
+    scope_is(dir, "s.py", py, 5, "K");
+    scope_is(dir, "s.py", py, 8, "free");
+    scope_is(dir, "s.py", py, 9, "");
+    scope_is(dir, "s.js", js, 2, "outer");                  /* Ctrl+T has no nested functions */
+    scope_is(dir, "s.js", js, 4, "outer");
+    scope_is(dir, "s.txt", "plain\ntext\n", 1, "");
+
+    /* in the editor, and the key that turns it off */
+    put_file(dir, "e.c", c);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 120;
+    snprintf(path, sizeof path, "%s/e.c", dir);
+    d = editor_open_doc(&e, path, err, sizeof err);
+    CHECK(d != NULL);
+    editor_activate(&e, d);
+    e.cy = 6;
+    editor_render_prepare(&e);
+    CHECK(strcmp(e.scope, "twice") == 0);
+    e.cy = 10;
+    editor_render_prepare(&e);
+    CHECK(e.scope[0] == '\0');
+    e.cy = 6;
+    editor_cmd_toggle_scope(&e);
+    CHECK(e.cfg.current_function == 0 && (e.pend & PEND_SCOPE));
+    editor_render_prepare(&e);
+    CHECK(e.scope[0] == '\0');
+    editor_cmd_toggle_scope(&e);
+    editor_render_prepare(&e);
+    CHECK(strcmp(e.scope, "twice") == 0);
+    editor_free(&e);
+    {
+        Config cf;
+        char cdir[64];
+
+        CHECK(make_dir(cdir, sizeof cdir) != NULL);
+        put_file(cdir, "config", "current_function = off\nclipboard = off\n");
+        config_init(&cf);
+        config_load(&cf, cdir);
+        CHECK(cf.current_function == 0 && cf.clipboard == 0 && cf.nerrors == 0);
+        config_free(&cf);
+        rm_rf(cdir);
+    }
+    rm_rf(dir);
+}
+
 /* Names longer than any keyword (13+ letters) are still classes, methods and types. */
 static void test_long_names(void)
 {
@@ -7878,6 +8004,7 @@ int main(void)
     test_call_body();
     test_params();
     test_outline();
+    test_scope();
     test_long_names();
     test_alias_static();
     test_laravel();

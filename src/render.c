@@ -864,7 +864,9 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     const char *name = d->title ? d->title : d->buf.path ? d->buf.path : tr("[Untitled]");
     char mark[16];
     size_t cols = (size_t)w->w, lmax, used = 0, marklen;
-    int hint_on;
+    int hint_on, short_right = 0;
+    char scope_txt[160] = "";
+    size_t scope_w = 0, name_w = 0;
 
     snprintf(mark, sizeof mark, "%s%s", d->buf.modified ? " [+]" : "", d->readonly && !d->scratch ? " [RO]" : "");
     marklen = strlen(mark);
@@ -873,7 +875,14 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     else if (scan >= 0)
         sbuf_addf(&right, " %c ", "|/-\\"[scan & 3]);
     hint_on = active && e->hint[0] && cols >= 48;
-    if (cols >= 48 && !hint_on) {
+    if (!hint_on && active && e->scope[0] && cols >= 48) {
+        /* the scope wins over the details at the right when both do not fit */
+        snprintf(scope_txt, sizeof scope_txt, tr("in %s"), e->scope);
+        scope_w = utf8_cols(scope_txt, strlen(scope_txt), strlen(scope_txt), 8);
+        name_w = utf8_cols(name, strlen(name), strlen(name), 8);
+        short_right = cols < 1 + marklen + (name_w < 16 ? name_w : 16) + 2 + scope_w + 1 + 62;
+    }
+    if (cols >= 48 && !hint_on && !short_right) {
         char style[24] = "";
 
         if (cols >= 62)
@@ -895,12 +904,16 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     if (lmax >= 1 + marklen) {
         size_t room = lmax - 1 - marklen, nmax = room;
         int hint = hint_on && room >= 30;
+        int scope = !hint && scope_txt[0] && room >= 30;
 
-        /* with a call to show, the name keeps a third of the room (at least 16 columns) */
-        if (hint && nmax > (room / 3 >= 16 ? room / 3 : 16))
+        /* with a call or a scope to show, the name keeps a third of the room (at least 16
+         * columns); the scope takes only what it needs */
+        if ((hint || scope) && nmax > (room / 3 >= 16 ? room / 3 : 16))
             nmax = room / 3 >= 16 ? room / 3 : 16;
+        if (scope)
+            nmax = room > scope_w + 3 + nmax ? room - scope_w - 3 : nmax;
         sbuf_adds(o, " ");
-        used = 1 + fit_tail(o, name, strlen(name), hint ? nmax : room);
+        used = 1 + fit_tail(o, name, strlen(name), (hint || scope) ? nmax : room);
         sbuf_adds(o, mark);
         used += marklen;
         if (hint && lmax > used + 12) {
@@ -923,6 +936,10 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
                         used += fit_cols(o, e->hint + b, n - b, lmax - used - 1);
                 }
             }
+        } else if (scope && lmax > used + 12) {
+            spaces(o, 2);
+            used += 2;
+            used += fit_cols(o, scope_txt, strlen(scope_txt), lmax - used - 1);
         }
     }
     spaces(o, lmax > used ? lmax - used : 0);

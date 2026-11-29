@@ -149,6 +149,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   - Le variabili locali e i parametri della funzione hanno la precedenza (PHP, Python, JS/TS, C);
     dove va il tipo di un parametro si propongono solo tipi e classi.
   - Per una chiamata nota la barra di stato mostra la firma con il parametro corrente.
+- **Funzione corrente** nella barra di stato: «dentro Classe::metodo», dall'indice di Ctrl+T (la
+  funzione o il metodo che contiene il cursore, altrimenti la classe); `current_function = off`
+  o un comando della palette la nascondono.
   - Accettando un simbolo si aggiunge ciò che serve per usarlo, nello stile del linguaggio e nel
     gruppo giusto: `#include` (C/C++, anche per gli header del progetto), `import`/`from … import`
     (Python), `import` o `require` (JS/TS), `use`, `use function`, `use const` o `require_once`

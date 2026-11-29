@@ -720,6 +720,19 @@ static void prepare_frame(Editor *e)
                 e->hint[0] = '\0';
         }
     }
+    /* the definition the cursor is in: once per line, or after a change */
+    if (e->scope_doc != e->doc || e->scope_y != e->cy || e->scope_gen != e->buf->gen) {
+        e->scope_doc = e->doc;
+        e->scope_y = e->cy;
+        e->scope_gen = e->buf->gen;
+        e->scope[0] = '\0';
+        if (e->cfg.current_function != 0 && !e->doc->scratch && !e->doc->md) {
+            if (!e->comp.sc)
+                e->comp.sc = sym_cache_new();
+            sym_budget(e->comp.sc, COMPLETE_SCAN_MS);
+            sym_scope_at(e->comp.sc, e->doc, e->cy, e->scope, sizeof e->scope);
+        }
+    }
 }
 
 void editor_render_prepare(Editor *e)
@@ -4123,6 +4136,15 @@ void editor_cmd_toggle_git(Editor *e)
     editor_set_msg(e, MSG_TTL_MS, "%s", e->cfg.git ? tr("Git markers on") : tr("Git markers off"));
 }
 
+void editor_cmd_toggle_scope(Editor *e)
+{
+    e->cfg.current_function = e->cfg.current_function == 0 ? 1 : 0;
+    e->pend |= PEND_SCOPE;
+    e->scope_doc = NULL;
+    editor_set_msg(e, MSG_TTL_MS, "%s", e->cfg.current_function ? tr("Current function shown")
+                                                              : tr("Current function hidden"));
+}
+
 void editor_cmd_help(Editor *e)
 {
     Doc *d = NULL;
@@ -4315,6 +4337,10 @@ static void project_globals(Editor *e, int live)
             relayout(e);
         }
     }
+    if (c.current_function >= 0) {
+        e->cfg.current_function = c.current_function;
+        e->scope_doc = NULL;
+    }
     if (c.git >= 0) {
         int changed = c.git != (e->cfg.git != 0);
 
@@ -4452,6 +4478,10 @@ static void pending_get(const Editor *e, Pending *p)
         p->gp[p->ng].key = "show_invisibles";
         p->gp[p->ng++].value = e->man_invis == 1 ? "on" : "off";
     }
+    if (e->pend & PEND_SCOPE) {
+        p->gp[p->ng].key = "current_function";
+        p->gp[p->ng++].value = e->cfg.current_function ? "on" : "off";
+    }
     for (i = 0; i < e->ndocs && p->nmore < 6; i++) {
         Doc *o = e->docs[i];
         const char *lg = o->syn ? syn_name(o->syn) : NULL;
@@ -4549,6 +4579,7 @@ static int proj_sets_globals(const Editor *e, const Pending *p)
 
         if ((strcmp(k, "theme") == 0 && c.theme[0]) || (strcmp(k, "mouse") == 0 && c.mouse >= 0) ||
             (strcmp(k, "git") == 0 && c.git >= 0) || (strcmp(k, "clipboard") == 0 && c.clipboard >= 0) ||
+            (strcmp(k, "current_function") == 0 && c.current_function >= 0) ||
             (strcmp(k, "language") == 0 && c.language[0]) || (strcmp(k, "colors") == 0 && c.colors >= 0) ||
             (strcmp(k, "glyphs") == 0 && c.glyphs >= 0) || (strcmp(k, "keybar") == 0 && c.keybar >= 0) ||
             (strcmp(k, "line_numbers") == 0 && c.base.line_numbers >= 0) ||

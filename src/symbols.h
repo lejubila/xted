@@ -165,6 +165,9 @@ void sym_locals(SymCache *c, Doc *cur, size_t y, size_t xlimit, SymFn fn, void *
 typedef void (*OutlineFn)(void *ctx, int kind, const char *name, const char *sig, size_t y,
                           size_t x);
 int sym_outline(SymCache *c, Doc *cur, OutlineFn fn, void *ctx);
+/* The definition of the outline that holds line y (the function or method, else the class),
+ * named as the outline names it, in out; "" if none. */
+void sym_scope_at(SymCache *c, Doc *cur, size_t y, char *out, size_t cap);
 
 /* ---- environment variables -------------------------------------------- */
 

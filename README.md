@@ -538,6 +538,10 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   `git` se presente.
 - **Barra di stato** con nome del file, linguaggio, fine riga, codifica, indentazione
   (`Spazi N` o `Tab N`), riga e colonna; con una chiamata in corso mostra la firma.
+  Accanto al nome mostra dove si trova il cursore, «dentro Classe::metodo», con le stesse
+  definizioni di Ctrl+T (la funzione o il metodo, fuori da essi la classe); se manca lo spazio
+  lascia a destra solo riga e colonna. `current_function = off` nel `config` o il comando
+  «Funzione corrente nella barra di stato» della palette la nascondono.
 
 ### Mouse
 
@@ -748,6 +752,7 @@ mouse = on
 single_instance = on      # il primo xted riceve i file di xted --remote (icona, «Apri con»)
 keep_unsaved = on         # i buffer senza nome conservati tra una sessione e l'altra
 recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
+current_function = on     # «dentro Classe::metodo» nella barra di stato
 terminal = kitty          # il terminale dell'icona e di «Apri con» (vuoto: lo sceglie xted)
 git = on
 clipboard = on            # copie anche negli appunti di sistema (OSC 52)

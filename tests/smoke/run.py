@@ -232,6 +232,25 @@ def jump_history():
 
 
 @scenario
+def current_function():
+    b = Box()
+    b.write("a.c", "int g;\n\nstatic int twice(int a)\n{\n    return a * 2;\n}\n")
+    r = b.run(["a.c"])
+    status = lambda: r.screen().lines()[-2]
+    check("outside a function no scope is shown", " in " not in status(), status())
+    r.type(DOWN, DOWN, DOWN, DOWN)
+    check("the status bar names the function of the cursor", "in twice" in status(), status())
+    quit_(r)
+    b.write(".cfg/xted/config", "current_function = off\n")
+    r = b.run(["a.c"])
+    r.type(DOWN, DOWN, DOWN, DOWN)
+    check("current_function = off hides it", "in twice" not in status() and "Ln 5" in status(),
+          status())
+    quit_(r)
+    b.close()
+
+
+@scenario
 def recent_files():
     b = Box()
     b.write("sub/a.txt", "1\n2\n3\nfour\n")

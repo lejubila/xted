@@ -115,6 +115,8 @@ const Command commands[] = {
     { "toggle_invisibles", N_("Show invisible characters"), "alt+j", editor_cmd_toggle_invisibles, 0, 0,
       G_SETTINGS, ST_INVIS },
     { "toggle_git", N_("Toggle Git markers"), "", editor_cmd_toggle_git, 0, 0, G_SETTINGS, ST_GIT },
+    { "toggle_scope", N_("Current function in the status bar"), "", editor_cmd_toggle_scope, 0, 0,
+      G_SETTINGS, ST_SCOPE },
     { "toggle_clipboard", N_("Toggle system clipboard"), "", editor_cmd_toggle_clipboard, 0, 0, G_SETTINGS, ST_CLIP },
     { "indent_tabs", N_("Indentation: tab"), "", editor_cmd_indent_tabs, 0, 0, G_SETTINGS, ST_TABS },
     { "indent_spaces_2", N_("Indentation: 2 spaces"), "", editor_cmd_indent_spaces2, 0, 0, G_SETTINGS, ST_SP2 },
@@ -168,6 +170,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_INVIS: on = e->doc->invisibles; break;
     case ST_OVR: on = e->overwrite; break;
     case ST_GIT: on = e->cfg.git != 0; break;
+    case ST_SCOPE: on = e->cfg.current_function != 0; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;
     case ST_SP2: on = e->doc->expand_tab && e->doc->indent_w == 2; break;
