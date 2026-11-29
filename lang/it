@@ -472,3 +472,18 @@ This is the definition of «%s»	Questa è la definizione di «%s»
 Wrap long lines	A capo delle righe lunghe
 Long lines wrapped	Righe lunghe a capo
 Long lines not wrapped	Righe lunghe senza a capo
+Save without formatting	Salva senza formattare
+Format document	Formatta il documento
+%s (from %s)	%s (da %s)
+%s is not installed	%s non è installato
+%s took more than %d s	%s ha impiegato più di %d s
+%s exited with an error	%s è uscito con un errore
+cannot run %s	impossibile eseguire %s
+The formatter needs the file's name: save it first	Il formattatore ha bisogno del nome del file: salvalo prima
+The project declares no formatter for %s	Il progetto non dichiara un formattatore per %s
+No formatter for %s (key format)	Nessun formattatore per %s (chiave format)
+Formatting failed: %s	Formattazione non riuscita: %s
+Formatted with %s	Formattato con %s
+Already formatted (%s)	Già formattato (%s)
+%zu lines, %ld bytes written, formatted with %s	%zu righe, %ld byte scritti, formattato con %s
+%zu lines, %ld bytes written without formatting: %s	%zu righe, %ld byte scritti senza formattare: %s

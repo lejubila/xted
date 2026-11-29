@@ -337,6 +337,32 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   `Alt+Shift+Su/Giù` un cursore sopra o sotto, `Alt+clic` un cursore dove si clicca.
 - **Filtro**: `Alt+K` passa la selezione a un comando esterno e la sostituisce con l'output
   (`sort`, un formattatore, …).
+- **Formattazione al salvataggio** (chiave `format`, spenta finché non la si scrive): prima di
+  scrivere, Ctrl+S passa il testo a un formattatore esterno e salva quello che restituisce;
+  Ctrl+Z riporta il testo di prima. `format = auto` usa quello che il progetto dichiara con i suoi
+  file di configurazione, cercati dalla cartella del file fino a quella con `.git`:
+
+  | Linguaggio | Se il progetto ha… | Usa |
+  |---|---|---|
+  | PHP | `pint.json` o `vendor/bin/pint` | `pint -q %t` |
+  | PHP | `.php-cs-fixer.php` o `.php-cs-fixer.dist.php` | `php-cs-fixer fix --quiet %t` |
+  | Python | `[tool.black]` in `pyproject.toml` | `black -q -` |
+  | Python | `[tool.ruff]`, `ruff.toml` | `ruff format --stdin-filename %f -` |
+  | JS, TS, CSS, JSON, Markdown, YAML, HTML | `.prettierrc*`, `prettier.config.*`, `"prettier"` in `package.json` | `prettier --stdin-filepath %f` |
+  | C, C++ | `.clang-format` | `clang-format --assume-filename=%f` |
+  | Go | sempre | `gofmt` |
+  | Rust | `Cargo.toml` (con la sua `edition`) | `rustfmt --emit stdout` |
+
+  Il programma di `vendor/bin` o `node_modules/.bin` del progetto vince su quello del `PATH`, e
+  gira nella cartella dove è stato trovato il file di configurazione. Altrimenti `format = ` dà
+  un comando (nella sezione del linguaggio, anche nel `.xted` del progetto): riceve il testo su
+  stdin e lo restituisce su stdout; `%f` è il percorso del file, `%t` un file temporaneo accanto
+  a esso che il programma riscrive (per gli strumenti che lavorano solo sui file), `%%` un `%`;
+  `format = off` lo spegne per un linguaggio. Se il formattatore manca, fallisce o impiega più di
+  10 secondi, il file viene salvato così com'è e la riga dei messaggi dice perché. «Formatta il
+  documento» (`Alt+Shift+F`) formatta senza salvare e dice quale formattatore ha usato; «Salva
+  senza formattare» salva una volta saltandolo. Per phpcbf, che esce con 1 quando ha corretto
+  qualcosa: `format = phpcbf -q - ; test $? -le 1`.
 - **Folding** di blocchi (`Alt+Z`), per parentesi o per indentazione.
 - **Bracketed paste**: l'incollato dal terminale non viene interpretato come tasti.
 - **Indentazione per file**: rileva se il file usa tabulatori o N spazi; si può cambiare con
@@ -634,6 +660,7 @@ annulla, `Invio` conferma.
 | `Alt+Y` | Duplica la riga sotto |
 | `Alt+/` | Commenta/decommenta |
 | `Alt+K` | Filtra la selezione con un comando |
+| `Alt+Shift+F` | Formatta il documento (chiave `format`) |
 | `Tab` · `Shift+Tab` | Indenta · deindenta |
 
 ### Cursori e blocchi
@@ -786,6 +813,7 @@ autosuggest = on
 autopair = on
 suggest_min = 2           # lettere scritte prima che compaia il popup (1..10)
 wrap = off                # a capo visivo (Alt+Shift+Z); attivo per [Markdown] e [Text]
+format = off              # al salvataggio: off | auto | un comando (gofmt, black -q -, pint -q %t)
 
 [Python]
 expand_tab = on

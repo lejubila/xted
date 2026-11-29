@@ -15,6 +15,7 @@
 #include "cursors.h"
 #include "find.h"
 #include "fold.h"
+#include "format.h"
 #include "git.h"
 #include "i18n.h"
 #include "mouse.h"
@@ -470,6 +471,7 @@ static void apply_cfg(Editor *e, Doc *d)
     d->numbers = !d->scratch && (e->man_numbers ? e->man_numbers == 1 : l.line_numbers);
     d->invisibles = !d->scratch && (e->man_invis ? e->man_invis == 1 : l.invisibles);
     d->wrap = !d->scratch && !d->md && (d->man_wrap ? d->man_wrap == 1 : l.wrap);
+    snprintf(d->format, sizeof d->format, "%s", d->scratch ? "" : l.format);
     d->suggest_min = l.suggest_min;
     if (d == e->doc)
         e->tabw = d->tabw;
@@ -1472,12 +1474,171 @@ void editor_cmd_json_compact(Editor *e)
     json_rewrite(e, 1);
 }
 
+/* ---- formatting (format.h) ---------------------------------------------- */
+
+/* Line and byte of offset off in text t. */
+static void off_pos(const char *t, size_t off, size_t *y, size_t *x)
+{
+    size_t i, ls = 0;
+
+    *y = 0;
+    for (i = 0; i < off; i++)
+        if (t[i] == '\n') {
+            (*y)++;
+            ls = i + 1;
+        }
+    *x = off - ls;
+}
+
+/* Puts nt in d in place of old (its text), changing only the part between what they share at
+ * the start and at the end, in one undo group; the cursors stay on their line and column. */
+static int replace_text(Editor *e, Doc *d, const char *old, size_t on, const char *nt, size_t nn)
+{
+    Buffer *b = &d->buf;
+    size_t p = 0, s = 0, y0, x0, y1, x1, y, x, i, nw;
+    Win *w[64];
+
+    while (p < on && p < nn && old[p] == nt[p])
+        p++;
+    if (p == on && p == nn)
+        return 0;
+    while (s < on - p && s < nn - p && old[on - 1 - s] == nt[nn - 1 - s])
+        s++;
+    off_pos(old, p, &y0, &x0);
+    off_pos(old, on - s, &y1, &x1);
+    buf_undo_begin(b, d == e->doc ? e->cy : 0, d == e->doc ? e->cx : 0);
+    buf_delete_range(b, y0, x0, y1, x1);
+    y = y0;
+    x = x0;
+    if (nn - p - s > 0)
+        buf_insert_text(b, &y, &x, nt + p, nn - p - s);
+    buf_undo_close(b);
+    nw = layout_wins(&e->layout, w, 64);
+    for (i = 0; i < nw && i < 64; i++)
+        if (w[i]->doc == d)
+            view_clamp(b, &w[i]->view);
+    if (d == e->doc) {
+        View v;
+
+        cur_clear(e);
+        v.cy = e->cy;
+        v.cx = e->cx;
+        v.sel_on = 0;
+        v.rowoff = e->rowoff;
+        view_clamp(b, &v);
+        e->cy = v.cy;
+        e->cx = v.cx;
+        e->rowoff = v.rowoff;
+        e->sel_on = 0;
+        e->want_col = editor_cursor_col(e);
+    }
+    return 1;
+}
+
+/* Runs the formatter of d (for the file path) and puts what it gives in d. 1 if the text
+ * changed, 0 if it was already so, -1 if d has no formatter, -2 if it failed (why in msg). name
+ * gets the program and, for "auto", the file that chose it. */
+static int format_doc(Editor *e, Doc *d, const char *path, char *name, size_t ncap, char *msg,
+                      size_t mcap)
+{
+    FmtCmd c;
+    SBuf out = SBUF_INIT;
+    size_t n, k = 0, i;
+    char *t, err[200];
+    int r, nl = 0;
+
+    name[0] = msg[0] = '\0';
+    if (d->scratch || !fmt_choose(d->format, syn_name(d->syn), path, e->root, &c))
+        return -1;
+    if (c.why[0])
+        snprintf(name, ncap, tr("%s (from %s)"), c.name, c.why);
+    else
+        snprintf(name, ncap, "%s", c.name);
+    t = doc_text(d, &n);
+    if (d->buf.final_newline) {
+        t = xrealloc(t, n + 1);
+        t[n++] = '\n';
+    }
+    r = fmt_run(&c, path, t, n, &out, err, sizeof err);
+    if (d->buf.final_newline)
+        n--;
+    if (r == FMT_MISSING)
+        snprintf(msg, mcap, tr("%s is not installed"), c.name);
+    else if (r == FMT_TIMEOUT)
+        snprintf(msg, mcap, tr("%s took more than %d s"), c.name, FMT_TIMEOUT_MS / 1000);
+    else if (r == FMT_FAILED && err[0])
+        snprintf(msg, mcap, "%s: %s", c.name, err);
+    else if (r == FMT_FAILED)
+        snprintf(msg, mcap, tr("%s exited with an error"), c.name);
+    else if (r != FMT_OK)
+        snprintf(msg, mcap, tr("cannot run %s"), c.name);
+    if (r != FMT_OK) {
+        free(t);
+        sbuf_free(&out);
+        return -2;
+    }
+    /* the line ends come back as the buffer keeps them: LF, with the final newline a flag */
+    for (i = 0; i < out.len; i++)
+        if (!(out.p[i] == '\r' && i + 1 < out.len && out.p[i + 1] == '\n'))
+            out.p[k++] = out.p[i];
+    out.len = k;
+    if (out.len > 0 && out.p[out.len - 1] == '\n') {
+        out.len--;
+        nl = 1;
+    }
+    r = replace_text(e, d, t, n, out.p ? out.p : "", out.len);
+    if (nl != d->buf.final_newline) {
+        d->buf.final_newline = nl;
+        d->buf.modified = 1;
+        r = 1;
+    }
+    free(t);
+    sbuf_free(&out);
+    return r;
+}
+
+void editor_cmd_format(Editor *e)
+{
+    char name[256], msg[300];
+    int r;
+
+    buf_undo_close(e->buf);
+    if (!e->doc->buf.path || e->doc->scratch) {
+        editor_set_msg(e, MSG_TTL_MS, "%s",
+                       tr("The formatter needs the file's name: save it first"));
+        return;
+    }
+    r = format_doc(e, e->doc, e->doc->buf.path, name, sizeof name, msg, sizeof msg);
+    if (r == -1 && strcmp(e->doc->format, "auto") == 0)
+        editor_set_msg(e, MSG_TTL_MS, tr("The project declares no formatter for %s"),
+                       syn_name(e->doc->syn));
+    else if (r == -1)
+        editor_set_msg(e, MSG_TTL_MS, tr("No formatter for %s (key format)"),
+                       syn_name(e->doc->syn));
+    else if (r == -2)
+        editor_set_msg(e, MSG_TTL_MS, tr("Formatting failed: %s"), msg);
+    else if (r == 1)
+        editor_set_msg(e, MSG_TTL_MS, tr("Formatted with %s"), name);
+    else
+        editor_set_msg(e, MSG_TTL_MS, tr("Already formatted (%s)"), name);
+}
+
+static int save_doc_as(Editor *e, Doc *d, int force_prompt);
+
+void editor_cmd_save_no_format(Editor *e)
+{
+    buf_undo_close(e->buf);
+    e->skip_format = 1;
+    save_doc_as(e, e->doc, 0);
+    e->skip_format = 0;
+}
+
 static int save_doc_as(Editor *e, Doc *d, int force_prompt)
 {
-    char name[sizeof e->prompt_text], err[256];
+    char name[sizeof e->prompt_text], err[256], fname[256], fmsg[300];
     const char *target = NULL;
     long n;
-    int was_new;
+    int was_new, fr = 0;
 
     if (!d->buf.path || force_prompt) {
         if (prompt(e, tr("Save as: "), d->buf.path, name, sizeof name) == 0) {
@@ -1507,6 +1668,9 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         edit_trim_trailing(e, d);
     if (d->final_nl)
         d->buf.final_newline = 1;
+    /* the formatter of the language, with the name the file keeps (a new name: after saving) */
+    if (!target && !e->skip_format)
+        fr = format_doc(e, d, d->buf.path, fname, sizeof fname, fmsg, sizeof fmsg);
     was_new = d->buf.is_new;
     n = doc_save(d, target, err, sizeof err);
     if (n < 0) {
@@ -1520,10 +1684,24 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         recent_doc(e, d, pos);              /* a file with a name it did not have */
     }
     apply_cfg(e, d);
+    if (target && !e->skip_format) {
+        fr = format_doc(e, d, d->buf.path, fname, sizeof fname, fmsg, sizeof fmsg);
+        if (fr == 1 && (n = doc_save(d, NULL, err, sizeof err)) < 0) {
+            editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
+            return -1;
+        }
+    }
     git_refresh_doc(e, d);
     if (target && e->sidebar_on)
         tree_refresh(&e->tree, NULL);       /* a file under a new name: in the browser too */
-    editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written"), d->buf.nlines, n);
+    if (fr == 1)
+        editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written, formatted with %s"),
+                       d->buf.nlines, n, fname);
+    else if (fr == -2)
+        editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written without formatting: %s"),
+                       d->buf.nlines, n, fmsg);
+    else
+        editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written"), d->buf.nlines, n);
     if (is_json(d)) {
         /* saved anyway, but an invalid JSON is said at once */
         size_t tn;

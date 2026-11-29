@@ -80,6 +80,10 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Multi-cursore**: alla prossima occorrenza (Ctrl+D), a tutte, sopra e sotto, con Alt+clic.
 - **Sovrascrittura** (Ins).
 - **Filtro**: la selezione passa a un comando esterno e viene sostituita dal suo output.
+- **Formattazione al salvataggio** (`format` per linguaggio: `off`, `auto` o un comando con `%f`
+  e `%t`): `auto` sceglie il formattatore dai file di configurazione del progetto; se manca o
+  fallisce il file si salva com'è; «Formatta il documento» (Alt+Shift+F), «Salva senza
+  formattare».
 - **Da fare**: maiuscole/minuscole della selezione, cancellazione della parola precedente e
   successiva, inserimento di un carattere per codice Unicode.
 

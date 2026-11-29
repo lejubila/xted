@@ -37,6 +37,7 @@
 #include "util.h"
 #include "utf8.h"
 #include "wrap.h"
+#include "format.h"
 
 #ifndef _WIN32
 #include <poll.h>
@@ -2701,6 +2702,203 @@ static void test_session_layout(void)
 static int find1(Matcher *m, const char *s, size_t from, size_t *a, size_t *b)
 {
     return sm_find(m, s, strlen(s), from, a, b, NULL);
+}
+
+/* Formatting with an external program: on save, by command, and the choice of "auto". */
+#ifndef _WIN32
+static Doc *fmt_open(Editor *e, const char *dir, const char *name, const char *text,
+                     const char *fmt)
+{
+    char path[256], err[128];
+    Doc *d;
+
+    put_file(dir, name, text);
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    d = editor_open_doc(e, path, err, sizeof err);
+    CHECK(d != NULL);
+    editor_activate(e, d);
+    /* as the configuration gives it, which applies again after each save */
+    snprintf(e->cfg.base.format, sizeof e->cfg.base.format, "%s", fmt);
+    e->cfg.base.set |= CFG_FORMAT;
+    snprintf(d->format, sizeof d->format, "%s", fmt);
+    return d;
+}
+
+/* With fake formatters, scripts of the shell. */
+static void test_format_save(const char *dir)
+{
+    char sp[160], cmd[300], path[300];
+    Editor e;
+    Doc *d;
+    const char *t;
+
+    put_file(dir, "up.sh", "#!/bin/sh\ntr a-z A-Z\n");
+    put_file(dir, "fail.sh", "#!/bin/sh\necho 'bad thing on line 2' >&2\nexit 1\n");
+    put_file(dir, "inplace.sh", "#!/bin/sh\ntr o 0 < \"$1\" > \"$1.x\" && mv \"$1.x\" \"$1\"\n");
+    put_file(dir, "name.sh", "#!/bin/sh\nprintf '%s\\n' \"$1\"\n");
+    snprintf(sp, sizeof sp, "%s/up.sh", dir);
+    chmod(sp, 0755);
+    snprintf(sp, sizeof sp, "%s/fail.sh", dir);
+    chmod(sp, 0755);
+    snprintf(sp, sizeof sp, "%s/inplace.sh", dir);
+    chmod(sp, 0755);
+    snprintf(sp, sizeof sp, "%s/name.sh", dir);
+    chmod(sp, 0755);
+    editor_init(&e);
+    e.rows = 20;
+    e.cols = 80;
+
+    /* on save: the file has the formatted text, the cursor stays, undo gives back the text */
+    snprintf(cmd, sizeof cmd, "%s/up.sh", dir);
+    d = fmt_open(&e, dir, "a.txt", "hello\nworld\n", cmd);
+    e.cy = 1;
+    e.cx = 3;
+    kkey(&e, CTRL('s'), 0);
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    t = slurp_file(path);
+    CHECK(t && strcmp(t, "HELLO\nWORLD\n") == 0);
+    CHECK(e.cy == 1 && e.cx == 3 && strstr(e.msg, "up.sh") != NULL);
+    CHECK(d->buf.final_newline && d->buf.nlines == 2 && !d->buf.modified);
+    kkey(&e, CTRL('z'), 0);
+    CHECK(line_is(&d->buf, 0, "hello") && line_is(&d->buf, 1, "world"));
+    /* already formatted: nothing changes, nothing to undo */
+    kkey(&e, CTRL('s'), 0);
+    d->buf.modified = 0;
+    kkey(&e, CTRL('s'), 0);
+    CHECK(line_is(&d->buf, 0, "HELLO") && !d->buf.modified);
+    /* Save without formatting */
+    kkey(&e, CTRL('z'), 0);
+    editor_cmd_save_no_format(&e);
+    t = slurp_file(path);
+    CHECK(t && strcmp(t, "hello\nworld\n") == 0 && !e.skip_format);
+    /* a formatter that fails, one that is not installed: saved anyway, the reason said */
+    snprintf(cmd, sizeof cmd, "%s/fail.sh", dir);
+    d = fmt_open(&e, dir, "b.txt", "keep me\n", cmd);
+    kkey(&e, KEY_END, 0);
+    kkey(&e, '!', 0);
+    kkey(&e, CTRL('s'), 0);
+    snprintf(path, sizeof path, "%s/b.txt", dir);
+    t = slurp_file(path);
+    CHECK(t && strcmp(t, "keep me!\n") == 0 && strstr(e.msg, "bad thing on line 2") != NULL);
+    d = fmt_open(&e, dir, "c.txt", "x\n", "no-such-formatter-xted");
+    kkey(&e, 'y', 0);
+    kkey(&e, CTRL('s'), 0);
+    snprintf(path, sizeof path, "%s/c.txt", dir);
+    t = slurp_file(path);
+    CHECK(t && strcmp(t, "yx\n") == 0 && strstr(e.msg, "no-such-formatter-xted") != NULL);
+    /* %t: a program that rewrites a file; the temporary one goes away */
+    snprintf(cmd, sizeof cmd, "%s/inplace.sh %%t", dir);
+    d = fmt_open(&e, dir, "d.php", "<?php echo 'foo';\n", cmd);
+    kkey(&e, CTRL('s'), 0);
+    snprintf(path, sizeof path, "%s/d.php", dir);
+    t = slurp_file(path);
+    CHECK(t && strcmp(t, "<?php ech0 'f00';\n") == 0);
+    snprintf(path, sizeof path, "%s/.d.xted-fmt.php", dir);
+    CHECK(access(path, F_OK) != 0);
+    /* %f is the absolute path, quoted for the shell */
+    snprintf(sp, sizeof sp, "%s/my dir", dir);
+    mkdir(sp, 0755);
+    snprintf(cmd, sizeof cmd, "%s/name.sh %%f", dir);
+    d = fmt_open(&e, sp, "it's.txt", "z\n", cmd);
+    editor_cmd_format(&e);
+    CHECK(d->buf.modified && strstr(d->buf.lines[0].s, "/my dir/it's.txt") != NULL &&
+          d->buf.lines[0].s[0] == '/');
+    /* the command with no formatter */
+    d = fmt_open(&e, dir, "e.txt", "z\n", "");
+    editor_cmd_format(&e);
+    CHECK(d != NULL && strstr(e.msg, "format") != NULL);
+    editor_free(&e);
+}
+#endif
+
+static void test_format(void)
+{
+    char dir[64];
+    FmtCmd c;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+#ifndef _WIN32
+    test_format_save(dir);
+#endif
+
+    /* auto: what the project declares, from the file's folder up to the one with .git */
+    {
+        static const struct {
+            const char *file, *text, *lang, *want, *why;
+        } cases[] = {
+            { "pyproject.toml", "[tool.black]\nline-length = 90\n", "Python", "black -q -",
+              "pyproject.toml [tool.black]" },
+            { "ruff.toml", "", "Python", "ruff format --stdin-filename %f -", "ruff.toml" },
+            { "pint.json", "{}", "PHP", "pint -q %t", "pint.json" },
+            { ".php-cs-fixer.dist.php", "<?php\n", "PHP", "php-cs-fixer fix --quiet %t",
+              ".php-cs-fixer.dist.php" },
+            { ".prettierrc", "{}", "TypeScript", "prettier --stdin-filepath %f", ".prettierrc" },
+            { "package.json", "{ \"prettier\": {} }", "CSS", "prettier --stdin-filepath %f",
+              "package.json" },
+            { ".clang-format", "BasedOnStyle: LLVM\n", "C", "clang-format --assume-filename=%f",
+              ".clang-format" },
+            { "Cargo.toml", "[package]\nedition = \"2021\"\n", "Rust",
+              "rustfmt --emit stdout --edition 2021", "Cargo.toml" },
+        };
+        char pd[64], sub[128], file[192];
+        size_t k;
+
+        for (k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+            CHECK(make_dir(pd, sizeof pd) != NULL);
+            snprintf(sub, sizeof sub, "%s/.git", pd);
+            mkdir(sub, 0755);
+            put_file(pd, cases[k].file, cases[k].text);
+            snprintf(sub, sizeof sub, "%s/src", pd);
+            mkdir(sub, 0755);
+            snprintf(file, sizeof file, "%s/x.any", sub);
+            CHECK(fmt_choose("auto", cases[k].lang, file, NULL, &c) == 1);
+            if (strcmp(c.cmd, cases[k].want) != 0 || strcmp(c.why, cases[k].why) != 0)
+                fprintf(stderr, "  %s: «%s» (%s)\n", cases[k].file, c.cmd, c.why);
+            CHECK(strcmp(c.cmd, cases[k].want) == 0 && strcmp(c.why, cases[k].why) == 0);
+            CHECK(strcmp(c.cwd + strlen(c.cwd) - strlen(pd + strlen(pd) - 8),
+                         pd + strlen(pd) - 8) == 0);   /* it runs in the project's folder */
+            /* nothing for another language, nothing when off */
+            CHECK(fmt_choose("auto", "Ruby", file, NULL, &c) == 0);
+            CHECK(fmt_choose("off", cases[k].lang, file, NULL, &c) == 0);
+            rm_rf(pd);
+        }
+        /* the project's own program; Go always; nothing above the .git folder */
+        CHECK(make_dir(pd, sizeof pd) != NULL);
+        snprintf(sub, sizeof sub, "%s/vendor", pd);
+        mkdir(sub, 0755);
+        snprintf(sub, sizeof sub, "%s/vendor/bin", pd);
+        mkdir(sub, 0755);
+        put_file(pd, "vendor/bin/pint", "");
+        snprintf(file, sizeof file, "%s/a.php", pd);
+        CHECK(fmt_choose("auto", "PHP", file, NULL, &c) &&
+              strstr(c.cmd, "/vendor/bin/pint\" -q %t") != NULL);
+        CHECK(fmt_choose("auto", "Go", file, NULL, &c) && strcmp(c.cmd, "gofmt") == 0);
+        put_file(pd, ".clang-format", "");
+        snprintf(sub, sizeof sub, "%s/inner", pd);
+        mkdir(sub, 0755);
+        snprintf(file, sizeof file, "%s/.git", sub);
+        mkdir(file, 0755);
+        snprintf(file, sizeof file, "%s/a.c", sub);
+        CHECK(fmt_choose("auto", "C", file, NULL, &c) == 0);
+        CHECK(fmt_choose("indent -kr", "C", file, NULL, &c) && strcmp(c.name, "indent") == 0);
+        rm_rf(pd);
+    }
+    /* the key: per language, on is auto */
+    {
+        Config cf;
+        char cd[64];
+
+        CHECK(make_dir(cd, sizeof cd) != NULL);
+        put_file(cd, "config", "format = on\n[python]\nformat = black -q -\n[go]\nformat = off\n");
+        config_init(&cf);
+        config_load(&cf, cd);
+        CHECK(cf.nerrors == 0 && strcmp(config_lang(&cf, "C").format, "auto") == 0 &&
+              strcmp(config_lang(&cf, "Python").format, "black -q -") == 0 &&
+              strcmp(config_lang(&cf, "Go").format, "off") == 0);
+        config_free(&cf);
+        rm_rf(cd);
+    }
+    rm_rf(dir);
 }
 
 /* Soft wrap: the rows a line is cut into, and the editor moving over them. */
@@ -8249,6 +8447,7 @@ int main(void)
     test_jumps();
     test_fold();
     test_wrap();
+    test_format();
     test_search_lines();
     test_search_buffer();
     test_search_replace();

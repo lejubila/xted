@@ -220,6 +220,7 @@ typedef struct Editor {
     char prompt_info[64];   /* shown at the right end of the prompt row */
 
     int quit;
+    int skip_format;        /* the next save writes the text without formatting it */
     Render *render;
 } Editor;
 
@@ -350,6 +351,8 @@ void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
 void editor_cmd_toggle_scope(Editor *e);
 void editor_cmd_toggle_wrap(Editor *e);
+void editor_cmd_format(Editor *e);
+void editor_cmd_save_no_format(Editor *e);
 void editor_cmd_toggle_clipboard(Editor *e);
 void editor_cmd_language(Editor *e);
 /* F1: the help page, a read-only document "[Help]" made from the commands and their keys. */

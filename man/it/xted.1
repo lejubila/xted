@@ -229,6 +229,11 @@ Commenta o decommenta.
 .B Alt+K
 Filtra la selezione con un comando di shell.
 .TP
+.B Alt+Shift+F
+Formatta il documento con il formattatore del suo linguaggio (chiave
+.BR format ),
+senza salvare.
+.TP
 .BR Tab ", " Shift+Tab
 Indenta o toglie l'indentazione.
 .TP
@@ -449,6 +454,18 @@ Tab inserisce spazi.
 .TP
 .B trim_trailing_space
 Toglie gli spazi finali al salvataggio.
+.TP
+.B format
+.BR off " (predefinito), " auto ,
+oppure un comando: al salvataggio il testo passa da esso (da stdin a stdout;
+.B %f
+è il file,
+.B %t
+un file temporaneo accanto a esso che il comando riscrive).
+.B auto
+usa quello che il progetto dichiara: pint o php-cs-fixer, black o ruff, prettier, clang-format,
+rustfmt dai loro file di configurazione, gofmt sempre. Se il formattatore manca o fallisce il
+file viene salvato così com'è.
 .TP
 .B final_newline
 .BR keep " oppure " always .

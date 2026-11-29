@@ -232,6 +232,36 @@ def jump_history():
 
 
 @scenario
+def format_on_save():
+    b = Box()
+    # a fake formatter of the project, chosen by "auto" from its configuration file
+    b.write(".git/HEAD", "")
+    b.write(".prettierrc", "{}")
+    tool = b.write("node_modules/.bin/prettier", "#!/bin/sh\ntr a-z A-Z\n")
+    os.chmod(tool, 0o755)
+    b.write(".cfg/xted/config", "format = auto\n")
+    b.write("a.js", "let x = 1;\n")
+    r = b.run(["a.js"])
+    r.type(ctrl("s"))
+    msg = r.screen().lines()[-1]
+    check("Ctrl+S formats with the program the project declares", b.read("a.js") == "LET X = 1;\n"
+          and "prettier" in msg and ".prettierrc" in msg, msg + " | " + b.read("a.js"))
+    check("the formatted text is on the screen", r.screen().lines()[0].startswith("LET X = 1;"),
+          r.screen().lines()[0])
+    quit_(r)
+    # a formatter that is not installed: the file is saved as it is
+    b.write(".cfg/xted/config", "[javascript]\nformat = no-such-formatter-xted\n")
+    b.write("b.js", "let y = 2;\n")
+    r = b.run(["b.js"])
+    r.type(END, " // ok", ctrl("s"))
+    msg = r.screen().lines()[-1]
+    check("a formatter that is missing: saved without formatting, and said",
+          b.read("b.js") == "let y = 2; // ok\n" and "no-such-formatter-xted" in msg, msg)
+    quit_(r)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

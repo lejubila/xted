@@ -227,6 +227,11 @@ Comment or uncomment.
 .B Alt+K
 Filter the selection through a shell command.
 .TP
+.B Alt+Shift+F
+Format the document with the formatter of its language (key
+.BR format ),
+without saving.
+.TP
 .BR Tab ", " Shift+Tab
 Indent or unindent.
 .TP
@@ -445,6 +450,18 @@ Tab inserts spaces.
 .TP
 .B trim_trailing_space
 Remove the trailing spaces when saving.
+.TP
+.B format
+.BR off " (default), " auto ,
+or a command: when saving, the text goes through it (stdin to stdout;
+.B %f
+is the file,
+.B %t
+a temporary file next to it that the command rewrites).
+.B auto
+uses what the project declares: pint or php-cs-fixer, black or ruff, prettier, clang-format,
+rustfmt by their configuration files, gofmt always. When the formatter is missing or fails the
+file is saved as it is.
 .TP
 .B final_newline
 .BR keep " or " always .
