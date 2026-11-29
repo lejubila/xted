@@ -17,6 +17,7 @@
 #include "fold.h"
 #include "format.h"
 #include "git.h"
+#include "menu.h"
 #include "i18n.h"
 #include "mouse.h"
 #include "run.h"
@@ -281,7 +282,8 @@ static int tabbar_visible(const Editor *e)
 
 static void relayout(Editor *e)
 {
-    int y0 = tabbar_visible(e) ? 1 : 0, x0 = 0, h = e->rows - y0 - EDITOR_BOTTOM(e);
+    int mb = menu_bar_shown(e), y0 = mb + tabbar_visible(e), x0 = 0;
+    int h = e->rows - y0 - EDITOR_BOTTOM(e);
     int sb = e->sidebar_on ? e->sidebar_cols : 0;
 
     if (sb > e->cols / 2)
@@ -289,6 +291,8 @@ static void relayout(Editor *e)
     x0 = sb > 0 ? sb + 1 : 0;
     e->text_x = x0;
     e->text_y = y0;
+    e->menu_y = mb ? 0 : -1;
+    e->tab_y = tabbar_visible(e) ? mb : -1;
     e->sidebar_w = sb;
     if (h < 2)
         h = 2;
@@ -308,6 +312,7 @@ void editor_init(Editor *e)
     e->cols = 80;
     e->clipboard_osc52 = 1;
     e->mouse_on = 1;
+    e->menu.open = -1;
     e->sidebar_cols = SIDEBAR_W;
     e->theme = theme_get(0);
     e->color_depth = theme_detect_depth();
@@ -2720,9 +2725,9 @@ static int handle_tree(Editor *e, Key k)
             browser_make(e, 0);
             break;
         }
-        if ((k.mods & (MOD_CTRL | MOD_ALT)) ||
+        if ((k.mods & (MOD_CTRL | MOD_ALT)) || (k.code >= KEY_F1 && k.code <= KEY_F12) ||
             (k.code < 0x20 && k.code != KEY_ENTER && k.code != KEY_TAB))
-            return 0;
+            return 0;                   /* the other function keys (F1, F10…) work here too */
         break;
     }
     return 1;
@@ -3930,6 +3935,10 @@ static void handle_key_now(Editor *e, Key k)
         mouse_event(e, &ev);
         return;
     }
+    if (e->menu.open >= 0) {
+        menu_key(e, k);
+        return;
+    }
     if (e->resize_mode && handle_resize_key(e, k))
         return;
     if (k.code == KEY_FOCUS_IN) {
@@ -4700,6 +4709,22 @@ void editor_cmd_toggle_git(Editor *e)
     editor_set_msg(e, MSG_TTL_MS, "%s", e->cfg.git ? tr("Git markers on") : tr("Git markers off"));
 }
 
+void editor_cmd_toggle_menubar(Editor *e)
+{
+    e->cfg.menubar = e->cfg.menubar == 0 ? 1 : 0;
+    e->pend |= PEND_MENUBAR;
+    relayout(e);
+    render_invalidate(e->render);
+    editor_set_msg(e, MSG_TTL_MS, "%s",
+                   e->cfg.menubar ? tr("Menu bar shown (F10 opens it)")
+                                  : tr("Menu bar hidden (F10 still opens it)"));
+}
+
+void editor_cmd_menu(Editor *e)
+{
+    menu_open(e, e->menu.open >= 0 ? -1 : 0);
+}
+
 void editor_cmd_toggle_scope(Editor *e)
 {
     e->cfg.current_function = e->cfg.current_function == 0 ? 1 : 0;
@@ -4907,6 +4932,11 @@ static void project_globals(Editor *e, int live)
         e->cfg.current_function = c.current_function;
         e->scope_doc = NULL;
     }
+    if (c.menubar >= 0 && c.menubar != (e->cfg.menubar != 0)) {
+        e->cfg.menubar = c.menubar;
+        if (live)
+            relayout(e);
+    }
     if (c.git >= 0) {
         int changed = c.git != (e->cfg.git != 0);
 
@@ -5050,6 +5080,10 @@ static void pending_get(const Editor *e, Pending *p)
         p->gp[p->ng].key = "current_function";
         p->gp[p->ng++].value = e->cfg.current_function ? "on" : "off";
     }
+    if (e->pend & PEND_MENUBAR) {
+        p->gp[p->ng].key = "menubar";
+        p->gp[p->ng++].value = e->cfg.menubar ? "on" : "off";
+    }
     for (i = 0; i < e->ndocs && p->nmore < 6; i++) {
         Doc *o = e->docs[i];
         const char *lg = o->syn ? syn_name(o->syn) : NULL;
@@ -5148,6 +5182,7 @@ static int proj_sets_globals(const Editor *e, const Pending *p)
         if ((strcmp(k, "theme") == 0 && c.theme[0]) || (strcmp(k, "mouse") == 0 && c.mouse >= 0) ||
             (strcmp(k, "git") == 0 && c.git >= 0) || (strcmp(k, "clipboard") == 0 && c.clipboard >= 0) ||
             (strcmp(k, "current_function") == 0 && c.current_function >= 0) ||
+            (strcmp(k, "menubar") == 0 && c.menubar >= 0) ||
             (strcmp(k, "language") == 0 && c.language[0]) || (strcmp(k, "colors") == 0 && c.colors >= 0) ||
             (strcmp(k, "glyphs") == 0 && c.glyphs >= 0) || (strcmp(k, "keybar") == 0 && c.keybar >= 0) ||
             (strcmp(k, "line_numbers") == 0 && c.base.line_numbers >= 0) ||

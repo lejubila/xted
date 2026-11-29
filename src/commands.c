@@ -100,6 +100,7 @@ const Command commands[] = {
     { "json_format", N_("Format JSON"), "", editor_cmd_json_format, 1, 0, G_OTHER, ST_NONE },
     { "json_compact", N_("Compact JSON"), "", editor_cmd_json_compact, 1, 0, G_OTHER, ST_NONE },
     { "palette", N_("Command palette"), "alt+x", editor_cmd_palette, 0, 0, G_OTHER, ST_NONE },
+    { "menu", N_("Menu bar: open"), "f10", editor_cmd_menu, 0, 0, G_OTHER, ST_NONE },
     { "redraw", N_("Redraw screen"), "ctrl+l", editor_cmd_redraw, 0, 0, G_OTHER, ST_NONE },
     { "md_preview", N_("Markdown preview"), "alt+u", editor_cmd_md_preview, 0, 0, G_MARKDOWN, ST_NONE },
     { "md_bold", N_("Bold"), "alt+b", edit_md_bold, 1, 0, G_MARKDOWN, ST_NONE },
@@ -126,6 +127,8 @@ const Command commands[] = {
     { "toggle_git", N_("Toggle Git markers"), "", editor_cmd_toggle_git, 0, 0, G_SETTINGS, ST_GIT },
     { "toggle_scope", N_("Current function in the status bar"), "", editor_cmd_toggle_scope, 0, 0,
       G_SETTINGS, ST_SCOPE },
+    { "toggle_menubar", N_("Menu bar"), "", editor_cmd_toggle_menubar, 0, 0, G_SETTINGS,
+      ST_MENUBAR },
     { "toggle_clipboard", N_("Toggle system clipboard"), "", editor_cmd_toggle_clipboard, 0, 0, G_SETTINGS, ST_CLIP },
     { "indent_tabs", N_("Indentation: tab"), "", editor_cmd_indent_tabs, 0, 0, G_SETTINGS, ST_TABS },
     { "indent_spaces_2", N_("Indentation: 2 spaces"), "", editor_cmd_indent_spaces2, 0, 0, G_SETTINGS, ST_SP2 },
@@ -181,6 +184,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_GIT: on = e->cfg.git != 0; break;
     case ST_SCOPE: on = e->cfg.current_function != 0; break;
     case ST_WRAP: on = e->doc->wrap; break;
+    case ST_MENUBAR: on = e->cfg.menubar != 0; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;
     case ST_SP2: on = e->doc->expand_tab && e->doc->indent_w == 2; break;

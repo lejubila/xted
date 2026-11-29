@@ -52,6 +52,7 @@ typedef struct {
     int keep_unsaved;           /* the buffers with no file kept between sessions; -1 not set (on) */
     int recent_files;           /* the list of the files opened last (Alt+P); -1 not set (on) */
     int current_function;       /* the definition the cursor is in, on the status bar; -1 (on) */
+    int menubar;                /* the menu bar on the top row; -1 (on) */
     int colors;                 /* COLOR_* forced by "colors =", -1 for auto (from the terminal) */
     int glyphs;                 /* "glyphs =": 0 unicode, 1 windows, 2 ascii, -1 when not set */
     int keybar;                 /* "keybar =": 0 message, 1 line, 2 off, -1 when not set */

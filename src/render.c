@@ -1,6 +1,7 @@
 #include "render.h"
 #include "keymap.h"
 #include "md.h"
+#include "menu.h"
 #include "commands.h"
 #include "i18n.h"
 #include "doc.h"
@@ -1952,10 +1953,147 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
     }
 }
 
+/* ---- the menu bar ------------------------------------------------------------------ */
+
+/* Greyed text on the colours just set: a dimmer foreground. */
+static void grey(SBuf *o, const Editor *e, Rgb fg, Rgb bg)
+{
+    if (themed(e))
+        theme_fg(o, e->color_depth, mix_rgb(fg, bg, 45));
+    else
+        sbuf_adds(o, "\x1b[2m");
+}
+
+static void menubar_row(SBuf *o, const Editor *e)
+{
+    const Theme *t = e->theme;
+    Rgb dim = mix_rgb(t->fg, t->bg, 55);
+    MenuBar b;
+    int i, x = 1;
+
+    menu_bar_layout(e, &b);
+    bar(o, e, BAR_DIM);
+    sbuf_adds(o, " ");
+    for (i = 0; i < b.n; i++) {
+        const char *s = menu_title(b.menu[i]);
+
+        spaces(o, (size_t)(b.x0[i] - x));
+        if (b.menu[i] == e->menu.open)
+            bar(o, e, BAR_LIFT);
+        sbuf_adds(o, " ");
+        sbuf_adds(o, s);
+        sbuf_adds(o, " ");
+        if (b.menu[i] == e->menu.open)
+            bar(o, e, BAR_DIM);
+        x = b.x1[i];
+    }
+    for (i = 0; i < b.nb; i++) {
+        int on = menu_enabled(e, b.cmd[i]);
+        int hot = on && b.cmd[i] >= 0 && strcmp(commands[b.cmd[i]].id, "save") == 0 &&
+                  e->doc->buf.modified;
+
+        spaces(o, (size_t)(b.bx0[i] - x));
+        if (hot)
+            bar(o, e, BAR_LIFT);        /* unsaved changes: Save stands out */
+        else if (!on)
+            grey(o, e, t->bg, dim);
+        sbuf_adds(o, " ");
+        sbuf_adds(o, b.label[i]);
+        sbuf_adds(o, " ");
+        if (hot || !on)
+            bar(o, e, BAR_DIM);
+        x = b.bx1[i];
+    }
+    spaces(o, (size_t)(e->cols > x ? e->cols - x : 0));
+    sbuf_adds(o, "\x1b[0m");
+}
+
+/* The background of the menu's list: the popup grey moved towards the text colour, so that it
+ * differs from the text area, from the file browser (the popup grey) and from the chosen row.
+ * Also for a theme with no background of its own, which has the terminal's under the text. */
+static Rgb menu_bg(const Editor *e)
+{
+    return mix_rgb(e->theme->fg, e->theme->popup, 22);
+}
+
+/* Greyed text in the list, which has its colours with any theme. */
+static void menu_grey(SBuf *o, const Editor *e, int sel)
+{
+    if (e->color_depth != COLOR_NONE)
+        theme_fg(o, e->color_depth, mix_rgb(e->theme->fg, sel ? e->theme->popup_sel : menu_bg(e),
+                                            45));
+    else
+        sbuf_adds(o, "\x1b[2m");
+}
+
+static void menu_on(SBuf *o, const Editor *e, int sel)
+{
+    if (e->color_depth == COLOR_NONE) {
+        sbuf_adds(o, sel ? "\x1b[1m" : "\x1b[7m");
+        return;
+    }
+    theme_bg(o, e->color_depth, sel ? e->theme->popup_sel : menu_bg(e));
+    theme_fg(o, e->color_depth, e->theme->fg);
+}
+
+/* Row r of the open menu's list, drawn over what is under it. */
+static void menu_drop_row(SBuf *o, const Editor *e, const MenuDrop *d, int r)
+{
+    const Theme *t = e->theme;
+    int i = e->menu.top + r, sel = i == e->menu.sel, used = 0, on;
+    int u = e->glyphs != GLYPHS_ASCII;
+    char name[160], key[64], val[64];
+    Key k;
+
+    sbuf_addf(o, "\x1b[%d;%dH\x1b[0m", d->y + r + 1, d->x + 1);
+    menu_on(o, e, sel);
+    if (i >= d->n) {
+        spaces(o, (size_t)d->w);
+    } else if (d->cmd[i] < 0) {
+        menu_grey(o, e, 0);
+        for (used = 0; used < d->w; used++)
+            sbuf_adds(o, u ? "\xe2\x94\x80" : "-");
+    } else {
+        on = menu_enabled(e, d->cmd[i]);
+        if (!on)
+            menu_grey(o, e, sel);
+        sbuf_adds(o, " ");
+        if (command_state(e, d->cmd[i], val, sizeof val) == 1)
+            sbuf_adds(o, e->glyphs == GLYPHS_UNICODE ? "\xe2\x9c\x93" : u ? "\xe2\x88\x9a" : "*");
+        else
+            sbuf_adds(o, " ");
+        sbuf_adds(o, " ");
+        used = 3;
+        menu_item_name(e, d->cmd[i], name, sizeof name);
+        used += (int)fit_cols(o, name, strlen(name), (size_t)(d->w - used - 1));
+        if (keymap_first(&e->km, d->cmd[i], &k)) {
+            int kw;
+
+            key_format(k, 1, key, sizeof key);
+            kw = (int)utf8_cols(key, strlen(key), strlen(key), 8);
+            if (used + 3 + kw < d->w) {
+                spaces(o, (size_t)(d->w - 1 - kw - used));
+                if (on && !sel && e->color_depth != COLOR_NONE)
+                    theme_fg(o, e->color_depth, mix_rgb(t->fg, menu_bg(e), 65));
+                sbuf_adds(o, key);
+                used = d->w - 1;
+            }
+        }
+        spaces(o, (size_t)(d->w > used ? d->w - used : 0));
+    }
+    /* more items above or below: an arrow in the last column */
+    if ((r == 0 && e->menu.top > 0) || (r == d->h - 1 && e->menu.top + d->h < d->n)) {
+        sbuf_addf(o, "\x1b[%d;%dH", d->y + r + 1, d->x + d->w);
+        sbuf_adds(o, r == 0 ? (u ? "\xe2\x96\xb2" : "^") : (u ? "\xe2\x96\xbc" : "v"));
+    }
+    sbuf_adds(o, "\x1b[0m");
+}
+
 void render_frame(Render *r, const Editor *e)
 {
-    int y, changed = 0, cr, cc, pcol;
+    int y, changed = 0, cr, cc, pcol, drop;
     PopupGeom pg;
+    MenuDrop md;
     Win *wins[64];
     size_t nwins;
     const Win *aw = e->layout.active;
@@ -1997,6 +2135,7 @@ void render_frame(Render *r, const Editor *e)
 
     rowmaps_build(wins, nwins);
     popup_geom(e, &pg);
+    drop = menu_drop_layout(e, &md);
     pcol = -1;
     nhits = 0;
     for (y = 0; y < e->rows; y++) {
@@ -2014,10 +2153,14 @@ void render_frame(Render *r, const Editor *e)
             base_off(row, e);
         } else if (e->picker.on && y >= bottom - render_picker_height(e))
             picker_row(row, e, y - (bottom - render_picker_height(e)));
-        else if (e->text_y == 1 && y == 0)
+        else if (y == e->menu_y)
+            menubar_row(row, e);
+        else if (y == e->tab_y)
             tab_row(row, e);
         else
             pane_row(row, e, wins, nwins, y, &pg);
+        if (drop && y >= md.y && y < md.y + md.h)
+            menu_drop_row(row, e, &md, y - md.y);
 
         if (r->prev[y] && r->prevlen[y] == row->len &&
             memcmp(r->prev[y], row->p, row->len) == 0)
@@ -2034,7 +2177,10 @@ void render_frame(Render *r, const Editor *e)
     }
     rowmaps_free();
 
-    if (e->picker.on) {
+    if (drop) {
+        cr = md.y + (e->menu.sel >= e->menu.top ? e->menu.sel - e->menu.top : 0) + 1;
+        cc = md.x + 1;
+    } else if (e->picker.on) {
         cr = e->rows - EDITOR_BOTTOM(e) + 1 - render_picker_height(e);
         cc = 1 + 1 + (int)utf8_cols(e->picker.title, strlen(e->picker.title),
                                      strlen(e->picker.title), 8) + 3 +

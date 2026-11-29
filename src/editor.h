@@ -47,7 +47,7 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
        PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
-       PEND_SCOPE = 1024 };
+       PEND_SCOPE = 1024, PEND_MENUBAR = 2048 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -162,6 +162,9 @@ typedef struct Editor {
     size_t rowsub;          /* with wrap: the first row of line rowoff that is shown */
     int rows, cols;         /* terminal size */
     int text_x, text_y;     /* top-left of the pane area (right of the sidebar, below the tab bar) */
+    int menu_y, tab_y;      /* rows of the menu bar and of the tab bar, -1 when not shown */
+    struct { int open, sel, top; } menu;    /* the open menu (menu.c): open -1 for none; its
+                                             * chosen item and the first one shown */
     int sidebar_w;          /* columns taken by the browser (0 when hidden) */
     int sidebar_cols;       /* its width when shown */
     int tabw;
@@ -354,6 +357,8 @@ void editor_unsaved_sync(Editor *e, int force);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
 void editor_cmd_toggle_scope(Editor *e);
+void editor_cmd_toggle_menubar(Editor *e);
+void editor_cmd_menu(Editor *e);
 void editor_cmd_toggle_wrap(Editor *e);
 void editor_cmd_format(Editor *e);
 void editor_cmd_save_no_format(Editor *e);

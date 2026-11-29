@@ -30,6 +30,7 @@
 #include "snippet.h"
 #include "symbols.h"
 #include "editor.h"
+#include "menu.h"
 #include "mouse.h"
 #include "syntax.h"
 #include "tags.h"
@@ -1483,6 +1484,9 @@ static void mouse_screen(Editor *e, int tabs)
     e->cols = 80;
     e->text_x = 0;
     e->text_y = tabs ? 1 : 0;
+    e->menu_y = -1;                         /* no menu bar: test_menu has it */
+    e->tab_y = tabs ? 0 : -1;
+    e->cfg.menubar = 0;
     e->sidebar_w = 0;
     layout_compute(&e->layout, 0, e->text_y, 80, 23 - e->text_y);
 }
@@ -1697,6 +1701,175 @@ static void kkey(Editor *e, uint32_t code, int mods)
     editor_key(e, k);
     while (e->comp.scanning && guard++ < 10000)
         complete_resume(&e->comp, e->docs, e->ndocs, e->doc, e->cy, e->cx);
+}
+
+static void menu_click(Editor *e, int x, int y)
+{
+    MouseEv ev;
+
+    memset(&ev, 0, sizeof ev);
+    ev.x = x;
+    ev.y = y;
+    ev.kind = MOUSE_PRESS;
+    mouse_event(e, &ev);
+    ev.kind = MOUSE_RELEASE;
+    mouse_event(e, &ev);
+}
+
+/* The item of the open menu with this command id, or -1. */
+static int menu_find(const Editor *e, const char *id)
+{
+    MenuDrop d;
+    int i;
+
+    if (!menu_drop_layout(e, &d))
+        return -1;
+    for (i = 0; i < d.n; i++)
+        if (d.cmd[i] >= 0 && strcmp(commands[d.cmd[i]].id, id) == 0)
+            return i;
+    return -1;
+}
+
+static void test_menu(void)
+{
+    int cmd[MENU_ITEMS_MAX], seen[256], m, i, n, wide;
+    MenuBar b;
+    MenuDrop d;
+    Editor e;
+
+    /* every command is in exactly one menu, but F10's own */
+    memset(seen, 0, sizeof seen);
+    CHECK(ncommands < 256);
+    for (m = 0; m < menu_count(); m++) {
+        n = menu_items(m, cmd, MENU_ITEMS_MAX);
+        CHECK(n > 0 && n < MENU_ITEMS_MAX && cmd[0] >= 0 && cmd[n - 1] >= 0);
+        for (i = 0; i < n; i++) {
+            CHECK(cmd[i] != -2);
+            if (cmd[i] >= 0)
+                seen[cmd[i]]++;
+            if (i > 0)
+                CHECK(cmd[i] >= 0 || cmd[i - 1] >= 0);      /* no two separators in a row */
+        }
+    }
+    for (i = 0; i < (int)ncommands; i++)
+        if (seen[i] != (strcmp(commands[i].id, "menu") == 0 ? 0 : 1))
+            fprintf(stderr, "command %s is in %d menus\n", commands[i].id, seen[i]);
+    for (i = 0; i < (int)ncommands; i++)
+        CHECK(seen[i] == (strcmp(commands[i].id, "menu") == 0 ? 0 : 1));
+
+    /* the bar: titles from the left, buttons on the right; Markdown only for a Markdown file */
+    ed_load(&e, "one\ntwo\n");
+    e.rows = 24;
+    e.cols = 100;
+    editor_relayout(&e);
+    CHECK(e.menu_y == 0 && e.text_y == 1 && e.tab_y == -1);
+    menu_bar_layout(&e, &b);
+    CHECK(b.n == menu_count() - 1 && b.x0[0] == 1 && b.nb == MENU_BUTTONS);
+    for (i = 1; i < b.n; i++)
+        CHECK(b.x0[i] == b.x1[i - 1]);
+    CHECK(b.bx1[b.nb - 1] == 100 && b.bx0[0] > b.x1[b.n - 1]);
+    wide = b.n;
+    e.cols = 60;
+    menu_bar_layout(&e, &b);
+    CHECK(b.nb < MENU_BUTTONS && (b.nb == 0 || b.bx0[0] > b.x1[b.n - 1]) && b.x1[b.n - 1] <= 60);
+    e.cols = 30;
+    menu_bar_layout(&e, &b);
+    CHECK(b.n < wide && b.nb == 0 && b.x1[b.n - 1] <= 30);
+    e.cols = 100;
+    e.doc->syn = syn_by_name("Markdown");
+    menu_bar_layout(&e, &b);
+    CHECK(b.n == menu_count() && menu_enabled(&e, command_by_id("md_bold")));
+    syn_free(e.doc->syn);
+    e.doc->syn = NULL;
+    editor_free(&e);
+
+    /* F10 and the arrows; greyed items are skipped */
+    ed_load(&e, "one\ntwo\n");
+    e.rows = 24;
+    e.cols = 100;
+    editor_relayout(&e);
+    CHECK(!menu_enabled(&e, command_by_id("undo")) && !menu_enabled(&e, command_by_id("redo")));
+    CHECK(!menu_enabled(&e, command_by_id("jump_back")));
+    CHECK(!menu_enabled(&e, command_by_id("md_bold")));
+    CHECK(!menu_enabled(&e, command_by_id("run_stop")));
+    kkey(&e, KEY_F10, 0);
+    CHECK(e.menu.open == 0 && e.menu.sel == menu_find(&e, "new_file"));
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(e.menu.sel == menu_find(&e, "open"));
+    kkey(&e, KEY_UP, 0);
+    kkey(&e, KEY_UP, 0);                            /* round to the last */
+    CHECK(e.menu.sel == menu_find(&e, "quit"));
+    kkey(&e, KEY_RIGHT, 0);
+    CHECK(e.menu.open == 1 && e.menu.sel == menu_find(&e, "cut"));
+    kkey(&e, KEY_LEFT, 0);
+    kkey(&e, KEY_LEFT, 0);
+    CHECK(e.menu.open == menu_count() - 1);         /* Help: Markdown is not on the bar */
+    kkey(&e, KEY_ESC, 0);
+    CHECK(e.menu.open == -1);
+    /* Enter runs the item; a setting that is on or off keeps the menu open */
+    kkey(&e, KEY_F10, 0);
+    kkey(&e, KEY_RIGHT, 0);
+    kkey(&e, KEY_RIGHT, 0);
+    CHECK(e.menu.open == 2 && e.menu.sel == menu_find(&e, "select_all"));
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.menu.open == -1 && e.sel_on && e.cy == 2);
+    kkey(&e, KEY_F10, 0);
+    for (i = 0; i < 4; i++)
+        kkey(&e, KEY_RIGHT, 0);
+    CHECK(e.menu.open == 4);
+    e.menu.sel = menu_find(&e, "toggle_numbers");
+    n = e.doc->numbers;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.doc->numbers == !n && e.menu.open == 4);
+    CHECK(e.menu.sel == menu_find(&e, "toggle_numbers"));
+    /* a letter goes to an item; another key closes the menu and does its work */
+    kkey(&e, 'w', 0);
+    CHECK(e.menu.sel == menu_find(&e, "toggle_wrap"));
+    kkey(&e, CTRL('e'), 0);
+    CHECK(e.menu.open == -1 && e.picker.on);
+    kkey(&e, KEY_ESC, 0);
+
+    /* the mouse: a title opens its menu, an item runs, a click elsewhere closes */
+    e.sel_on = 0;
+    menu_bar_layout(&e, &b);
+    menu_click(&e, b.x0[2], 0);
+    CHECK(e.menu.open == 2);
+    menu_click(&e, b.x0[2], 0);
+    CHECK(e.menu.open == -1);
+    menu_click(&e, b.x0[2], 0);
+    menu_drop_layout(&e, &d);
+    menu_click(&e, d.x + 2, d.y + menu_find(&e, "select_all"));
+    CHECK(e.menu.open == -1 && e.sel_on);
+    menu_click(&e, b.x0[0], 0);
+    menu_click(&e, 90, 15);
+    CHECK(e.menu.open == -1 && e.sel_on);           /* only closed: the click did nothing else */
+    /* a button: Undo after a change; a greyed one does nothing */
+    e.sel_on = 0;
+    e.cy = e.cx = 0;
+    kkey(&e, 'x', 0);
+    CHECK(line_is(e.buf, 0, "xone"));
+    for (i = 0; i < b.nb; i++)
+        if (strcmp(commands[b.cmd[i]].id, "undo") == 0)
+            menu_click(&e, b.bx0[i] + 1, 0);
+    CHECK(line_is(e.buf, 0, "one"));
+    for (i = 0; i < b.nb; i++)
+        if (strcmp(commands[b.cmd[i]].id, "redo") == 0)
+            menu_click(&e, b.bx0[i] + 1, 0);
+    CHECK(line_is(e.buf, 0, "xone"));
+
+    /* the bar off: F10 shows it while a menu is open */
+    kkey(&e, KEY_CMD, command_by_id("toggle_menubar"));
+    CHECK(e.cfg.menubar == 0 && e.menu_y == -1 && e.text_y == 0);
+    kkey(&e, KEY_F10, 0);
+    CHECK(e.menu.open == 0 && e.menu_y == 0 && e.text_y == 1);
+    kkey(&e, KEY_F10, 0);
+    CHECK(e.menu.open == -1 && e.menu_y == -1);
+    /* a small screen has no bar */
+    e.cfg.menubar = 1;
+    e.rows = 8;
+    editor_relayout(&e);
+    CHECK(e.menu_y == -1 && !menu_bar_shown(&e));
+    editor_free(&e);
 }
 
 static void test_resize_mode(void)
@@ -8535,6 +8708,7 @@ int main(void)
     test_syntax_more();
     test_syntax_parse();
     test_mouse();
+    test_menu();
     test_mouse_borders();
     test_resize_mode();
     test_syntax_detect();

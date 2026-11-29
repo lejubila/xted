@@ -501,3 +501,12 @@ unexpected output from git blame	risposta inattesa da git blame
 the file is not text	il file non è testo
 Who changed this line (Git blame)	Chi ha cambiato questa riga (Git blame)
 Compare with the last commit (Git)	Confronta con l'ultimo commit (Git)
+Selection	Selezione
+Search	Cerca
+View	Vista
+Tools	Strumenti
+Options	Opzioni
+Menu bar	Barra dei menu
+Menu bar: open	Barra dei menu: apri
+Menu bar shown (F10 opens it)	Barra dei menu visibile (F10 la apre)
+Menu bar hidden (F10 still opens it)	Barra dei menu nascosta (F10 la apre comunque)

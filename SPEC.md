@@ -212,6 +212,10 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   indentazione, firma della chiamata.
 - **Barra dei tasti** con i pulsanti del contesto (cliccabili), nella riga dei messaggi, in una
   riga propria o nascosta.
+- **Barra dei menu** in alto (F10, `menubar`): File, Modifica, Selezione, Cerca, Vista,
+  Strumenti, Markdown, Opzioni, Guida con tutti i comandi e le loro scorciatoie, voci in grigio
+  quando non servono, ✓ sulle impostazioni attive; a destra i pulsanti indietro/avanti nei salti,
+  Salva, Annulla, Ripeti, Cerca. Col mouse e da tastiera.
 - **Riga dei messaggi** per prompt, conferme ed errori.
 - **Scorrimento** con margine e orizzontale per le righe lunghe; righello a una colonna *(da fare)*.
 - **A capo visivo** (Alt+Shift+Z, `wrap` per linguaggio, attivo per Markdown e testo): le righe

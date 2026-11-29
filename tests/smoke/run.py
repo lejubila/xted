@@ -66,6 +66,12 @@ class Box:
              "XTED_IPC": os.path.join(self.dir, ".ipc.sock"), "WAYLAND_DISPLAY": "", "DISPLAY": ""}
         if env:
             e.update(env)
+        # the scenarios count the rows from the top without the menu bar, but its own
+        cfg = os.path.join(self.cfg, "xted", "config")
+        text = open(cfg).read() if os.path.exists(cfg) else ""
+        if "menubar" not in text:
+            with open(cfg, "w") as f:
+                f.write("menubar = off\n" + text)
         return Run(EXE, args, rows, cols, e, cwd=self.dir)
 
     def close(self):
@@ -291,6 +297,57 @@ def git_blame_diff():
     text = "\n".join(r.screen().lines())
     check("Enter on a line of the comparison goes there in the file", "Ln 4," in text, text)
     quit_(r)
+    b.close()
+
+
+@scenario
+def menu_bar():
+    b = Box()
+    b.write(".cfg/xted/config", "menubar = on\n")
+    b.write("a.txt", "uno\ndue\n")
+    r = b.run(["a.txt"], cols=100)
+    top = lambda: r.screen().lines()[0]
+    text = lambda: "\n".join(r.screen().lines())
+    check("the menu bar on the top row, the buttons on the right", top().startswith("  File  Edit")
+          and "Help" in top() and top().rstrip().endswith("Find") and
+          r.screen().lines()[1] == "uno", text())
+    click = lambda x, y: r.type("\x1b[<0;%d;%dM" % (x, y), "\x1b[<0;%d;%dm" % (x, y))
+    r.type("x")
+    click(top().index("Edit") + 1, 1)
+    undo = next(i for i, l in enumerate(r.screen().lines()) if "Undo" in l)
+    check("a click on a title opens its menu", "Ctrl+Z" in r.screen().lines()[undo] and
+          "Paste" in text(), text())
+    click(top().index("Edit") + 3, undo + 1)
+    check("a click on an item runs it", r.screen().lines()[1] == "uno" and
+          "Paste previous" not in text(), text())
+    r.type("\x1b[21~", RIGHT, RIGHT, RIGHT, RIGHT, "l", ENTER)    # F10, View, Line numbers
+    lines = r.screen().lines()
+    check("F10 and the arrows; a setting switched keeps the menu open",
+          lines[1].lstrip().startswith("1 uno") and "Line numbers" in text(), text())
+    r.type(ESC)
+    check("Esc closes it", "Show invisible" not in text(), text())
+    click(top().index("Options") + 1, 1)
+    item = next(i for i, l in enumerate(r.screen().lines()) if "Menu bar" in l)
+    click(top().index("Options") + 3, item + 1)
+    r.type(ESC)
+    check("the bar can be turned off", r.screen().lines()[0].lstrip().startswith("1 uno"), text())
+    r.type("\x1b[21~")
+    check("F10 shows it while a menu is open", top().startswith("  File") and
+          "New file" in text(), text())
+    r.type(ESC)
+    quit_(r, discard=True)
+    # the list has a background of its own: not the text's, the browser's or the chosen row's
+    b.write(".cfg/xted/config", "menubar = on\ntheme = light\n")
+    r = b.run(["a.txt"], rows=20, cols=100, env={"COLORTERM": "truecolor"})
+    r.type(ctrl("b"), "\x1b[21~")              # the browser has the focus: F10 works there too
+    s = r.screen()
+    row = next(i for i, l in enumerate(s.lines()) if "Open file" in l)
+    c = s.lines()[row].index("Open file")
+    backs = [s.back[row][c], s.back[row][90], s.back[16][3], s.back[row - 1][c]]
+    check("the menu's background differs from the text, the browser and the chosen item",
+          None not in backs and len(set(backs)) == 4, str(backs))
+    r.type(ESC)
+    quit_(r, discard=True)
     b.close()
 
 

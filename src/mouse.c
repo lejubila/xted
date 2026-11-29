@@ -4,6 +4,7 @@
 #include "edit.h"
 #include "find.h"
 #include "fold.h"
+#include "menu.h"
 #include "render.h"
 #include "run.h"
 #include "utf8.h"
@@ -51,7 +52,9 @@ void mouse_locate(Editor *e, int x, int y, MouseHit *h)
     }
     if (y < 0 || y >= e->rows - EDITOR_BOTTOM(e) || x < 0 || x >= e->cols)
         return;
-    if (e->text_y == 1 && y == 0) {
+    if (y == e->menu_y)
+        return;
+    if (y == e->tab_y) {
         size_t t = render_tab_at(e, x);
 
         if (t != (size_t)-1) {
@@ -429,6 +432,8 @@ void mouse_event(Editor *e, const MouseEv *ev)
     MouseHit h;
 
     if (!e->mouse_on || e->prompt_on || e->find.mode != FIND_OFF)
+        return;
+    if (menu_mouse(e, ev))
         return;
     if (ev->kind == MOUSE_RELEASE) {
         e->mouse.drag = DRAG_NONE;

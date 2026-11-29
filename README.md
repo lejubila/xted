@@ -227,6 +227,20 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
   si risponde a un prompt o a una domanda si aprono appena finito. Senza `--remote` ogni xted è
   indipendente come sempre; `single_instance = off` nel `config` fa sì che non si metta in
   ascolto.
+- **Barra dei menu** in alto, come nelle applicazioni desktop: File, Modifica, Selezione, Cerca,
+  Vista, Strumenti, Markdown (solo in un file Markdown), Opzioni, Guida. Ogni voce mostra la sua
+  scorciatoia (quella in uso, anche se cambiata in `[keys]`); le voci che ora non servono sono in
+  grigio (Annulla senza nulla da annullare, Interrompi senza un comando in corso, il JSON fuori da
+  un file JSON…) e le impostazioni hanno ✓ quando sono attive: cambiandone una il menu resta
+  aperto. Col mouse un clic su un titolo apre il menu (un altro clic lo chiude, un clic fuori pure)
+  e un clic su una voce la esegue; si può anche premere sul titolo e rilasciare sulla voce. Da
+  tastiera `F10` apre File, `←`/`→` cambiano menu, `↑`/`↓` scelgono, una lettera porta alla voce
+  che inizia così, `Invio` esegue ed `Esc` chiude. A destra i pulsanti `◀` `▶` (indietro e avanti
+  nella cronologia dei salti), Salva (in evidenza con modifiche da salvare), `↶` `↷` (annulla e
+  ripeti) e Cerca; in un terminale stretto spariscono per primi i pulsanti, poi i menu in fondo (che
+  restano raggiungibili con le frecce), e sotto le 10 righe la barra non c'è. «Barra dei menu»
+  nelle Opzioni o `menubar = off` nel `config` la nasconde: `F10` la mostra finché un menu è
+  aperto.
 - La riga in fondo mostra i tasti utili in quel momento, con le scorciatoie attuali anche se
   cambiate nella configurazione, e col mouse sono pulsanti: un clic fa come il tasto. Scrivendo:
   salva (più chiaro se ci sono modifiche), esci, comandi, guida, cerca, apri, annulla, buffer, file,
@@ -697,6 +711,7 @@ annulla, `Invio` conferma.
 |---|---|
 | `F1` | Guida: versione e crediti, tutti i comandi con le scorciatoie attuali, i tasti delle liste e della ricerca, i file usati |
 | `Alt+X` | Command palette |
+| `F10` | Barra dei menu |
 | `Alt+T` | Elenco dei temi, con l'anteprima |
 | `Ctrl+L` | Ridisegna lo schermo |
 
@@ -805,6 +820,7 @@ single_instance = on      # il primo xted riceve i file di xted --remote (icona,
 keep_unsaved = on         # i buffer senza nome conservati tra una sessione e l'altra
 recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
 current_function = on     # «dentro Classe::metodo» nella barra di stato
+menubar = on              # la barra dei menu in alto (F10 la apre anche se è spenta)
 terminal = kitty          # il terminale dell'icona e di «Apri con» (vuoto: lo sceglie xted)
 git = on
 clipboard = on            # copie anche negli appunti di sistema (OSC 52)
