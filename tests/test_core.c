@@ -25,6 +25,7 @@
 #include "picker.h"
 #include "run.h"
 #include "session.h"
+#include "recent.h"
 #include "shell.h"
 #include "snippet.h"
 #include "symbols.h"
@@ -2459,6 +2460,178 @@ static void test_session(void)
 #endif
         free(f);
     }
+    unsetenv("XDG_STATE_HOME");
+    rm_rf(dir);
+}
+
+/* The history of the jumps: searches, back and forward, a new jump after going back, documents. */
+static void test_jumps(void)
+{
+    char dir[64], p1[128], p2[128], err[128], text[2048];
+    size_t i, n = 0;
+    Editor e;
+    Doc *a, *b;
+
+    for (i = 0; i < 50; i++)
+        n += (size_t)snprintf(text + n, sizeof text - n, "a\n");
+    n += (size_t)snprintf(text + n, sizeof text - n, "target\n");
+    for (i = 0; i < 50; i++)
+        n += (size_t)snprintf(text + n, sizeof text - n, "b\n");
+    snprintf(text + n, sizeof text - n, "target2");
+    ed_load(&e, text);
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(strstr(e.msg, "back") != NULL || strstr(e.msg, "indietro") != NULL);   /* nothing yet */
+    kkey(&e, CTRL('f'), 0);
+    for (i = 0; i < 6; i++)
+        kkey(&e, (uint32_t)"target"[i], 0);         /* typed in the search bar */
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.cy == 50 && e.njumps == 1);
+    kkey(&e, KEY_F3, 0);                                /* to target2: a jump too */
+    CHECK(e.cy == 101 && e.njumps == 2);
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 50);
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 0 && e.cx == 0);
+    e.msg[0] = '\0';
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 0 && e.msg[0] != '\0');               /* the oldest: no further */
+    kkey(&e, KEY_RIGHT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 50);
+    kkey(&e, KEY_RIGHT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 101);
+    e.msg[0] = '\0';
+    kkey(&e, KEY_RIGHT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 101 && e.msg[0] != '\0');
+    /* back twice, then a new jump: the places ahead go */
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 0);
+    kkey(&e, KEY_F3, 0);                                /* the next "target" from the top */
+    CHECK(e.cy == 50 && e.njumps == 1 && e.jumpi == 1);  /* only the start: 50 and 101 went */
+    kkey(&e, KEY_RIGHT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.cy == 50);                                  /* nothing ahead any more */
+    /* the arrows are no jump */
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_PGDN, 0);
+    CHECK(e.njumps == 1);
+    editor_free(&e);
+
+    /* another document is a jump; a closed one leaves the history */
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "a.txt", "1\n2\n3\n");
+    put_file(dir, "b.txt", "x\n");
+    snprintf(p1, sizeof p1, "%s/a.txt", dir);
+    snprintf(p2, sizeof p2, "%s/b.txt", dir);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    a = editor_open_doc(&e, p1, err, sizeof err);
+    b = editor_open_doc(&e, p2, err, sizeof err);
+    CHECK(a && b && e.doc == b);
+    editor_activate(&e, a);
+    e.cy = 2;
+    kkey(&e, '.', MOD_ALT);                             /* the next buffer */
+    CHECK(e.doc == b && e.njumps == 1);
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.doc == a && e.cy == 2);
+    kkey(&e, KEY_RIGHT, MOD_ALT | MOD_SHIFT);
+    CHECK(e.doc == b);
+    editor_activate(&e, a);
+    editor_cmd_close_buffer(&e);
+    CHECK(e.ndocs == 1 && e.njumps == 1 && e.jumps[0].doc == b);
+    editor_free(&e);
+    rm_rf(dir);
+}
+
+static const char *slurp_file(const char *path);
+
+/* The recent files: the list itself, then the editor that keeps it. */
+static void test_recent(void)
+{
+    char dir[64], file[128], p1[128], p2[128], p3[128], err[128];
+    const char *t;
+    size_t pos[2] = { 4, 2 }, i;
+    Recent r;
+    Editor e;
+    FILE *f;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    snprintf(file, sizeof file, "%s/recent", dir);
+    memset(&r, 0, sizeof r);
+    recent_put(&r, "/a", NULL);
+    recent_put(&r, "/b", pos);
+    recent_put(&r, "/a", NULL);                         /* once, at the top again */
+    CHECK(r.n == 2 && strcmp(r.e[0].path, "/a") == 0 && strcmp(r.e[1].path, "/b") == 0);
+    CHECK(r.e[1].y == 4 && r.e[1].x == 2);
+    recent_put(&r, "/b", NULL);                         /* NULL keeps the cursor it had */
+    CHECK(strcmp(r.e[0].path, "/b") == 0 && r.e[0].y == 4 && r.e[0].x == 2);
+    for (i = 0; i < RECENT_MAX + 20; i++) {
+        char p[32];
+
+        snprintf(p, sizeof p, "/f%zu", i);
+        recent_put(&r, p, NULL);
+    }
+    CHECK(recent_save(file, &r) == 0);
+    recent_free(&r);
+    recent_load(file, &r);
+    CHECK(r.n == RECENT_MAX && strcmp(r.e[0].path, "/f119") == 0);   /* the newest kept */
+    recent_free(&r);
+
+    /* another xted wrote the file meanwhile: nothing of it is lost */
+    put_file(dir, "recent", "xted-recent 1\n7\t1\t/other\nbad line\n3\t0\t/b\n");
+    CHECK(recent_note(file, "/mine", NULL) == 0);
+    recent_load(file, &r);
+    CHECK(r.n == 3 && strcmp(r.e[0].path, "/mine") == 0 && strcmp(r.e[1].path, "/other") == 0);
+    CHECK(r.e[1].y == 7 && r.e[1].x == 1 && strcmp(r.e[2].path, "/b") == 0);
+    recent_free(&r);
+    put_file(dir, "recent", "not the list\n7\t1\t/x\n");
+    recent_load(file, &r);
+    CHECK(r.n == 0);
+
+    /* the editor: opened, closed with the cursor, listed without the one shown */
+    put_file(dir, "a.txt", "1\n2\n3\nfour\n");
+    put_file(dir, "b.txt", "b\n");
+    put_file(dir, "c.txt", "c\n");
+    snprintf(p1, sizeof p1, "%s/a.txt", dir);
+    snprintf(p2, sizeof p2, "%s/b.txt", dir);
+    snprintf(p3, sizeof p3, "%s/c.txt", dir);
+    setenv("XDG_STATE_HOME", dir, 1);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    editor_recent_start(&e);
+    CHECK(e.recent != NULL && strstr(e.recent, "/xted/recent") != NULL);
+    snprintf(file, sizeof file, "%s", e.recent);         /* the editor's own file */
+    CHECK(editor_open_doc(&e, p1, err, sizeof err) != NULL);
+    editor_goto(&e, 4, 3);
+    editor_cmd_close_buffer(&e);
+    CHECK(editor_open_doc(&e, p3, err, sizeof err) != NULL);
+    CHECK(editor_open_doc(&e, p2, err, sizeof err) != NULL);
+    CHECK(remove(p3) == 0);                             /* gone from the disk */
+    editor_cmd_recent(&e);
+    CHECK(e.picker.on && e.picker_kind == PK_RECENT && e.picker.nitems == 1);
+    CHECK(strncmp(e.picker.items[0], "a.txt\x1f", 6) == 0 && e.recent_list.n == 1);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.picker.on && e.doc->buf.path && strstr(e.doc->buf.path, "a.txt") != NULL);
+    CHECK(e.cy == 3 && e.cx == 2);                      /* where it was left */
+    editor_free(&e);
+    t = slurp_file(file);
+    CHECK(strstr(t, "a.txt") != NULL && strstr(t, "b.txt") != NULL);
+
+    /* recent_files = off: nothing is written */
+    CHECK(remove(file) == 0);
+    editor_init(&e);
+    e.cfg.recent_files = 0;
+    editor_recent_start(&e);
+    CHECK(e.recent == NULL);
+    CHECK(editor_open_doc(&e, p1, err, sizeof err) != NULL);
+    editor_cmd_recent(&e);
+    CHECK(!e.picker.on && strstr(e.msg, "recent_files") != NULL);
+    editor_free(&e);
+    f = fopen(file, "r");
+    CHECK(f == NULL);
+    if (f)
+        fclose(f);
     unsetenv("XDG_STATE_HOME");
     rm_rf(dir);
 }
@@ -7682,6 +7855,8 @@ int main(void)
     test_files_tree();
     test_session();
     test_session_layout();
+    test_recent();
+    test_jumps();
     test_fold();
     test_search_lines();
     test_search_buffer();

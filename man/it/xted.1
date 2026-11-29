@@ -104,6 +104,9 @@ Apre un file.
 .B Ctrl+P
 Apertura rapida: ricerca fuzzy dei file del progetto.
 .TP
+.B Alt+Shift+P
+File recenti, in qualsiasi cartella, dal più recente; Invio ne apre uno dove era il cursore.
+.TP
 .B Ctrl+E
 Elenco dei buffer.
 .TP
@@ -185,6 +188,11 @@ prodotto da ctags.
 .TP
 .B Alt+M
 Parentesi corrispondente.
+.TP
+.BR Alt+Shift+Sinistra ", " Alt+Shift+Destra
+Indietro al punto da cui è partito un salto, e di nuovo avanti: sono salti quelli a un simbolo,
+a una definizione, a una riga, una ricerca, un risultato, un errore, la parentesi corrispondente
+e un altro file.
 .SS Modifica
 .TP
 .BR Ctrl+Z ", " Ctrl+Y
@@ -383,6 +391,12 @@ Dove vanno i tasti del contesto (col mouse sono pulsanti):
 il testo dei buffer senza file viene conservato (scritto pochi secondi dopo ogni modifica) e
 tornano alla successiva apertura di xted, da qualsiasi cartella; uscendo non si chiede nulla per
 loro. Li tiene un solo xted: il primo avviato.
+.TP
+.B recent_files
+.BR on " (predefinito) oppure " off :
+l'elenco dei file aperti per ultimi
+.RB ( Alt+Shift+P ),
+nella cartella dello stato.
 .TP
 .B single_instance
 .BR on " (predefinito) oppure " off :

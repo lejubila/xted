@@ -241,6 +241,9 @@ void editor_free(Editor *e)
 
     layout_free(&e->layout);
     free(e->unsaved_idx);
+    free(e->recent);
+    recent_free(&e->recent_list);
+    free(e->jumps);
     for (i = 0; i < e->ndocs; i++)
         doc_free(e->docs[i]);
     free(e->docs);
@@ -276,6 +279,27 @@ static int same_file(const char *a, const char *b)
     free(ra);
     free(rb);
     return r;
+}
+
+/* d at the top of the recent files; pos (line, byte) is where its cursor is, NULL keeps the one
+ * the list has. Not for documents with no file or one not written yet. */
+static void recent_doc(Editor *e, const Doc *d, const size_t *pos)
+{
+    char *abs;
+
+    if (!e->recent || !d->buf.path || d->buf.is_new || d->scratch)
+        return;
+    abs = sys_realpath(d->buf.path, NULL);
+    if (abs)
+        recent_note(e->recent, abs, pos);
+    free(abs);
+}
+
+/* Where the cursor of d is: the editor's for the active document. */
+static void doc_cursor(const Editor *e, const Doc *d, size_t *pos)
+{
+    pos[0] = d == e->doc ? e->cy : d->last.cy;
+    pos[1] = d == e->doc ? e->cx : d->last.cx;
 }
 
 static void note_doc(Editor *e, const Doc *d)
@@ -550,6 +574,7 @@ Doc *editor_open_doc(Editor *e, const char *path, char *err, size_t errlen)
     }
     install_doc(e, d);
     note_doc(e, d);
+    recent_doc(e, d, NULL);
     return d;
 }
 
@@ -1121,6 +1146,7 @@ static void json_error(Editor *e, const JsonErr *je, int go, char *out, size_t n
 }
 
 static void remove_doc(Editor *e, Doc *d);
+static void jump_forget(Editor *e, const Doc *d);
 
 /* The preview document of src: the one there is, or a new one. */
 static Doc *preview_doc(Editor *e, Doc *src)
@@ -1279,6 +1305,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     char name[sizeof e->prompt_text], err[256];
     const char *target = NULL;
     long n;
+    int was_new;
 
     if (!d->buf.path || force_prompt) {
         if (prompt(e, tr("Save as: "), d->buf.path, name, sizeof name) == 0) {
@@ -1308,10 +1335,17 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         edit_trim_trailing(e, d);
     if (d->final_nl)
         d->buf.final_newline = 1;
+    was_new = d->buf.is_new;
     n = doc_save(d, target, err, sizeof err);
     if (n < 0) {
         editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
         return -1;
+    }
+    if (target || was_new) {
+        size_t pos[2];
+
+        doc_cursor(e, d, pos);
+        recent_doc(e, d, pos);              /* a file with a name it did not have */
     }
     apply_cfg(e, d);
     git_refresh_doc(e, d);
@@ -1417,9 +1451,13 @@ static void cycle_doc(Editor *e, int delta)
 /* Drops d from the list; panes that showed it show a neighbour instead. */
 static void remove_doc(Editor *e, Doc *d)
 {
-    size_t i, n, k;
+    size_t i, n, k, pos[2];
     Doc *repl;
     Win *w[64];
+
+    doc_cursor(e, d, pos);
+    recent_doc(e, d, pos);                  /* where it was left, for the next time */
+    jump_forget(e, d);
 
     /* its Markdown preview goes with it, and the panes that show it */
     for (i = 0; i < e->ndocs; i++) {
@@ -1740,6 +1778,7 @@ static void cmd_quick_open(Editor *e)
 }
 
 static void save_settings_to(Editor *e, size_t idx);
+static void recent_open(Editor *e, size_t idx);
 
 static void palette_open(Editor *e, const char *query);
 static void theme_choose(Editor *e, long idx);
@@ -1778,6 +1817,10 @@ static void picker_accept(Editor *e)
     }
     if (idx < 0)
         return;
+    if (kind == PK_RECENT) {
+        recent_open(e, (size_t)idx);
+        return;
+    }
     if (kind == PK_BUFFERS) {
         if ((size_t)idx < e->ndocs)
             switch_doc(e, e->docs[idx]);
@@ -1787,6 +1830,7 @@ static void picker_accept(Editor *e)
         save_settings_to(e, (size_t)idx);
     } else if (kind == PK_SYMBOLS) {
         if ((size_t)idx < e->noutline && e->outline[2 * idx] < e->buf->nlines) {
+            editor_jump_mark(e);
             buf_undo_close(e->buf);
             e->cy = e->outline[2 * idx];
             e->cx = e->outline[2 * idx + 1];
@@ -2239,10 +2283,20 @@ void editor_save_session(Editor *e)
     Win *w[64];
     size_t nw, k;
 
+    editor_store_view(e);
+    /* the files still open go to the recent ones with their cursor, the active one on top */
+    for (i = 0; i <= e->ndocs; i++) {
+        const Doc *d = i < e->ndocs ? e->docs[i] : e->doc;
+        size_t pos[2];
+
+        if (i < e->ndocs && d == e->doc)
+            continue;
+        doc_cursor(e, d, pos);
+        recent_doc(e, d, pos);
+    }
     if (!file)
         return;
     memset(&s, 0, sizeof s);
-    editor_store_view(e);
     docmap = xmalloc(e->ndocs * sizeof *docmap);
     for (i = 0; i < e->ndocs; i++) {
         const Doc *d = e->docs[i];
@@ -3162,7 +3216,141 @@ static int handle_resize_key(Editor *e, Key k)
     return k.code == KEY_ESC || k.code == KEY_ENTER;
 }
 
+#define JUMPS_MAX 100
+
+static int doc_alive(const Editor *e, const Doc *d)
+{
+    size_t i;
+
+    for (i = 0; i < e->ndocs; i++)
+        if (e->docs[i] == d)
+            return 1;
+    return 0;
+}
+
+/* Two places that count as one: the same document, a few lines apart. */
+static int near_jump(const Doc *d, size_t y, const Doc *d2, size_t y2)
+{
+    return d == d2 && (y > y2 ? y - y2 : y2 - y) <= 3;
+}
+
+/* (d, y, x) at the end of the history; the places after the one gone back to are dropped. */
+static void jump_push(Editor *e, Doc *d, size_t y, size_t x)
+{
+    if (e->jumpi < e->njumps)
+        e->njumps = e->jumpi + 1;
+    if (e->njumps > 0 && near_jump(e->jumps[e->njumps - 1].doc, e->jumps[e->njumps - 1].y, d, y)) {
+        e->jumps[e->njumps - 1].y = y;
+        e->jumps[e->njumps - 1].x = x;
+    } else {
+        if (!e->jumps)
+            e->jumps = xmalloc(JUMPS_MAX * sizeof *e->jumps);
+        if (e->njumps == JUMPS_MAX) {
+            memmove(e->jumps, e->jumps + 1, (JUMPS_MAX - 1) * sizeof *e->jumps);
+            e->njumps--;
+        }
+        e->jumps[e->njumps].doc = d;
+        e->jumps[e->njumps].y = y;
+        e->jumps[e->njumps].x = x;
+        e->njumps++;
+    }
+    e->jumpi = e->njumps;
+}
+
+/* The places of a document that is closed go. */
+static void jump_forget(Editor *e, const Doc *d)
+{
+    size_t i, k = 0, at = e->jumpi;
+
+    for (i = 0; i < e->njumps; i++) {
+        if (e->jumps[i].doc == d) {
+            if (i < e->jumpi)
+                at--;
+            continue;
+        }
+        e->jumps[k++] = e->jumps[i];
+    }
+    e->njumps = k;
+    e->jumpi = at < k ? at : k;
+}
+
+void editor_jump_mark(Editor *e)
+{
+    e->jumped = 1;
+}
+
+void editor_jump_from(Editor *e, size_t y, size_t x)
+{
+    jump_push(e, e->doc, y, x);
+}
+
+static void jump_go(Editor *e, size_t i)
+{
+    Line *l;
+
+    e->jumpi = i;
+    switch_doc(e, e->jumps[i].doc);
+    buf_undo_close(e->buf);
+    e->cy = e->jumps[i].y < e->buf->nlines ? e->jumps[i].y : e->buf->nlines - 1;
+    l = &e->buf->lines[e->cy];
+    e->cx = e->jumps[i].x <= l->len ? e->jumps[i].x : l->len;
+    e->want_col = editor_cursor_col(e);
+    e->sel_on = 0;
+}
+
+void editor_cmd_jump_back(Editor *e)
+{
+    if (e->jumpi == e->njumps) {
+        if (e->njumps == 0) {
+            editor_set_msg(e, MSG_TTL_MS, "%s", tr("No place to go back to"));
+            return;
+        }
+        /* from where the cursor is: forward comes back here */
+        jump_push(e, e->doc, e->cy, e->cx);
+        e->jumpi = e->njumps - 1;
+    } else if (!near_jump(e->jumps[e->jumpi].doc, e->jumps[e->jumpi].y, e->doc, e->cy)) {
+        /* moved away from the place gone back to: forward returns to where it is now */
+        e->jumps[e->jumpi].doc = e->doc;
+        e->jumps[e->jumpi].y = e->cy;
+        e->jumps[e->jumpi].x = e->cx;
+    }
+    if (e->jumpi == 0) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No place to go back to"));
+        return;
+    }
+    jump_go(e, e->jumpi - 1);
+}
+
+void editor_cmd_jump_forward(Editor *e)
+{
+    if (e->jumpi + 1 >= e->njumps) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No place to go forward to"));
+        return;
+    }
+    jump_go(e, e->jumpi + 1);
+}
+
+static void handle_key_now(Editor *e, Key k);
+
+/* A key, and the history of the jumps: a command that jumps (editor_jump_mark) or that shows
+ * another document records where the cursor was. Not for the commands of the history. */
 static void handle_key(Editor *e, Key k)
+{
+    Doc *d = e->doc;
+    size_t y = e->cy, x = e->cx, back = e->jumpi, n = e->njumps;
+
+    if (e->keydepth++ == 0)
+        e->jumped = 0;
+    handle_key_now(e, k);
+    if (--e->keydepth > 0 || (e->jumpi != back || e->njumps != n))
+        return;                             /* inside a click, or a command of the history */
+    if (!doc_alive(e, d))
+        return;                             /* closed: no place to go back to */
+    if ((e->jumped && (d != e->doc || y != e->cy || x != e->cx)) || d != e->doc)
+        jump_push(e, d, y, x);
+}
+
+static void handle_key_now(Editor *e, Key k)
 {
     /* the start screen goes at the first key or click; the focus events leave it: many
      * terminals report the focus as soon as xted asks for them, at start */
@@ -3291,6 +3479,7 @@ void editor_cmd_toggle_tree(Editor *e) { cmd_toggle_tree(e); }
 void editor_cmd_match(Editor *e)
 {
     if (e->match_on) {
+        editor_jump_mark(e);
         e->sel_on = 0;
         e->cy = e->my;
         e->cx = e->mx;
@@ -3647,6 +3836,126 @@ void editor_cmd_toggle_autosuggest(Editor *e)
 static int keeps_unsaved(const Doc *d)
 {
     return !d->buf.path && !d->scratch && (d->buf.nlines > 1 || d->buf.lines[0].len > 0);
+}
+
+void editor_recent_start(Editor *e)
+{
+    size_t i, pos[2];
+
+    if (e->cfg.recent_files == 0 || e->recent)
+        return;
+    e->recent = recent_file();
+    for (i = 0; i <= e->ndocs; i++) {
+        const Doc *d = i < e->ndocs ? e->docs[i] : e->doc;
+
+        if (i < e->ndocs && d == e->doc)
+            continue;                       /* the active one last: on top */
+        doc_cursor(e, d, pos);
+        recent_doc(e, d, pos);
+    }
+}
+
+/* ~/x for a path under the home. */
+static void home_short(const char *path, char *out, size_t n)
+{
+    const char *home = getenv("HOME");
+    size_t hl = home ? strlen(home) : 0;
+
+    if (hl > 1 && strncmp(path, home, hl) == 0 && path[hl] == '/')
+        snprintf(out, n, "~%s", path + hl);
+    else
+        snprintf(out, n, "%s", path);
+}
+
+/* The files opened last, newest first: not the one shown, not those gone from the disk. */
+void editor_cmd_recent(Editor *e)
+{
+    Recent all;
+    char *cur = e->doc->buf.path ? sys_realpath(e->doc->buf.path, NULL) : NULL;
+    size_t i, pos[2];
+
+    if (!e->recent) {
+        free(cur);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The recent files are not kept (recent_files)"));
+        return;
+    }
+    recent_load(e->recent, &all);
+    recent_free(&e->recent_list);
+    picker_open(&e->picker, tr("Recent files"));
+    e->picker_kind = PK_RECENT;
+    e->pal_w1 = 0;
+    for (i = 0; i < all.n; i++) {
+        const char *p = all.e[i].path, *slash = strrchr(p, '/');
+        struct stat st;
+        char dir[PATH_MAX];
+        SBuf b = SBUF_INIT;
+        int w;
+
+        if ((cur && strcmp(cur, p) == 0) || stat(p, &st) != 0 || S_ISDIR(st.st_mode) || !slash)
+            continue;
+        pos[0] = all.e[i].y;
+        pos[1] = all.e[i].x;
+        recent_put(&e->recent_list, p, pos);
+        /* name, then the folder after a unit separator: in columns, as the list of the buffers */
+        sbuf_adds(&b, slash + 1);
+        w = (int)utf8_cols(b.p, b.len, b.len, 0);
+        e->pal_w1 = w > e->pal_w1 ? w : e->pal_w1;
+        sbuf_adds(&b, "\x1f");
+        snprintf(dir, sizeof dir, "%.*s", (int)(slash - p > 0 ? slash - p : 1), p);
+        {
+            char shown[PATH_MAX];
+
+            home_short(dir, shown, sizeof shown);
+            sbuf_adds(&b, shown);
+        }
+        sbuf_add(&b, "", 1);
+        picker_add(&e->picker, b.p);
+        sbuf_free(&b);
+    }
+    recent_free(&all);
+    free(cur);
+    /* recent_put put each at the top: the list is in the order of the items backwards */
+    for (i = 0; i < e->recent_list.n / 2; i++) {
+        RecentEntry t = e->recent_list.e[i];
+
+        e->recent_list.e[i] = e->recent_list.e[e->recent_list.n - 1 - i];
+        e->recent_list.e[e->recent_list.n - 1 - i] = t;
+    }
+    if (e->picker.nitems == 0) {
+        picker_close(&e->picker);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No recent files"));
+        return;
+    }
+    picker_filter(&e->picker);
+}
+
+/* Opens the recent file idx, at its cursor when it was not open already. */
+static void recent_open(Editor *e, size_t idx)
+{
+    const RecentEntry *r;
+    char err[256];
+    size_t i;
+    int open = 0;
+    Doc *d;
+
+    if (idx >= e->recent_list.n)
+        return;
+    r = &e->recent_list.e[idx];
+    for (i = 0; i < e->ndocs; i++)
+        if (e->docs[i]->buf.path && same_file(e->docs[i]->buf.path, r->path))
+            open = 1;
+    buf_undo_close(e->buf);
+    d = editor_open_doc(e, r->path, err, sizeof err);
+    if (!d) {
+        editor_set_msg(e, MSG_TTL_MS, "%s: %s", r->path, err);
+        return;
+    }
+    if (!open && d == e->doc) {
+        e->cy = r->y < e->buf->nlines ? r->y : e->buf->nlines - 1;
+        e->cx = r->x <= e->buf->lines[e->cy].len ? r->x : e->buf->lines[e->cy].len;
+        e->want_col = editor_cursor_col(e);
+        e->sel_on = 0;
+    }
 }
 
 void editor_unsaved_start(Editor *e)

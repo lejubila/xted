@@ -59,6 +59,9 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   ogni modifica.
 - **Recupero dopo un crash** dei file con nome (file di swap) *(da fare)*.
 - **Sessione** per cartella: file aperti e posizione del cursore.
+- **File recenti** (Alt+Shift+P): gli ultimi 100 file aperti in qualsiasi cartella, dal più
+  recente, riaperti dove era il cursore; condivisi tra gli xted aperti; `recent_files = off` non
+  li tiene.
 - **File speciali**: sola lettura, avviso sui file binari, file grandi (100 MB e oltre) senza
   bloccare l'editor.
 - **Istanza unica**: un `xted` aperto riceve i file aperti dagli altri e dal desktop.
@@ -180,7 +183,10 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Sostituzione**: singola, tutte, con conferma, nella selezione; gruppi di cattura.
 - **Cerca nei file** del progetto, con l'elenco dei risultati.
 - **Vai alla riga** (Ctrl+G), anche alla colonna.
-- **Segnalibri** e cronologia delle posizioni (indietro e avanti tra i salti) *(da fare)*.
+- **Cronologia dei salti** (Alt+Shift+Sinistra e Alt+Shift+Destra): indietro e avanti tra i punti
+  da cui si è saltato (simbolo, definizione, riga, ricerca, risultato, errore, parentesi, altro
+  file), come in un browser; al più 100, per la sessione.
+- **Segnalibri** su righe *(da fare)*.
 - **Command palette** (Alt+X): tutti i comandi cercabili per nome. Con la ricerca vuota sono
   divisi in sezioni: prima le azioni per gruppo, poi le impostazioni. Ogni riga ha il nome, il
   valore di un'impostazione (●/○, in evidenza se attiva) e le scorciatoie, in colonne. Invio su

@@ -259,6 +259,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Apertura rapida** (`Ctrl+P`): ricerca fuzzy dei file del progetto. L'elenco si apre subito
   e si riempie mentre la cartella viene letta (anche su dischi di rete lenti): si può già
   filtrare e scegliere, e sulla riga del titolo c'è «Caricamento» con un contatore.
+- **File recenti** (`Alt+Shift+P`): gli ultimi file aperti, in qualsiasi cartella, dal più
+  recente, con il nome e la cartella; `Invio` apre il file dove era il cursore l'ultima volta.
+  Non compaiono quello mostrato e quelli che non esistono più. L'elenco (al più 100 file) è in
+  `~/.local/state/xted/recent`, condiviso tra gli xted aperti; `recent_files = off` nel `config`
+  non lo tiene.
 - **Browser dei file** laterale (`Ctrl+B`), con cartelle apribili e chiudibili. Con il browser
   attivo: `Ctrl+N` crea un file vuoto nella cartella selezionata e lo apre, `F7` una nuova
   cartella, `F2` rinomina (anche spostando, con un percorso; i buffer aperti seguono il file),
@@ -342,6 +347,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   Esc = fine»), anche limitata alla selezione.
 - **Cerca nei file** (`Alt+F`): elenco di risultati navigabile.
 - **Vai alla riga** (`Ctrl+G`) e alla colonna.
+- **Cronologia dei salti**: `Alt+Shift+Sinistra` torna al punto da cui si è saltato e
+  `Alt+Shift+Destra` va di nuovo avanti, come in un browser. Sono salti Ctrl+T, F12, Ctrl+G, una
+  ricerca che finisce altrove, F3, i risultati di «Cerca nei file», F8, la parentesi
+  corrispondente e il passaggio a un altro file; frecce, pagine e clic nel testo no. Al più 100
+  posti, per la sessione.
 - **Vai al simbolo** (`Ctrl+T`): elenco filtrabile di classi, funzioni, metodi, proprietà e
   costanti del file, con tipo, nome, parametri e riga in colonne; Invio porta il cursore sul
   nome. Parte dalla definizione sopra il cursore.
@@ -551,6 +561,7 @@ accanto ai comandi nella palette. Quelle predefinite:
 | `Ctrl+N` | Nuovo buffer vuoto, senza nome: `Ctrl+S` chiede il nome quando lo si salva (nel browser dei file: nuovo file nella cartella selezionata) |
 | `Ctrl+O` | Apri file |
 | `Ctrl+P` | Apri rapido (ricerca fuzzy nel progetto) |
+| `Alt+Shift+P` | File recenti |
 | `Ctrl+E` | Elenco dei buffer |
 | `Ctrl+W` | Chiudi buffer |
 | `Alt+.` · `Ctrl+PgDn` | Buffer successivo |
@@ -585,6 +596,7 @@ accanto ai comandi nella palette. Quelle predefinite:
 | `Ctrl+T` | Vai al simbolo |
 | `F12` | Vai alla definizione (ctags) |
 | `Alt+M` | Parentesi corrispondente |
+| `Alt+Shift+Sinistra` · `Alt+Shift+Destra` | Torna indietro, vai avanti nella cronologia dei salti |
 
 Dentro la barra di ricerca: `Alt+C` maiuscole, `Alt+W` parola intera, `Alt+R` regex, `Esc`
 annulla, `Invio` conferma.
@@ -735,6 +747,7 @@ language = auto           # auto (da LC_ALL, LC_MESSAGES, LANG), en, it, o un co
 mouse = on
 single_instance = on      # il primo xted riceve i file di xted --remote (icona, «Apri con»)
 keep_unsaved = on         # i buffer senza nome conservati tra una sessione e l'altra
+recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
 terminal = kitty          # il terminale dell'icona e di «Apri con» (vuoto: lo sceglie xted)
 git = on
 clipboard = on            # copie anche negli appunti di sistema (OSC 52)

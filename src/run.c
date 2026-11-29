@@ -413,6 +413,8 @@ static void step_error(Editor *e, int dir)
     const Buffer *b;
     long y;
 
+    editor_jump_mark(e);
+
     if (!r->out || r->out->buf.nlines <= 1) {
         editor_set_msg(e, MSG_TTL_MS, tr("No output to search"));
         return;

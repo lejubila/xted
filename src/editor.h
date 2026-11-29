@@ -7,6 +7,7 @@
 #include "keymap.h"
 #include "layout.h"
 #include "picker.h"
+#include "recent.h"
 #include "clip.h"
 #include "config.h"
 #include "complete.h"
@@ -25,7 +26,7 @@
 #define MSG_TTL_MS 5000
 #define SIDEBAR_W 28
 
-enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES };
+enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -61,6 +62,7 @@ typedef struct {
     int hl;                 /* highlight the matches of m */
     int replace;            /* the bar is for replacing */
     size_t oy, ox;          /* where the search started */
+    size_t jy, jx;          /* where Ctrl+F was pressed (oy, ox move with the arrows): the jump */
     int osel;               /* the selection at that moment */
     size_t oay, oax;
     int hit_valid;
@@ -179,6 +181,14 @@ typedef struct Editor {
     int man_numbers, man_invis; /* Alt+G, Alt+J for every document: 0 not used, 1 on, 2 off */
     int overwrite;          /* Ins: typing goes over the characters (the cursor is underlined) */
     int unsaved_owner;      /* this xted keeps the buffers with no file (unsaved.h) */
+    char *recent;           /* the file of the recent files (recent.h); NULL: not kept */
+    /* the history of the jumps (Alt+Shift+Left/Right): jumps[0..njumps), the oldest first;
+     * jumpi is where the cursor is in it (njumps: at none, after the last) */
+    struct { Doc *doc; size_t y, x; } *jumps;
+    size_t njumps, jumpi;
+    int jumped;             /* the key did a jump (editor_jump_mark): its start is recorded */
+    int keydepth;           /* handle_key inside handle_key (a click that is a key) */
+    Recent recent_list;     /* PK_RECENT: the file of each item */
     long unsaved_at;        /* when they are looked at again (ms) */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
@@ -311,6 +321,17 @@ void editor_cmd_toggle_overwrite(Editor *e);
 /* The buffers with no file kept between sessions (keep_unsaved): takes them when no other xted
  * does, and opens them; then writes what changed (force: now, as at exit). */
 void editor_unsaved_start(Editor *e);
+/* From now on the files opened, saved under a name and closed go to the list of the recent
+ * files (recent_files, Alt+P), with those already open. */
+void editor_recent_start(Editor *e);
+void editor_cmd_recent(Editor *e);
+/* The command of this key is a jump (to a symbol, a line, a result, an error…): where the
+ * cursor was before goes to the history of the jumps. A change of document is one anyway. */
+void editor_jump_mark(Editor *e);
+/* A jump from (y, x) of the active document: the start of a search ended elsewhere. */
+void editor_jump_from(Editor *e, size_t y, size_t x);
+void editor_cmd_jump_back(Editor *e);
+void editor_cmd_jump_forward(Editor *e);
 void editor_unsaved_sync(Editor *e, int force);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);

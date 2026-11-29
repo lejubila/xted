@@ -104,6 +104,9 @@ Open a file.
 .B Ctrl+P
 Quick open: fuzzy search of the files of the project.
 .TP
+.B Alt+Shift+P
+Recent files, in any folder, newest first; Enter opens one where its cursor was.
+.TP
 .B Ctrl+E
 List of the buffers.
 .TP
@@ -185,6 +188,10 @@ file made by ctags.
 .TP
 .B Alt+M
 Matching bracket.
+.TP
+.BR Alt+Shift+Left ", " Alt+Shift+Right
+Back to where a jump started, and forward again: the jumps are to a symbol, a definition, a
+line, a search, a result, an error, the matching bracket and another file.
 .SS Editing
 .TP
 .BR Ctrl+Z ", " Ctrl+Y
@@ -381,6 +388,12 @@ Where the keys of the context go (they are buttons for the mouse):
 the text of the buffers with no file is kept (written a few seconds after each change) and they
 come back the next time xted starts, from any folder; quitting asks nothing for them.
 One xted keeps them: the first one started.
+.TP
+.B recent_files
+.BR on " (default) or " off :
+the list of the files opened last
+.RB ( Alt+Shift+P ),
+in the state folder.
 .TP
 .B single_instance
 .BR on " (default) or " off :

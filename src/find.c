@@ -164,8 +164,8 @@ void find_open(Editor *e, int replace)
     f->replace = replace;
     f->mode = FIND_SEARCH;
     f->has_span = 0;
-    f->oy = e->cy;
-    f->ox = e->cx;
+    f->oy = f->jy = e->cy;
+    f->ox = f->jx = e->cx;
     f->osel = e->sel_on;
     f->oay = e->ay;
     f->oax = e->ax;
@@ -430,6 +430,7 @@ void find_open_result(Editor *e, size_t idx)
 
     if (idx >= f->files.n)
         return;
+    editor_jump_mark(e);
     h = &f->files.v[idx];
     buf_undo_close(e->buf);
     if (!editor_open_doc(e, h->path, err, sizeof err)) {
@@ -520,6 +521,8 @@ void find_handle_key(Editor *e, Key k)
             if (!f->hit_valid) {
                 restore_origin(e);
                 editor_set_msg(e, MSG_TTL_MS, tr("No results for «%s»"), f->pat);
+            } else if (e->cy != f->jy || e->cx != f->jx) {
+                editor_jump_from(e, f->jy, f->jx);  /* the search ended elsewhere */
             }
             close_bar(e);
         }
@@ -556,6 +559,7 @@ void find_next(Editor *e, int forward)
         editor_set_msg(e, MSG_TTL_MS, tr("No results for «%s»"), f->pat);
         return;
     }
+    editor_jump_mark(e);
     set_sel(e, &h);
     f->hl = 1;
     if (wr)
@@ -575,6 +579,7 @@ void find_goto(Editor *e)
         return;
     }
     buf_undo_close(e->buf);
+    editor_jump_mark(e);
     if (line > e->buf->nlines) {
         line = e->buf->nlines;
         editor_set_msg(e, MSG_TTL_MS, tr("Past the end: line %zu"), line);
@@ -633,6 +638,7 @@ static void goto_hit(Editor *e, const TagHit *h)
     char *full, err[256];
     size_t line;
 
+    editor_jump_mark(e);
     if (sys_is_abs(h->file))
         full = xstrdup(h->file);
     else

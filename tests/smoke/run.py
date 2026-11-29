@@ -216,6 +216,42 @@ def light_theme():
 
 
 @scenario
+def jump_history():
+    b = Box()
+    b.write("a.txt", "".join("line %d\n" % i for i in range(1, 81)))
+    r = b.run(["a.txt"])
+    r.type(ctrl("g"), "40", ENTER)
+    check("Ctrl+G goes to the line", "Ln 40" in r.screen().text(), r.screen().lines()[-2])
+    r.type("\x1b[1;4D")                     # Alt+Shift+Left
+    check("Alt+Shift+Left goes back to where the jump started", "Ln 1," in r.screen().text(),
+          r.screen().lines()[-2])
+    r.type("\x1b[1;4C")                     # Alt+Shift+Right
+    check("Alt+Shift+Right goes forward again", "Ln 40" in r.screen().text(), r.screen().lines()[-2])
+    quit_(r)
+    b.close()
+
+
+@scenario
+def recent_files():
+    b = Box()
+    b.write("sub/a.txt", "1\n2\n3\nfour\n")
+    b.write("b.txt", "b\n")
+    r = b.run(["sub/a.txt"])
+    r.type(DOWN, DOWN, DOWN)
+    quit_(r)
+    r = b.run(["b.txt"])
+    r.type("\x1bP")                          # Alt+Shift+P
+    t = r.screen().text()
+    check("Alt+Shift+P lists the recent files, without the one shown",
+          "Recent files" in t and "a.txt" in t and "/sub" in t and "b.txt" not in t, t[-700:])
+    r.type(ENTER)
+    t = r.screen().text()
+    check("Enter opens it where the cursor was", "a.txt" in t and "Ln 4" in t, t[-300:])
+    quit_(r)
+    b.close()
+
+
+@scenario
 def windows_scripts():
     b = Box()
     b.write("a.bat", "@echo off\nset \"P=%~dp0bin\"\n")

@@ -1747,7 +1747,7 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 savecfg_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_SYMBOLS) {
                 symbol_row(o, e, it, rev, &used);
-            } else if (e->picker_kind == PK_BUFFERS) {
+            } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT) {
                 buffer_row(o, e, it, rev, &used);
             } else {
                 used += fit_cols(o, it, strlen(it), cols - used);
