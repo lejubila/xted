@@ -169,6 +169,22 @@ int sym_outline(SymCache *c, Doc *cur, OutlineFn fn, void *ctx);
  * named as the outline names it, in out; "" if none. */
 void sym_scope_at(SymCache *c, Doc *cur, size_t y, char *out, size_t cap);
 
+/* The definitions of the name at (y, x): the method of the object's class (or of a base class)
+ * for a member, else the function, class or constant visible from cur, else a method of the
+ * class around, else the class of the object the name holds. For C, the bodies win over the
+ * prototypes (the source next to a header is read). Returns how many (*out to free with
+ * sym_defs_free), 0 if none, -1 if only the standard library has it. */
+typedef struct {
+    char name[2 * PM_NAME + 4];     /* qualified by its class like the outline */
+    int kind;
+    char *path;                     /* real path, NULL for a document with no file */
+    const Buffer *buf;              /* the open document's buffer, NULL when read from disk */
+    size_t y;                       /* line of the name */
+} SymDef;
+int sym_definition(SymCache *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t y, size_t x,
+                   SymDef **out, size_t *nout);
+void sym_defs_free(SymDef *v, size_t n);
+
 /* ---- environment variables -------------------------------------------- */
 
 /* The names the .env files define (.env, .env.local, .env.example ...) in the folder of cur and

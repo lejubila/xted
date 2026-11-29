@@ -76,6 +76,8 @@ typedef struct {
     int undo_open;
     FileHits files;         /* results of the last search in files */
     TagHits tags;           /* definitions offered by the last F12 */
+    SymDef *defs;           /* or those of the index of the symbols (ndefs > 0) */
+    size_t ndefs;
     char *tags_dir;         /* the folder of the tags file they came from */
     char tag_name[128];
 } Find;

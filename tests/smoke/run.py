@@ -232,6 +232,31 @@ def jump_history():
 
 
 @scenario
+def go_to_definition():
+    b = Box()
+    b.write("util.h", "int twice(int a);\n")
+    b.write("util.c", "#include \"util.h\"\n\nint twice(int a)\n{\n    return a * 2;\n}\n")
+    b.write("main.c", "#include \"util.h\"\n\nint main(void)\n{\n    return twice(2);\n}\n")
+    r = b.run(["main.c"])
+    status = lambda: r.screen().lines()[-2]
+    r.type(DOWN, DOWN, DOWN, DOWN, *([RIGHT] * 13))
+    r.type("\x1b[24~")                     # F12
+    check("F12 opens the file with the body of the function",
+          "util.c" in status() and "Ln 3," in status(), status())
+    r.type("\x1b[1;4D")                    # Alt+Shift+Left
+    check("Alt+Shift+Left comes back", "main.c" in status() and "Ln 5," in status(), status())
+    r.type(UP, UP, UP, UP)
+    lines = r.screen().lines()
+    y = next(i for i, l in enumerate(lines) if "return twice" in l)
+    x = lines[y].find("twice") + 2
+    r.type("\x1b[<16;%d;%dM" % (x + 1, y + 1), 0.05, "\x1b[<16;%d;%dm" % (x + 1, y + 1), 0.3)
+    check("Ctrl+click on the name goes to its definition",
+          "util.c" in status() and "Ln 3," in status(), status())
+    quit_(r)
+    b.close()
+
+
+@scenario
 def current_function():
     b = Box()
     b.write("a.c", "int g;\n\nstatic int twice(int a)\n{\n    return a * 2;\n}\n")

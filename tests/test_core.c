@@ -4816,6 +4816,129 @@ static void test_outline(void)
     sym_cache_free(c);
 }
 
+/* F12 with the index of the symbols: where the cursor lands after it, on a word of a line. */
+static Doc *def_from(Editor *e, const char *dir, const char *file, size_t y, const char *word)
+{
+    char path[160], err[128];
+    Doc *d;
+    const char *p;
+
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    d = editor_open_doc(e, path, err, sizeof err);
+    CHECK(d != NULL);
+    editor_activate(e, d);
+    e->cy = y;
+    p = strstr(e->buf->lines[y].s, word);
+    CHECK(p != NULL);
+    e->cx = p ? (size_t)(p - e->buf->lines[y].s) + 1 : 0;
+    e->msg[0] = '\0';
+    kkey(e, KEY_F12, 0);
+    return e->doc;
+}
+
+static int at_def(const Editor *e, const char *file, size_t y, const char *word)
+{
+    const char *p = e->doc->buf.path ? strrchr(e->doc->buf.path, '/') : NULL;
+    const Line *l = &e->buf->lines[e->cy];
+    size_t wl = strlen(word);
+    int ok = p && strcmp(p + 1, file) == 0 && e->cy == y && e->cx + wl <= l->len &&
+             memcmp(l->s + e->cx, word, wl) == 0;
+
+    if (!ok)
+        fprintf(stderr, "  at %s:%zu:%zu, expected %s:%zu %s (msg «%s»)\n",
+                p ? p + 1 : "?", e->cy, e->cx, file, y, word, e->msg);
+    return ok;
+}
+
+static void test_definition(void)
+{
+    char dir[64];
+    Editor e;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "util.h", "#ifndef U\n#define U\nint twice(int a);\n#endif\n");
+    put_file(dir, "util.c", "#include \"util.h\"\n\nint twice(int a)\n{\n    return a * 2;\n}\n");
+    put_file(dir, "main.c", "#include <stdio.h>\n#include \"util.h\"\n\n"
+             "static int one(void) { return 1; }\n"
+             "int main(void)\n{\n    printf(\"%d\", twice(one()));\n    return missing();\n}\n");
+    put_file(dir, "Base.php", "<?php\nclass Base\n{\n    public function save()\n    {\n    }\n"
+             "}\n");
+    put_file(dir, "User.php", "<?php\nrequire_once 'Base.php';\nclass User extends Base\n{\n"
+             "    public function name()\n    {\n        return $this->save();\n    }\n}\n");
+    put_file(dir, "main.php", "<?php\nrequire_once 'User.php';\n$u = new User();\n$u->save();\n"
+             "$u->name();\necho $u;\n");
+    put_file(dir, "k.py", "class K:\n    def go(self):\n        return self.stop()\n\n"
+             "    def stop(self):\n        pass\n\nk = K()\nk.go()\n");
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 120;
+    /* C: the body in the source next to the header, a function of the file, the library */
+    def_from(&e, dir, "main.c", 6, "twice");
+    CHECK(at_def(&e, "util.c", 2, "twice"));
+    def_from(&e, dir, "main.c", 6, "one");
+    CHECK(at_def(&e, "main.c", 3, "one"));
+    def_from(&e, dir, "main.c", 6, "printf");
+    CHECK(at_def(&e, "main.c", 6, "rintf") && strstr(e.msg, "printf") != NULL);
+    def_from(&e, dir, "main.c", 7, "missing");
+    CHECK(strstr(e.msg, "missing") != NULL && at_def(&e, "main.c", 7, "issing"));
+    /* the jump goes in the history */
+    def_from(&e, dir, "main.c", 6, "twice");
+    kkey(&e, KEY_LEFT, MOD_ALT | MOD_SHIFT);
+    CHECK(at_def(&e, "main.c", 6, "wice"));
+    /* PHP: a method of the base class, of the class, an instance, the class of new */
+    def_from(&e, dir, "main.php", 3, "save");
+    CHECK(at_def(&e, "Base.php", 3, "save"));
+    def_from(&e, dir, "main.php", 4, "name");
+    CHECK(at_def(&e, "User.php", 4, "name"));
+    def_from(&e, dir, "main.php", 5, "u;");
+    CHECK(at_def(&e, "User.php", 2, "User"));
+    def_from(&e, dir, "main.php", 2, "User");
+    CHECK(at_def(&e, "User.php", 2, "User"));
+    def_from(&e, dir, "User.php", 6, "save");
+    CHECK(at_def(&e, "Base.php", 3, "save"));
+    /* Python: self, an instance and its method */
+    def_from(&e, dir, "k.py", 2, "stop");
+    CHECK(at_def(&e, "k.py", 4, "stop"));
+    def_from(&e, dir, "k.py", 8, "go");
+    CHECK(at_def(&e, "k.py", 1, "go"));
+    def_from(&e, dir, "k.py", 8, "k.");
+    CHECK(at_def(&e, "k.py", 0, "K"));
+    /* JavaScript: what a module exports */
+    put_file(dir, "lib.js", "export function helper(a) {}\nexport class Box {\n    open() {}\n}\n");
+    put_file(dir, "app.js", "import { helper, Box } from './lib.js';\nhelper(1);\n"
+             "const b = new Box();\n"
+             "b.open();\n");
+    def_from(&e, dir, "app.js", 1, "helper");
+    CHECK(at_def(&e, "lib.js", 0, "helper"));
+    def_from(&e, dir, "app.js", 3, "open");
+    CHECK(at_def(&e, "lib.js", 2, "open"));
+    /* Java: a class of the package in its file, a method of the class without the object */
+    put_file(dir, "Box.java", "package app;\n\npublic class Box {\n    public void open() {}\n}\n");
+    put_file(dir, "App.java", "package app;\n\npublic class App {\n    void run() {\n"
+             "        Box b = new Box();\n"
+             "        b.open();\n        helper();\n    }\n    void helper() {}\n}\n");
+    def_from(&e, dir, "App.java", 5, "open");
+    CHECK(at_def(&e, "Box.java", 3, "open"));
+    def_from(&e, dir, "App.java", 6, "helper");
+    CHECK(at_def(&e, "App.java", 8, "helper"));
+    def_from(&e, dir, "App.java", 5, "b.");
+    CHECK(at_def(&e, "Box.java", 2, "Box"));
+    /* Go: a function and a method in another file of the package */
+    put_file(dir, "a.go", "package main\n\ntype T struct{}\n\nfunc (t T) Run() {}\n\n"
+             "func Help() {}\n");
+    put_file(dir, "b.go", "package main\n\nfunc main() {\n    var t T\n    t.Run()\n    Help()\n"
+             "}\n");
+    def_from(&e, dir, "b.go", 4, "Run");
+    CHECK(at_def(&e, "a.go", 4, "Run"));
+    def_from(&e, dir, "b.go", 5, "Help");
+    CHECK(at_def(&e, "a.go", 6, "Help"));
+    /* on the definition itself */
+    def_from(&e, dir, "k.py", 4, "stop");
+    CHECK(e.cy == 4 && strstr(e.msg, "K.stop") != NULL);
+    editor_free(&e);
+    rm_rf(dir);
+}
+
 /* The definition the cursor is in, for the status bar: the function or method, else the class. */
 static void scope_is(const char *dir, const char *name, const char *text, size_t y,
                      const char *want)
@@ -8005,6 +8128,7 @@ int main(void)
     test_params();
     test_outline();
     test_scope();
+    test_definition();
     test_long_names();
     test_alias_static();
     test_laravel();

@@ -181,10 +181,13 @@ Go to a line (and column).
 .B Ctrl+T
 Go to a symbol: classes, functions, methods, properties and constants of the file.
 .TP
-.B F12
-Go to the definition, with a
+.BR F12 ", " Ctrl+click
+Go to the definition of the name, also in another file: the method in the class of the object
+and its base classes, the class of the object a variable holds, the body of a C function in the
+source next to its header. Several definitions are offered in a list. When the index of the
+symbols finds nothing, a
 .B tags
-file made by ctags.
+file made by ctags is used.
 .TP
 .B Alt+M
 Matching bracket.

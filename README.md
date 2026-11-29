@@ -355,7 +355,13 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Vai al simbolo** (`Ctrl+T`): elenco filtrabile di classi, funzioni, metodi, proprietà e
   costanti del file, con tipo, nome, parametri e riga in colonne; Invio porta il cursore sul
   nome. Parte dalla definizione sopra il cursore.
-- **Vai alla definizione** (`F12`) con un file `tags` di ctags, se presente.
+- **Vai alla definizione** (`F12` o `Ctrl+clic` sul nome): apre il file, anche se non è aperto,
+  e porta il cursore sul nome della funzione, del metodo, della classe o della costante. Usa
+  l'indice dei simboli: un metodo si cerca nella classe dell'oggetto (`$u->save()`,
+  `self.stop()`, `b.open()`) e nelle sue classi base; su una variabile si va alla classe
+  dell'istanza; in C si preferisce il corpo nel `.c` accanto all'header al prototipo. Con più
+  definizioni si sceglie da un elenco; per la libreria standard lo dice. Se l'indice non trova
+  nulla usa il file `tags` di ctags, se presente. È un salto: `Alt+Shift+Sinistra` torna indietro.
 - **Parentesi corrispondente**: evidenziata, e `Alt+M` salta all'altra.
 
 ### Programmazione
@@ -546,8 +552,8 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 ### Mouse
 
 Clic per posizionare il cursore, doppio clic per la parola, triplo clic per la riga,
-trascinamento per selezionare, rotella per scorrere, `Alt+clic` per un altro cursore, clic
-sui tab e sulle voci dei pannelli, trascinamento dei bordi degli split e del browser per
+trascinamento per selezionare, rotella per scorrere, `Alt+clic` per un altro cursore, `Ctrl+clic`
+per andare alla definizione del nome, clic sui tab e sulle voci dei pannelli, trascinamento dei bordi degli split e del browser per
 ridimensionarli. Si disattiva con `mouse = off` o dalla palette.
 
 ## Scorciatoie
@@ -598,7 +604,7 @@ accanto ai comandi nella palette. Quelle predefinite:
 | `Shift+F3` · `Alt+P` | Occorrenza precedente |
 | `Ctrl+G` | Vai alla riga |
 | `Ctrl+T` | Vai al simbolo |
-| `F12` | Vai alla definizione (ctags) |
+| `F12` · `Ctrl+clic` | Vai alla definizione |
 | `Alt+M` | Parentesi corrispondente |
 | `Alt+Shift+Sinistra` · `Alt+Shift+Destra` | Torna indietro, vai avanti nella cronologia dei salti |
 

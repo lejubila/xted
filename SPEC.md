@@ -175,7 +175,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Errori del compilatore**: `file:riga:colonna` nell'output, con il salto all'errore (F8).
 - **Git**: indicatori nel margine delle righe aggiunte, modificate e cancellate, con il comando
   `git` (senza librerie).
-- **Tag**: salto alla definizione con un file `ctags`.
+- **Vai alla definizione** (F12, Ctrl+clic): dall'indice dei simboli, anche in un altro file; un
+  metodo nella classe dell'oggetto e nelle sue basi, una variabile porta alla classe dell'istanza,
+  in C il corpo vince sul prototipo; più definizioni in un elenco. Senza risultati, il file `ctags`.
 - **Client LSP** su stdin/stdout per completamento e diagnostica, solo se un server è installato
   *(da fare, opzionale)*.
 

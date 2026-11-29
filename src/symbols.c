@@ -6034,6 +6034,366 @@ int sym_call_hint(SymCache *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
     return 1;
 }
 
+/* ---- go to definition ------------------------------------------------------ */
+
+typedef struct {
+    const char *name;
+    const char *sep;            /* between a class and its member, as the outline writes it */
+    SymDef *v;
+    size_t n, cap;
+    int lib;                    /* the standard library has it */
+} DefCtx;
+
+static void def_add(DefCtx *d, const SymIndex *x, const Sym *s, const char *cls)
+{
+    size_t i;
+    SymDef *o;
+
+    for (i = 0; i < d->n; i++)
+        if (d->v[i].y == s->y0 && d->v[i].buf == x->buf &&
+            (d->v[i].path ? x->key && strcmp(d->v[i].path, x->key) == 0 : !x->key))
+            return;
+    if (d->n == d->cap) {
+        d->cap = d->cap ? d->cap * 2 : 8;
+        d->v = xrealloc(d->v, d->cap * sizeof *d->v);
+    }
+    o = &d->v[d->n++];
+    if (cls && cls[0])
+        snprintf(o->name, sizeof o->name, "%s%s%s", cls, d->sep, s->name);
+    else
+        snprintf(o->name, sizeof o->name, "%s", s->name);
+    o->kind = s->kind;
+    o->path = x->key ? xstrdup(x->key) : NULL;
+    o->buf = x->buf;
+    o->y = s->y0;
+}
+
+typedef struct {
+    const char *name;
+    int hit;
+} LibHit;
+
+static void lib_hit_cb(void *ctx, const char *name, size_t nl, const char *params, size_t pl,
+                       const char *ret, size_t rl, int kind)
+{
+    LibHit *h = ctx;
+
+    (void)params;
+    (void)pl;
+    (void)ret;
+    (void)rl;
+    (void)kind;
+    if (nl == strlen(h->name) && memcmp(name, h->name, nl) == 0)
+        h->hit = 1;
+}
+
+/* The member d->name of class cls, or of its base classes. Returns 1 if the class is known. */
+static int def_members(const Env *e, const char *cls, DefCtx *d, int depth)
+{
+    size_t i, j, ci;
+    int known = 0;
+
+    if (depth > 8 || !cls[0])
+        return 0;
+    for (i = 0; i < e->n; i++) {
+        const SymIndex *x = e->v[i];
+
+        for (ci = 0; ci < x->n; ci++) {
+            const Sym *c = &x->v[ci];
+
+            if (c->kind != RULE_CLASS || strcmp(c->name, cls) != 0)
+                continue;
+            known = 1;
+            for (j = ci + 1; j < x->n; j++) {
+                const Sym *m = &x->v[j];
+
+                if (m->owner != (long)ci)
+                    continue;
+                if (m->name[0] && strcmp(m->name, d->name) == 0)
+                    def_add(d, x, m, cls);
+                else if (!m->name[0] && strcmp(m->sig, "@see") == 0 && strcmp(m->ret, cls) != 0)
+                    def_members(e, m->ret, d, depth + 1);
+            }
+            if (c->ret[0]) {
+                char base[PM_NAME];
+
+                norm_type(c->ret, base, sizeof base);
+                if (strcmp(base, cls) != 0)
+                    def_members(e, base, d, depth + 1);
+            }
+        }
+    }
+    /* Go: methods written in another file than their type */
+    for (i = 0; i < e->n; i++)
+        for (j = 0; j < e->v[i]->n; j++) {
+            const Sym *s = &e->v[i]->v[j];
+
+            if (s->kind == RULE_METHOD && s->owner < 0 && s->ret[0] == '\x01' &&
+                strcmp(s->ret + 1, cls) == 0 && strcmp(s->name, d->name) == 0)
+                def_add(d, e->v[i], s, cls);
+        }
+    for (i = 0; !d->n && i < e->nlib; i++)
+        if (e->lib[i] && std_class(e->lib[i], cls, strlen(cls))) {
+            LibHit h;
+
+            h.name = d->name;
+            h.hit = 0;
+            std_members(e->lib[i], cls, strlen(cls), lib_hit_cb, &h);
+            d->lib |= h.hit;
+            known = 1;
+        }
+    return known;
+}
+
+/* The classes, functions and constants called d->name outside any class. */
+static void def_globals(const Env *e, DefCtx *d, int classes_only)
+{
+    size_t i, j;
+
+    for (i = 0; i < e->n; i++)
+        for (j = 0; j < e->v[i]->n; j++) {
+            const Sym *s = &e->v[i]->v[j];
+
+            if (s->owner >= 0 || strcmp(s->name, d->name) != 0 || s->ret[0] == '\x01')
+                continue;
+            if (s->kind == RULE_CLASS ||
+                (!classes_only && (s->kind == RULE_FUNC || s->kind == RULE_CONST)))
+                def_add(d, e->v[i], s, NULL);
+        }
+    for (i = 0; !d->n && i < e->nlib; i++)
+        if (e->lib[i]) {
+            LibHit h;
+
+            h.name = d->name;
+            h.hit = std_class(e->lib[i], d->name, strlen(d->name));
+            if (!h.hit && !classes_only)
+                std_globals(e->lib[i], lib_hit_cb, &h);
+            d->lib |= h.hit;
+        }
+}
+
+/* C and C++: the source next to each header reached (buffer.h, buffer.c), where the bodies of
+ * its functions are. */
+static void env_sources(SymCache *c, Env *e)
+{
+    static const char *const src[] = { ".c", ".cc", ".cpp", ".cxx" };
+    size_t i, n = e->n, k;
+
+    for (i = 0; i < n; i++) {
+        const char *key = e->v[i]->key, *dot;
+        char p[PATH_MAX];
+
+        if (!key || !(dot = strrchr(key, '.')) || strchr(dot, '/') ||
+            (strcmp(dot, ".h") != 0 && strcmp(dot, ".hh") != 0 && strcmp(dot, ".hpp") != 0))
+            continue;
+        for (k = 0; k < 4; k++) {
+            struct stat st;
+
+            snprintf(p, sizeof p, "%.*s%s", (int)(dot - key), key, src[k]);
+            if (stat(p, &st) == 0 && S_ISREG(st.st_mode)) {
+                env_add(e, index_of_path(c, p), e->depth[i] + 1);
+                break;
+            }
+        }
+    }
+}
+
+/* Up to 8 lines from line y of a definition, joined (from the open buffer, else from disk). */
+static void def_text(const SymDef *d, char *out, size_t cap)
+{
+    size_t k, n = 0;
+
+    out[0] = '\0';
+    if (d->buf) {
+        for (k = d->y; k < d->buf->nlines && k < d->y + 8 && n + 1 < cap; k++) {
+            const Line *l = &d->buf->lines[k];
+            size_t m = l->len < cap - n - 2 ? l->len : cap - n - 2;
+
+            memcpy(out + n, l->s, m);
+            n += m;
+            out[n++] = '\n';
+        }
+        out[n < cap ? n : cap - 1] = '\0';
+    } else if (d->path) {
+        FILE *f = fopen(d->path, "r");
+        char line[1024];
+
+        if (!f)
+            return;
+        for (k = 0; fgets(line, sizeof line, f) && k < d->y + 8; k++)
+            if (k >= d->y && n + strlen(line) < cap) {
+                memcpy(out + n, line, strlen(line) + 1);
+                n += strlen(line);
+            }
+        fclose(f);
+    }
+}
+
+/* C: a function declared but with no body here ("int f(int);"). */
+static int def_is_proto(const SymDef *d)
+{
+    char t[2048];
+    size_t i;
+    int depth = 0;
+
+    if (d->kind != RULE_FUNC && d->kind != RULE_METHOD)
+        return 0;
+    def_text(d, t, sizeof t);
+    for (i = 0; t[i] == ' ' || t[i] == '\t'; i++)
+        ;
+    if (t[i] == '#')
+        return 0;                       /* a macro */
+    for (; t[i]; i++) {
+        if (t[i] == '(')
+            depth++;
+        else if (t[i] == ')')
+            depth--;
+        else if (depth == 0 && t[i] == '{')
+            return 0;
+        else if (depth == 0 && t[i] == ';')
+            return 1;
+    }
+    return 0;
+}
+
+void sym_defs_free(SymDef *v, size_t n)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        free(v[i].path);
+    free(v);
+}
+
+int sym_definition(SymCache *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t y, size_t x,
+                   SymDef **out, size_t *nout)
+{
+    const Line *l;
+    const char *lang;
+    size_t ws, we, sep;
+    char name[PM_NAME], t[PM_NAME];
+    Env e;
+    DefCtx d;
+    int cfam, jc;
+
+    *out = NULL;
+    *nout = 0;
+    if (!cur->syn || syn_rule_count(cur->syn) == 0 || y >= cur->buf.nlines)
+        return 0;
+    l = &cur->buf.lines[y];
+    ws = x < l->len ? x : l->len;
+    if (!(ws < l->len && is_idc((unsigned char)l->s[ws])) &&
+        !(ws > 0 && is_idc((unsigned char)l->s[ws - 1])))
+        return 0;
+    while (ws > 0 && is_idc((unsigned char)l->s[ws - 1]))
+        ws--;
+    for (we = ws; we < l->len && is_idc((unsigned char)l->s[we]); we++)
+        ;
+    if (we - ws >= PM_NAME || isdigit((unsigned char)l->s[ws]))
+        return 0;
+    put(name, sizeof name, l->s + ws, we - ws);
+    lang = syn_name(cur->syn);
+    cfam = strcmp(lang, "C") == 0;
+    jc = strcmp(lang, "Java") == 0 || strcmp(lang, "C#") == 0;
+    memset(&d, 0, sizeof d);
+    d.name = name;
+    d.sep = strncmp(lang, "PHP", 3) == 0 ? "::" : ".";
+    env_build(c, docs, ndocs, cur, &e);
+    sep = sym_member_at(cur->syn, &cur->buf, y, ws);
+    t[0] = '\0';
+    if (sep != (size_t)-1) {
+        /* a member: in the class of the object, else in any class that has one so named */
+        env_alias(c, &e, cur, y, sep);
+        resolve_chain(&e, cur, y, sep, t, sizeof t);
+        if (jc) {
+            /* a type whose file is not loaded yet: its file is Name.java, Name.cs */
+            char w[PM_NAME], *f;
+            size_t st = sep;
+
+            while (st > 0 && is_idc((unsigned char)l->s[st - 1]))
+                st--;
+            if (t[0])
+                put(w, sizeof w, t, strlen(t));
+            else
+                put(w, sizeof w, l->s + st, sep - st);
+            if (isupper((unsigned char)w[0]) && !env_has_class(&e, w) &&
+                (f = find_class_file(c, w, lang[0] == 'C' ? "cs" : "java")) != NULL) {
+                size_t k = e.n;
+
+                env_add(&e, index_of_path(c, f), 1);
+                free(f);
+                for (; k < e.n; k++)
+                    env_includes(c, &e, k);
+                if (!t[0])
+                    put(t, sizeof t, w, strlen(w));
+            }
+        }
+        if (t[0])
+            def_members(&e, t, &d, 0);
+        if (!d.n && !d.lib) {
+            size_t i, j;
+
+            for (i = 0; i < e.n; i++)
+                for (j = 0; j < e.v[i]->n; j++) {
+                    const Sym *s = &e.v[i]->v[j];
+                    const char *cls = s->owner >= 0 && (size_t)s->owner < e.v[i]->n
+                                          ? e.v[i]->v[s->owner].name
+                                          : s->ret[0] == '\x01' ? s->ret + 1 : NULL;
+
+                    if (cls && strcmp(s->name, name) == 0 && s->kind != RULE_VAR)
+                        def_add(&d, e.v[i], s, cls);
+                }
+        }
+    } else {
+        int dollar = ws > 0 && l->s[ws - 1] == '$';
+        const Sym *ec;
+
+        if (cfam)
+            env_sources(c, &e);
+        if (!dollar)
+            def_globals(&e, &d, 0);
+        /* a method of the class the cursor is in, called without the object (Java, C++) */
+        if (!d.n && !d.lib && !dollar && (ec = enclosing_class(&e, y)) != NULL)
+            def_members(&e, ec->name, &d, 0);
+        /* an instance: the class of the object */
+        if (!d.n && !d.lib) {
+            resolve_chain(&e, cur, y, we, t, sizeof t);
+            if (t[0] && strcmp(t, name) != 0) {
+                char *f;
+
+                d.name = t;
+                if (jc && !env_has_class(&e, t) &&
+                    (f = find_class_file(c, t, lang[0] == 'C' ? "cs" : "java")) != NULL) {
+                    env_add(&e, index_of_path(c, f), 1);
+                    free(f);
+                }
+                def_globals(&e, &d, 1);
+            }
+        }
+    }
+    if (cfam && d.n > 1) {
+        /* a body wins over its prototypes */
+        size_t i, k = 0, bodies = 0;
+        int *proto = xmalloc(d.n * sizeof *proto);
+
+        for (i = 0; i < d.n; i++) {
+            proto[i] = def_is_proto(&d.v[i]);
+            bodies += !proto[i];
+        }
+        for (i = 0; i < d.n; i++) {
+            if (bodies && proto[i])
+                free(d.v[i].path);
+            else
+                d.v[k++] = d.v[i];
+        }
+        d.n = k;
+        free(proto);
+    }
+    *out = d.v;
+    *nout = d.n;
+    return d.n ? (int)d.n : d.lib ? -1 : 0;
+}
+
 /* -- local variables -- */
 
 static int lang_family(const char *n)

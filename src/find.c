@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <sys/stat.h>
 
 #define STATS_CAP 99999
@@ -596,6 +597,9 @@ void find_free(Editor *e)
     }
     filehits_free(&e->find.files);
     taghits_free(&e->find.tags);
+    sym_defs_free(e->find.defs, e->find.ndefs);
+    e->find.defs = NULL;
+    e->find.ndefs = 0;
     free(e->find.tags_dir);
     e->find.tags_dir = NULL;
 }
@@ -661,6 +665,104 @@ static void goto_hit(Editor *e, const TagHit *h)
     e->want_col = editor_cursor_col(e);
 }
 
+static void defs_free(Find *f)
+{
+    sym_defs_free(f->defs, f->ndefs);
+    f->defs = NULL;
+    f->ndefs = 0;
+}
+
+/* Opens the file of a definition of the index (or the document with no file it is in) and puts
+ * the cursor on the name. */
+static void goto_def(Editor *e, const SymDef *d)
+{
+    const char *want = d->name, *p;
+    char err[256];
+    const Line *l;
+    size_t i, wl;
+
+    for (p = d->name; *p; p++)
+        if (*p == '.' || *p == ':')
+            want = p + 1;
+    editor_jump_mark(e);
+    buf_undo_close(e->buf);
+    if (d->path) {
+        if (!editor_open_doc(e, d->path, err, sizeof err)) {
+            editor_set_msg(e, MSG_TTL_MS, "%s: %s", d->path, err);
+            return;
+        }
+    } else {
+        for (i = 0; i < e->ndocs && &e->docs[i]->buf != d->buf; i++)
+            ;
+        if (i == e->ndocs)
+            return;
+        editor_activate(e, e->docs[i]);
+    }
+    editor_goto(e, d->y + 1, 1);
+    l = &e->buf->lines[e->cy];
+    wl = strlen(want);
+    for (i = 0; wl && i + wl <= l->len; i++)
+        if (memcmp(l->s + i, want, wl) == 0 && (i == 0 || !word_at(l, i - 1)) &&
+            (i + wl == l->len || !word_at(l, i + wl))) {
+            e->cx = i;
+            break;
+        }
+    e->want_col = editor_cursor_col(e);
+}
+
+/* F12 with the index of the symbols; 0 if it knows nothing, and the tags file is tried. */
+static int index_definition(Editor *e)
+{
+    Find *f = &e->find;
+    SymDef *v;
+    size_t n, i;
+    int r;
+
+    if (!e->comp.sc)
+        e->comp.sc = sym_cache_new();
+    sym_budget(e->comp.sc, 0);
+    r = sym_definition(e->comp.sc, e->docs, e->ndocs, e->doc, e->cy, e->cx, &v, &n);
+    if (r < 0) {
+        char name[128];
+
+        word_under_cursor(e, name, sizeof name);
+        editor_set_msg(e, MSG_TTL_MS, tr("«%s» is part of the standard library"), name);
+        return 1;
+    }
+    if (r == 0) {
+        sym_defs_free(v, n);
+        return 0;
+    }
+    defs_free(f);
+    taghits_free(&f->tags);
+    f->defs = v;
+    f->ndefs = n;
+    if (n == 1) {
+        if (v[0].buf == e->buf && v[0].y == e->cy) {
+            editor_set_msg(e, MSG_TTL_MS, tr("This is the definition of «%s»"), v[0].name);
+            return 1;
+        }
+        goto_def(e, &v[0]);
+        return 1;
+    }
+    picker_open(&e->picker, tr("Definition"));
+    e->picker_kind = PK_TAGS;
+    for (i = 0; i < n; i++) {
+        char item[PATH_MAX + 200], where[PATH_MAX];
+        const char *path = v[i].path;
+        size_t rl = e->root ? strlen(e->root) : 0;
+
+        if (path && rl && strncmp(path, e->root, rl) == 0 && path[rl] == '/')
+            snprintf(where, sizeof where, "%s", path + rl + 1);
+        else
+            snprintf(where, sizeof where, "%s", path ? path : tr("[Untitled]"));
+        snprintf(item, sizeof item, "%s  %s:%zu", v[i].name, where, v[i].y + 1);
+        picker_add(&e->picker, item);
+    }
+    picker_filter(&e->picker);
+    return 1;
+}
+
 void find_tag(Editor *e)
 {
     Find *f = &e->find;
@@ -674,6 +776,8 @@ void find_tag(Editor *e)
         editor_set_msg(e, MSG_TTL_MS, tr("No word under the cursor"));
         return;
     }
+    if (index_definition(e))
+        return;
     dir = from ? xstrdup(from) : xstrdup(e->root ? e->root : ".");
     if (from) {
         slash = strrchr(dir, '/');
@@ -690,11 +794,16 @@ void find_tag(Editor *e)
     }
     file = tags_find_file(dir);
     free(dir);
+    if (!file && e->doc->syn && syn_rule_count(e->doc->syn) > 0) {
+        editor_set_msg(e, MSG_TTL_MS, tr("No definition of «%s»"), name);
+        return;
+    }
     if (!file) {
         editor_set_msg(e, MSG_TTL_MS, tr("No tags file (create it with ctags -R)"));
         return;
     }
     taghits_free(&f->tags);
+    defs_free(f);
     free(f->tags_dir);
     f->tags_dir = xstrdup(file);
     slash = strrchr(f->tags_dir, '/');
@@ -728,6 +837,11 @@ void find_tag(Editor *e)
 
 void find_open_tag(Editor *e, size_t idx)
 {
+    if (e->find.ndefs) {
+        if (idx < e->find.ndefs)
+            goto_def(e, &e->find.defs[idx]);
+        return;
+    }
     if (idx < e->find.tags.n)
         goto_hit(e, &e->find.tags.v[idx]);
 }

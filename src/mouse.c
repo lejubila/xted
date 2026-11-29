@@ -2,6 +2,7 @@
 #include "complete.h"
 #include "cursors.h"
 #include "edit.h"
+#include "find.h"
 #include "fold.h"
 #include "render.h"
 #include "run.h"
@@ -234,6 +235,16 @@ static void press_text(Editor *e, const MouseEv *ev, const MouseHit *h)
     }
     cur_clear(e);
     buf_undo_close(e->buf);
+    if ((ev->mods & MOD_CTRL) && !h->margin) {
+        /* Ctrl+click: the definition of the name clicked, like F12 */
+        e->sel_on = 0;
+        e->cy = h->y;
+        e->cx = h->x;
+        settle(e);
+        m->n = 0;
+        find_tag(e);
+        return;
+    }
     /* the line numbers: the line (from the anchor's line with Shift), more dragging */
     if (h->margin) {
         m->line0 = (ev->mods & MOD_SHIFT) && e->sel_on ? e->ay : h->y;
