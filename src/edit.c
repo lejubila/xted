@@ -527,7 +527,8 @@ void edit_tab(Editor *e)
         if (e->doc->expand_tab) {
             /* spaces up to the next indentation stop */
             size_t iw = (size_t)(e->doc->indent_w > 0 ? e->doc->indent_w : 8);
-            size_t col = editor_cursor_col(e), n = iw - col % iw;
+            size_t col = utf8_cols(cur_line(e)->s, cur_line(e)->len, e->cx, e->tabw);
+            size_t n = iw - col % iw;
 
             begin(e);
             e->sel_on = 0;

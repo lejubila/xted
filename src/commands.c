@@ -112,6 +112,8 @@ const Command commands[] = {
     { "toggle_autopair", N_("Toggle auto-pairs"), "", editor_cmd_toggle_autopair, 0, 0, G_SETTINGS, ST_PAIR },
     { "toggle_numbers", N_("Line numbers"), "alt+g", editor_cmd_toggle_numbers, 0, 0, G_SETTINGS, ST_NUMBERS },
     { "toggle_overwrite", N_("Overwrite mode"), "ins", editor_cmd_toggle_overwrite, 0, 0, G_SETTINGS, ST_OVR },
+    { "toggle_wrap", N_("Wrap long lines"), "alt+shift+z", editor_cmd_toggle_wrap, 0, 0, G_SETTINGS,
+      ST_WRAP },
     { "toggle_invisibles", N_("Show invisible characters"), "alt+j", editor_cmd_toggle_invisibles, 0, 0,
       G_SETTINGS, ST_INVIS },
     { "toggle_git", N_("Toggle Git markers"), "", editor_cmd_toggle_git, 0, 0, G_SETTINGS, ST_GIT },
@@ -171,6 +173,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_OVR: on = e->overwrite; break;
     case ST_GIT: on = e->cfg.git != 0; break;
     case ST_SCOPE: on = e->cfg.current_function != 0; break;
+    case ST_WRAP: on = e->doc->wrap; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;
     case ST_SP2: on = e->doc->expand_tab && e->doc->indent_w == 2; break;

@@ -139,6 +139,11 @@ lines).
 Show or hide the invisible characters: the line ends (LF and CR LF have each a mark; none on a last
 line with no newline), the tabs and the spaces at the end of a line.
 .TP
+.B Alt+Shift+Z
+Wrap long lines or not: a line wider than the pane goes on in the rows below (after a blank; the
+rows that go on are indented like the line, under the text of a list item). Up and Down move by
+rows of the screen. On by default for Markdown and the files of no language.
+.TP
 .B Alt+U
 The rendered preview of a Markdown document beside it, following the edits.
 .TP
@@ -381,6 +386,16 @@ the line numbers, and the marks of the line ends, tabs and trailing spaces.
 Also in a language's section
 .RB ( [Text]
 for the files of no language).
+.TP
+.B wrap
+.BR on " or " off :
+long lines go on in the rows below
+.RB ( Alt+Shift+Z ).
+On by default in the sections
+.B [Markdown]
+and
+.BR [Text] ,
+off for the other languages.
 .TP
 .B keybar
 Where the keys of the context go (they are buttons for the mouse):

@@ -55,6 +55,12 @@ static inline int win_text_w(const Win *w)
     return w->w > g ? w->w - g : 1;
 }
 
+/* The width the lines of w are wrapped at, 0 when they scroll sideways. */
+static inline int win_wrap_w(const Win *w)
+{
+    return w->doc && w->doc->wrap ? win_text_w(w) : 0;
+}
+
 enum { WIN_MIN_W = 12, WIN_MIN_H = 4 };
 
 void layout_init(Layout *l, Doc *d);

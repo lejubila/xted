@@ -36,6 +36,7 @@
 #include "theme.h"
 #include "util.h"
 #include "utf8.h"
+#include "wrap.h"
 
 #ifndef _WIN32
 #include <poll.h>
@@ -2700,6 +2701,146 @@ static void test_session_layout(void)
 static int find1(Matcher *m, const char *s, size_t from, size_t *a, size_t *b)
 {
     return sm_find(m, s, strlen(s), from, a, b, NULL);
+}
+
+/* Soft wrap: the rows a line is cut into, and the editor moving over them. */
+static Line wline(const char *t)
+{
+    Line l;
+
+    memset(&l, 0, sizeof l);
+    l.s = (char *)t;
+    l.len = strlen(t);
+    return l;
+}
+
+static size_t text_rows_of(const Editor *e)
+{
+    return (size_t)e->layout.active->h - 1;
+}
+
+static int seg_is(const Line *l, const WrapSeg *g, const char *text, size_t indent)
+{
+    int ok = g->to - g->from == strlen(text) && memcmp(l->s + g->from, text, strlen(text)) == 0 &&
+             g->indent == indent;
+
+    if (!ok)
+        fprintf(stderr, "  row %zu: «%.*s» indent %zu, expected «%s» indent %zu\n", g->k,
+                (int)(g->to - g->from), l->s + g->from, g->indent, text, indent);
+    return ok;
+}
+
+static void test_wrap(void)
+{
+    Line l;
+    WrapSeg g;
+    Editor e;
+    size_t y, x, row, col, i;
+    char text[512];
+
+    /* after a blank; the blanks stay at the end of the row */
+    l = wline("aaa bbb ccc ddd");
+    wrap_first(&l, 8, 8, &g);
+    CHECK(seg_is(&l, &g, "aaa bbb ", 0) && !g.last);
+    CHECK(wrap_step(&l, 8, 8, &g) && seg_is(&l, &g, "ccc ddd", 0) && g.last);
+    CHECK(!wrap_step(&l, 8, 8, &g));
+    CHECK(wrap_rows(&l, 8, 8) == 2 && wrap_rows(&l, 0, 8) == 1 && wrap_rows(&l, 40, 8) == 1);
+    /* a word wider than the row is cut */
+    l = wline("abcdefghijkl");
+    CHECK(wrap_rows(&l, 5, 8) == 3);
+    wrap_nth(&l, 5, 8, 2, &g);
+    CHECK(seg_is(&l, &g, "kl", 0) && g.c0 == 10);
+    /* the rows after the first are indented like the line, after the mark of a list item */
+    l = wline("  aa bb cc dd");
+    wrap_first(&l, 7, 8, &g);
+    CHECK(seg_is(&l, &g, "  aa bb ", 0));
+    CHECK(wrap_step(&l, 7, 8, &g) && seg_is(&l, &g, "cc dd", 2));
+    l = wline("- one two three");
+    wrap_nth(&l, 9, 8, 1, &g);
+    CHECK(seg_is(&l, &g, "three", 2));
+    l = wline("12. one two three");
+    wrap_nth(&l, 10, 8, 1, &g);
+    CHECK(seg_is(&l, &g, "two ", 4));
+    /* wide characters are not split, a tab counts from the start of the line */
+    l = wline("\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe6\x97\xa5\xe6\x9c\xac");
+    CHECK(wrap_rows(&l, 5, 8) == 3);
+    l = wline("\tab cd ef");
+    wrap_first(&l, 11, 8, &g);
+    CHECK(seg_is(&l, &g, "\tab ", 0));
+    CHECK(wrap_col(&l, 8, &g, 1) == 8);
+    /* a byte at the end of a row shows at the start of the next; a column past the end of a row
+     * gives its last byte */
+    l = wline("aaa bbb ccc ddd");
+    wrap_find(&l, 8, 8, 8, &g);
+    CHECK(g.k == 1 && wrap_col(&l, 8, &g, 8) == 0);
+    wrap_first(&l, 8, 8, &g);
+    CHECK(wrap_byte(&l, 8, &g, 20) == 7 && wrap_byte(&l, 8, &g, 2) == 2);
+    wrap_nth(&l, 8, 8, 1, &g);
+    CHECK(wrap_byte(&l, 8, &g, 20) == l.len && wrap_byte(&l, 8, &g, 1) == 9);
+
+    /* in the editor: Down goes to the next row of the line, at the same column */
+    snprintf(text, sizeof text, "short\n");
+    for (i = 0; i < 6; i++)
+        strcat(text, "word word word ");
+    strcat(text, "\nend\n");
+    ed_load(&e, text);
+    e.rows = 12;
+    e.cols = 20;
+    e.doc->wrap = 1;
+    editor_render_prepare(&e);
+    CHECK(win_wrap_w(e.layout.active) == 20);
+    kkey(&e, KEY_RIGHT, 0);
+    kkey(&e, KEY_RIGHT, 0);
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(e.cy == 1 && e.cx == 2);
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(e.cy == 1 && e.cx == 22);         /* row 1 of the line starts at byte 20 */
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(e.cy == 1 && e.cx == 82);
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(e.cy == 2 && e.cx == 2);
+    kkey(&e, KEY_UP, 0);
+    CHECK(e.cy == 1 && e.cx == 82);
+    /* where it is drawn, and the cell a click on it gives */
+    editor_render_prepare(&e);
+    CHECK(editor_screen_at(e.layout.active, &e.layout.active->view, 1, 82, &row, &col) &&
+          row == 5 && col == 2);
+    CHECK(editor_cell(e.layout.active, &e.layout.active->view, 3, 4, &y, &x) && y == 1 && x == 44);
+    CHECK(editor_cell(e.layout.active, &e.layout.active->view, 2, 30, &y, &x) && y == 1 &&
+          x == 39);                         /* past the end of a row: its last byte */
+    CHECK(!editor_cell(e.layout.active, &e.layout.active->view, 9, 0, &y, &x) && y == 3);
+    /* scrolling by rows: a pane of 3 text rows keeps the cursor's row in view */
+    e.rows = 5;
+    e.cy = 1;
+    e.cx = 82;
+    editor_render_prepare(&e);
+    CHECK(e.rowoff == 1 && e.rowsub + text_rows_of(&e) - 1 == 4 && e.coloff == 0);
+    kkey(&e, KEY_HOME, 0);
+    kkey(&e, KEY_HOME, 0);
+    editor_render_prepare(&e);
+    CHECK(e.cx == 0 && e.rowoff == 1 && e.rowsub == 0);
+    /* the command turns it off for the document, and the setting is one to save */
+    editor_cmd_toggle_wrap(&e);
+    CHECK(!e.doc->wrap && e.doc->man_wrap == 2);
+    editor_free(&e);
+    /* prose wraps by default, code does not; wrap = in a section changes it */
+    {
+        Config c;
+        char dir[64];
+
+        CHECK(make_dir(dir, sizeof dir) != NULL);
+        put_file(dir, "config", "[c]\nwrap = on\n[text]\nwrap = off\n");
+        config_init(&c);
+        CHECK(config_lang(&c, "Markdown").wrap == 1 && config_lang(&c, "Text").wrap == 1 &&
+              config_lang(&c, "C").wrap == 0);
+        config_load(&c, dir);
+        CHECK(c.nerrors == 0 && config_lang(&c, "C").wrap == 1 &&
+              config_lang(&c, "Text").wrap == 0 && config_lang(&c, "Markdown").wrap == 1);
+        config_free(&c);
+        rm_rf(dir);
+    }
 }
 
 static void test_fold(void)
@@ -8107,6 +8248,7 @@ int main(void)
     test_recent();
     test_jumps();
     test_fold();
+    test_wrap();
     test_search_lines();
     test_search_buffer();
     test_search_replace();

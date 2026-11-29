@@ -13,6 +13,7 @@
 #include "utf8.h"
 #include "version.h"
 #include "util.h"
+#include "wrap.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -367,7 +368,13 @@ static void popup_geom(const Editor *e, PopupGeom *g)
         w = 8;
     if (w > win_text_w(aw))
         w = win_text_w(aw);
-    r = aw->y + (int)fold_count(e->buf, e->rowoff, e->cy);
+    {
+        size_t row = 0, col = 0;
+
+        editor_screen_at(aw, &aw->view, c->y, c->x < l->len ? c->x : l->len, &row, &col);
+        r = aw->y + (int)row;
+        cx = (int)col;
+    }
     {
         /* as many rows as fit under the cursor line, or above it; at least one */
         int below = aw->y + aw->h - 2 - r, above = r - aw->y, room = below >= above ? below : above;
@@ -388,7 +395,6 @@ static void popup_geom(const Editor *e, PopupGeom *g)
             g->row0 = r - (int)take;
         h = take;
     }
-    cx = (int)utf8_cols(l->s, l->len, c->x < l->len ? c->x : l->len, e->tabw) - (int)e->coloff;
     if (cx < 0)
         cx = 0;
     if (cx + w > win_text_w(aw))
@@ -500,14 +506,17 @@ static int intro_line(const Editor *e, int r, int h, char *out, size_t n)
     return i == 0 ? 2 : 1;
 }
 
+/* g: the row of a wrapped line to draw (NULL: the line from coloff on). */
 static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int active,
-                     const Ovl *ov)
+                     const Ovl *ov, const WrapSeg *g)
 {
     const Doc *d = w->doc;
     const View *v = &w->view;
     const Line *l;
     const uint8_t *cls;
-    size_t tw = (size_t)win_text_w(w), left = v->coloff, right = left + tw;
+    size_t tw = (size_t)win_text_w(w), left = g ? g->c0 : v->coloff;
+    size_t right = left + (g ? tw - (g->indent < tw ? g->indent : tw - 1) : tw);
+    size_t lim, base = g ? g->c0 - g->indent : v->coloff;
     int gut = win_gutter(w);
     size_t i = 0, col = 0, sel_from = 0, sel_to = 0;
     int colors, cur = SC_NORMAL, br = 0, prev_visible = 0, hl = 0, sel_nl = 0, has_sel;
@@ -524,7 +533,7 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
             theme_bg(o, e->color_depth, e->theme->bg);
         spaces(o, (size_t)gut);
         if (ov) {
-            size_t pc = ov->c0 - v->coloff;
+            size_t pc = ov->c0 - base;
 
             if (pc >= 1) {
                 sbuf_adds(o, "\x1b[2m~\x1b[22m");
@@ -533,7 +542,7 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
             emit_popup(o, e, ov);
             if (bg_row)
                 theme_bg(o, e->color_depth, e->theme->bg);
-            spaces(o, tw - (ov->c1 - v->coloff));
+            spaces(o, tw - (ov->c1 - base));
         } else {
             char t[200];
             int kind = 0;
@@ -568,10 +577,13 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
         if (e->theme->has_bg)
             theme_bg(o, e->color_depth, e->theme->bg);
     }
-    if (win_numw(w))
+    if (win_numw(w) && g && g->k > 0)
+        spaces(o, (size_t)win_numw(w));     /* the rows after the first have no number */
+    else if (win_numw(w))
         emit_number(o, y, win_numw(w), active && y == v->cy);
     if (d->gutter)
-        emit_gutter(o, e, l->git, colors);
+        emit_gutter(o, e, g && g->k > 0 ? GIT_NONE : l->git, colors);
+    lim = g ? g->to : l->len;
     cls = colors ? syn_classes(d->syn, &d->buf, y) : NULL;
     has_sel = active && edit_view_sel_line(&d->buf, v, y, &sel_from, &sel_to, &sel_nl);
     if (hm)
@@ -613,7 +625,28 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
         while (trail > 0 && (l->s[trail - 1] == ' ' || l->s[trail - 1] == '\t'))
             trail--;
     }
-    while (i < l->len && col < right) {
+    if (g && g->indent > 0) {
+        /* the indent of a wrapped row; a popup may start inside it */
+        if (ov && ov->c0 < left) {
+            spaces(o, ov->c0 - base);
+            emit_popup(o, e, ov);
+            if (colors) {
+                theme_fg(o, e->color_depth, e->theme->fg);
+                if (e->theme->has_bg)
+                    theme_bg(o, e->color_depth, e->theme->bg);
+            }
+            ov_done = 1;
+            if (ov->c1 < left)
+                spaces(o, left - ov->c1);
+        } else {
+            spaces(o, g->indent < tw ? g->indent : tw - 1);
+        }
+    }
+    if (g) {
+        i = g->from;                /* the columns of tabs count from the start of the line */
+        col = g->c0;
+    }
+    while (i < lim && col < right) {
         uint32_t cp;
         int n = utf8_decode(l->s + i, l->len - i, &cp);
         size_t cw = (size_t)char_cols(cp, col, d->tabw);
@@ -658,7 +691,7 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
                 ov_done = 1;
             }
             if (start < ov->c1) {
-                col = stop > ov->c1 ? stop : ov->c1;    /* the popup fills up to c1 */
+                col = stop;             /* under the popup, which fills up to c1 */
                 if (stop > ov->c1)      /* a tab or wide character cut by the popup's edge */
                     spaces(o, (stop < right ? stop : right) - ov->c1);
                 continue;
@@ -707,6 +740,8 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
     set_mt(o, e, &mt, 0);
     set_br(o, &br, 0);
     set_md(o, e, &at, 0);
+    if (ov && ov_done && col < ov->c1)
+        col = ov->c1;               /* the popup was drawn before the text of the row */
     if (ov && !ov_done) {
         /* the line ends before the popup */
         if (col < ov->c0)
@@ -723,6 +758,10 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
     /* a selection running past the end of the line shows the newline as one cell; with
      * show_invisibles the line end has its mark (none on a last line with no newline) */
     eol = d->invisibles && !ov && (y + 1 < d->buf.nlines || d->buf.final_newline);
+    if (g && !g->last) {
+        eol = 0;                    /* the line goes on in the next row */
+        sel_nl = xeol = 0;
+    }
     if (((has_sel && sel_nl) || xeol) && !ov && col >= left && col < right) {
         sbuf_adds(o, "\x1b[7m");
         if (eol)
@@ -737,7 +776,7 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
     }
     if (col < left)
         col = left;
-    if (l->fold > 0 && !ov && col + 2 < right) {
+    if (l->fold > 0 && !ov && (!g || g->last) && col + 2 < right) {
         char lab[40];
         size_t hid = l->fold;
 
@@ -1787,6 +1826,77 @@ int render_picker_height(const Editor *e)
     return (n < 1 ? 1 : n) + 1;
 }
 
+/* What each row of a pane shows, worked out once a frame: a line (nlines below the text) and,
+ * with wrap, its row. */
+typedef struct {
+    const Win *w;
+    size_t *y;
+    WrapSeg *g;
+    size_t n;
+} RowMap;
+
+static RowMap rowmaps[64];
+static size_t nrowmaps;
+
+static void rowmaps_build(Win *const *wins, size_t nwins)
+{
+    size_t i, r;
+
+    for (i = 0; i < nwins && i < 64; i++) {
+        const Win *w = wins[i];
+        const Buffer *b = &w->doc->buf;
+        RowMap *m = &rowmaps[i];
+        int ww = win_wrap_w(w), tabw = w->doc->tabw;
+        size_t y = w->view.rowoff < b->nlines ? w->view.rowoff : b->nlines - 1;
+        WrapSeg g;
+
+        m->w = w;
+        m->n = w->h > 1 ? (size_t)w->h - 1 : 0;
+        m->y = xmalloc((m->n + 1) * sizeof *m->y);
+        m->g = xmalloc((m->n + 1) * sizeof *m->g);
+        wrap_nth(&b->lines[y], ww, tabw, ww > 0 ? w->view.rowsub : 0, &g);
+        for (r = 0; r < m->n; r++) {
+            m->y[r] = y;
+            m->g[r] = g;
+            if (y >= b->nlines) {
+                /* below the text: as fold_nth counts (the start screen takes its rows so) */
+                if (w->view.rowoff + r > b->nlines)
+                    m->y[r] = w->view.rowoff + r;
+                continue;
+            }
+            if (!wrap_step(&b->lines[y], ww, tabw, &g)) {
+                y = fold_next(b, y);
+                if (y < b->nlines)
+                    wrap_first(&b->lines[y], ww, tabw, &g);
+                else
+                    y = b->nlines;
+            }
+        }
+    }
+    nrowmaps = i;
+}
+
+static void rowmaps_free(void)
+{
+    size_t i;
+
+    for (i = 0; i < nrowmaps; i++) {
+        free(rowmaps[i].y);
+        free(rowmaps[i].g);
+    }
+    nrowmaps = 0;
+}
+
+static const RowMap *rowmap_of(const Win *w)
+{
+    size_t i;
+
+    for (i = 0; i < nrowmaps; i++)
+        if (rowmaps[i].w == w)
+            return &rowmaps[i];
+    return NULL;
+}
+
 /* A screen row inside the pane area: sidebar, panes and the separators between them. */
 static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, int y,
                      const PopupGeom *pg)
@@ -1812,18 +1922,26 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
         if (y - w->y < w->h - 1) {
             Ovl ov;
             int use = pg->on && w == e->layout.active && y >= pg->row0 && y < pg->row0 + pg->h;
+            const RowMap *m = rowmap_of(w);
+            size_t r = (size_t)(y - w->y), line;
+            const WrapSeg *g = NULL;
 
+            if (m && r < m->n) {
+                line = m->y[r];
+                if (win_wrap_w(w) > 0 && line < w->doc->buf.nlines)
+                    g = &m->g[r];
+            } else {
+                line = fold_nth(&w->doc->buf, w->view.rowoff, r);
+            }
             if (use) {
                 size_t k = (size_t)(y - pg->row0);
 
-                ov.c0 = w->view.coloff + (size_t)pg->cx;
+                ov.c0 = (g ? g->c0 - g->indent : w->view.coloff) + (size_t)pg->cx;
                 ov.c1 = ov.c0 + (size_t)pg->w;
                 ov.cand = &e->comp.v[e->comp.top + k];
                 ov.sel = e->comp.top + k == e->comp.sel;
             }
-            text_row(o, e, w, fold_nth(&w->doc->buf, w->view.rowoff, (size_t)(y - w->y)),
-                     w == e->layout.active,
-                     use ? &ov : NULL);
+            text_row(o, e, w, line, w == e->layout.active, use ? &ov : NULL, g);
         }
         else
             status_row(o, w, w == e->layout.active,
@@ -1876,6 +1994,7 @@ void render_frame(Render *r, const Editor *e)
         r->need_clear = 0;
     }
 
+    rowmaps_build(wins, nwins);
     popup_geom(e, &pg);
     pcol = -1;
     nhits = 0;
@@ -1912,6 +2031,7 @@ void render_frame(Render *r, const Editor *e)
         memcpy(r->prev[y], row->p, row->len);
         r->prevlen[y] = row->len;
     }
+    rowmaps_free();
 
     if (e->picker.on) {
         cr = e->rows - EDITOR_BOTTOM(e) + 1 - render_picker_height(e);
@@ -1924,8 +2044,11 @@ void render_frame(Render *r, const Editor *e)
         cr = e->rows;
         cc = pcol + 1;
     } else {
-        cr = aw->y + (int)fold_count(e->buf, e->rowoff, e->cy) + 1;
-        cc = aw->x + win_gutter(aw) + (int)(editor_cursor_col(e) - e->coloff) + 1;
+        size_t row = 0, col = 0;
+
+        editor_screen_at(aw, &aw->view, e->cy, e->cx, &row, &col);
+        cr = aw->y + (int)row + 1;
+        cc = aw->x + win_gutter(aw) + (int)col + 1;
     }
     if (changed || cr != r->cur_r || cc != r->cur_c) {
         sbuf_addf(&r->frame, "\x1b[%d;%dH", cr, cc);

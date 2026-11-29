@@ -23,6 +23,7 @@
 #include "stdsym.h"
 #include "utf8.h"
 #include "util.h"
+#include "wrap.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -85,8 +86,87 @@ size_t editor_view_col(const Buffer *b, const View *v, int tabw)
 size_t editor_cursor_col(const Editor *e)
 {
     const Line *l = &e->buf->lines[e->cy];
+    int ww = e->layout.active ? win_wrap_w(e->layout.active) : 0;
 
+    if (ww > 0) {
+        WrapSeg g;
+
+        wrap_find(l, ww, e->tabw, e->cx, &g);
+        return wrap_col(l, e->tabw, &g, e->cx);
+    }
     return utf8_cols(l->s, l->len, e->cx, e->tabw);
+}
+
+int editor_cell(const Win *w, const View *v, size_t row, size_t col, size_t *y, size_t *x)
+{
+    const Buffer *b = &w->doc->buf;
+    int ww = win_wrap_w(w), tabw = w->doc->tabw, in = 1;
+    const Line *l;
+    VPos top, p;
+    WrapSeg g;
+
+    top.y = v->rowoff < b->nlines ? v->rowoff : b->nlines - 1;
+    top.k = ww > 0 ? v->rowsub : 0;
+    if (ww <= 0) {
+        size_t yy = fold_nth(b, top.y, row);
+
+        if (yy >= b->nlines) {
+            yy = fold_head(b, b->nlines - 1);
+            in = 0;
+        }
+        l = &b->lines[yy];
+        *y = yy;
+        *x = utf8_byte_at_col(l->s, l->len, v->coloff + col, tabw);
+        return in;
+    }
+    p = top;
+    vpos_down(b, ww, tabw, &p, row);
+    if (vpos_count(b, ww, tabw, top, p, row + 1) < row)
+        in = 0;                     /* the text ends above the row */
+    l = &b->lines[p.y];
+    wrap_nth(l, ww, tabw, p.k, &g);
+    *y = p.y;
+    *x = wrap_byte(l, tabw, &g, col);
+    return in;
+}
+
+int editor_screen_at(const Win *w, const View *v, size_t y, size_t x, size_t *row, size_t *col)
+{
+    const Buffer *b = &w->doc->buf;
+    int ww = win_wrap_w(w), tabw = w->doc->tabw;
+    size_t th = w->h >= 2 ? (size_t)w->h - 1 : 1, tw = (size_t)win_text_w(w);
+    const Line *l;
+
+    if (y >= b->nlines)
+        return 0;
+    l = &b->lines[y];
+    if (ww <= 0) {
+        size_t c = utf8_cols(l->s, l->len, x, tabw);
+
+        if (y < v->rowoff || c < v->coloff)
+            return 0;
+        *row = fold_count(b, v->rowoff, y);
+        *col = c - v->coloff;
+        return *row < th;
+    }
+    {
+        VPos top, cur;
+        WrapSeg g;
+
+        top.y = v->rowoff;
+        top.k = v->rowsub;
+        cur = vpos_of(b, ww, tabw, y, x);
+        if (cur.y < top.y || (cur.y == top.y && cur.k < top.k))
+            return 0;
+        *row = vpos_count(b, ww, tabw, top, cur, th);
+        if (*row >= th)
+            return 0;
+        wrap_find(l, ww, tabw, x, &g);
+        *col = wrap_col(l, tabw, &g, x);
+        if (*col >= tw)
+            *col = tw - 1;          /* blanks hanging past the edge */
+        return 1;
+    }
 }
 
 /* ---- views, documents, panes ------------------------------------------- */
@@ -120,6 +200,7 @@ void editor_store_view(Editor *e)
     v->cx = e->cx;
     v->want_col = e->want_col;
     v->rowoff = e->rowoff;
+    v->rowsub = e->rowsub;
     v->coloff = e->coloff;
     v->sel_on = e->sel_on;
     v->ay = e->ay;
@@ -140,6 +221,7 @@ static void load_win(Editor *e, Win *w)
     e->cx = v->cx;
     e->want_col = v->want_col;
     e->rowoff = v->rowoff;
+    e->rowsub = v->rowsub;
     e->coloff = v->coloff;
     e->sel_on = v->sel_on;
     e->ay = v->ay;
@@ -387,6 +469,7 @@ static void apply_cfg(Editor *e, Doc *d)
     d->autopair = d->man_pair ? d->man_pair == 1 : l.autopair;
     d->numbers = !d->scratch && (e->man_numbers ? e->man_numbers == 1 : l.line_numbers);
     d->invisibles = !d->scratch && (e->man_invis ? e->man_invis == 1 : l.invisibles);
+    d->wrap = !d->scratch && !d->md && (d->man_wrap ? d->man_wrap == 1 : l.wrap);
     d->suggest_min = l.suggest_min;
     if (d == e->doc)
         e->tabw = d->tabw;
@@ -606,13 +689,51 @@ void editor_goto(Editor *e, size_t line, size_t col)
 
 /* ---- viewport ---------------------------------------------------------- */
 
-static void scroll_view(const Buffer *b, View *v, size_t th, size_t cw, int tabw)
+/* The top row that shows the last th rows of the text. */
+static VPos last_top(const Buffer *b, int ww, int tabw, size_t th)
+{
+    VPos p;
+
+    p.y = fold_head(b, b->nlines - 1);
+    p.k = wrap_rows(&b->lines[p.y], ww, tabw) - 1;
+    vpos_up(b, ww, tabw, &p, th > 0 ? th - 1 : 0);
+    return p;
+}
+
+static int vpos_before(VPos a, VPos b)
+{
+    return a.y < b.y || (a.y == b.y && a.k < b.k);
+}
+
+/* ww: the width the lines are wrapped at, 0 for none. */
+static void scroll_view(const Buffer *b, View *v, size_t th, size_t cw, int tabw, int ww)
 {
     const Line *l = &b->lines[v->cy];
     size_t col = editor_view_col(b, v, tabw), w = 1;
 
-    if (b->folded && v->rowoff < b->nlines)
+    if (b->folded && v->rowoff < b->nlines && fold_head(b, v->rowoff) != v->rowoff) {
         v->rowoff = fold_head(b, v->rowoff);
+        v->rowsub = 0;
+    }
+    if (ww > 0) {
+        VPos top, cur;
+        size_t rows = wrap_rows(&b->lines[v->rowoff], ww, tabw);
+
+        top.y = v->rowoff;
+        top.k = v->rowsub < rows ? v->rowsub : rows - 1;
+        cur = vpos_of(b, ww, tabw, v->cy, v->cx);
+        if (vpos_before(cur, top)) {
+            top = cur;
+        } else if (vpos_count(b, ww, tabw, top, cur, th) >= th) {
+            top = cur;
+            vpos_up(b, ww, tabw, &top, th - 1);
+        }
+        v->rowoff = top.y;
+        v->rowsub = top.k;
+        v->coloff = 0;
+        return;
+    }
+    v->rowsub = 0;
     if (v->cy < v->rowoff)
         v->rowoff = v->cy;
     else if (fold_count(b, v->rowoff, v->cy) >= th)
@@ -642,9 +763,11 @@ static void scroll(Editor *e)
     v.cy = e->cy;
     v.cx = e->cx;
     v.rowoff = e->rowoff;
+    v.rowsub = e->rowsub;
     v.coloff = e->coloff;
-    scroll_view(e->buf, &v, text_rows(e), text_cols(e), e->tabw);
+    scroll_view(e->buf, &v, text_rows(e), text_cols(e), e->tabw, win_wrap_w(e->layout.active));
     e->rowoff = v.rowoff;
+    e->rowsub = v.rowsub;
     e->coloff = v.coloff;
 }
 
@@ -698,7 +821,8 @@ static void prepare_frame(Editor *e)
             md_refresh(e, w[i]);
         view_clamp(&d->buf, &w[i]->view);
         if (w[i] != e->layout.active)
-            scroll_view(&d->buf, &w[i]->view, th, (size_t)win_text_w(w[i]), d->tabw);
+            scroll_view(&d->buf, &w[i]->view, th, (size_t)win_text_w(w[i]), d->tabw,
+                        win_wrap_w(w[i]));
         syn_update(d->syn, &d->buf, w[i]->view.rowoff + th);
     }
     e->match_on = syn_match_bracket(e->doc->syn, e->buf, e->cy, e->cx,
@@ -999,7 +1123,23 @@ static void move_right(Editor *e)
 static void move_vertical(Editor *e, long delta)
 {
     Line *l;
+    int ww = win_wrap_w(e->layout.active);
 
+    if (ww > 0) {
+        /* by rows of the screen, at the same column of the row */
+        VPos p = vpos_of(e->buf, ww, e->tabw, e->cy, e->cx);
+        WrapSeg g;
+
+        if (delta > 0)
+            vpos_down(e->buf, ww, e->tabw, &p, (size_t)delta);
+        else if (delta < 0)
+            vpos_up(e->buf, ww, e->tabw, &p, (size_t)-delta);
+        e->cy = p.y;
+        l = cur_line(e);
+        wrap_nth(l, ww, e->tabw, p.k, &g);
+        e->cx = wrap_byte(l, e->tabw, &g, e->want_col);
+        return;
+    }
     if (delta > 0)
         e->cy = fold_advance(e->buf, e->cy, (size_t)delta);
     else if (delta < 0)
@@ -1012,6 +1152,25 @@ static void move_page(Editor *e, int down)
 {
     size_t th = text_rows(e), page = th > 1 ? th - 1 : 1;
     size_t maxoff = fold_back(e->buf, fold_head(e->buf, e->buf->nlines - 1), th - 1);
+    int ww = win_wrap_w(e->layout.active);
+
+    if (ww > 0) {
+        VPos top, max = last_top(e->buf, ww, e->tabw, th);
+
+        top.y = e->rowoff;
+        top.k = e->rowsub;
+        if (down) {
+            vpos_down(e->buf, ww, e->tabw, &top, page);
+            if (vpos_before(max, top))
+                top = max;
+        } else {
+            vpos_up(e->buf, ww, e->tabw, &top, page);
+        }
+        e->rowoff = top.y;
+        e->rowsub = top.k;
+        move_vertical(e, down ? (long)page : -(long)page);
+        return;
+    }
 
     if (down) {
         e->rowoff = fold_advance(e->buf, e->rowoff, page);
@@ -2372,6 +2531,7 @@ int editor_restore_session(Editor *e)
         e->cy = s.e[i].y < e->buf->nlines ? s.e[i].y : e->buf->nlines - 1;
         e->cx = s.e[i].x < cur_line(e)->len ? s.e[i].x : cur_line(e)->len;
         e->rowoff = s.e[i].rowoff;
+        e->rowsub = 0;
         e->want_col = editor_cursor_col(e);
         editor_store_view(e);
         opened++;
@@ -3834,6 +3994,17 @@ static void apply_all(Editor *e)
     render_invalidate(e->render);
 }
 
+void editor_cmd_toggle_wrap(Editor *e)
+{
+    e->doc->man_wrap = e->doc->wrap ? 2 : 1;
+    apply_cfg(e, e->doc);
+    e->coloff = 0;
+    e->rowsub = 0;
+    e->want_col = editor_cursor_col(e);
+    editor_set_msg(e, MSG_TTL_MS, "%s",
+                   e->doc->wrap ? tr("Long lines wrapped") : tr("Long lines not wrapped"));
+}
+
 void editor_cmd_toggle_autosuggest(Editor *e)
 {
     e->doc->man_sug = e->doc->autosuggest ? 2 : 1;
@@ -4228,6 +4399,7 @@ void editor_cmd_help(Editor *e)
     editor_activate(e, d);
     e->cy = e->cx = 0;
     e->rowoff = 0;
+    e->rowsub = 0;
     render_invalidate(e->render);
 }
 
@@ -4259,6 +4431,7 @@ static void info_page(Editor *e, const char *title, const char *text)
     editor_activate(e, d);
     e->cy = e->cx = 0;
     e->rowoff = 0;
+    e->rowsub = 0;
     render_invalidate(e->render);
 }
 
@@ -4429,6 +4602,8 @@ static void doc_pending(const Doc *d, CfgPair *lp, char (*val)[16], size_t *nl, 
         add_lang(lp, val, nl, mask, "autosuggest", d->man_sug == 1 ? "true" : "false", CFG_AUTOSUGGEST);
     if (d->man_pair)
         add_lang(lp, val, nl, mask, "autopair", d->man_pair == 1 ? "true" : "false", CFG_AUTOPAIR);
+    if (d->man_wrap)
+        add_lang(lp, val, nl, mask, "wrap", d->man_wrap == 1 ? "true" : "false", CFG_WRAP);
 }
 
 static void pending_get(const Editor *e, Pending *p)

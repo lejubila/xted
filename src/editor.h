@@ -159,6 +159,7 @@ typedef struct Editor {
     size_t cy, cx;          /* cursor: line, byte offset in the line */
     size_t want_col;        /* display column kept across vertical moves */
     size_t rowoff, coloff;  /* first visible line / display column */
+    size_t rowsub;          /* with wrap: the first row of line rowoff that is shown */
     int rows, cols;         /* terminal size */
     int text_x, text_y;     /* top-left of the pane area (right of the sidebar, below the tab bar) */
     int sidebar_w;          /* columns taken by the browser (0 when hidden) */
@@ -274,6 +275,11 @@ void editor_store_view(Editor *e);
 void editor_set_msg(Editor *e, long ttl_ms, const char *fmt, ...) XTED_PRINTF(3, 4);
 /* Display column of the cursor within its line. */
 size_t editor_cursor_col(const Editor *e);
+/* The cell at row, col of pane w's text (seen through v): its line and byte; 0 when the text
+ * ends above it (the last line then). */
+int editor_cell(const Win *w, const View *v, size_t row, size_t col, size_t *y, size_t *x);
+/* Where byte x of line y is drawn in pane w: row and column of its text; 0 if not shown. */
+int editor_screen_at(const Win *w, const View *v, size_t y, size_t x, size_t *row, size_t *col);
 
 /* Commands that live in editor.c, available to the palette (see commands.c). */
 void editor_cmd_save(Editor *e);
@@ -343,6 +349,7 @@ void editor_unsaved_sync(Editor *e, int force);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
 void editor_cmd_toggle_scope(Editor *e);
+void editor_cmd_toggle_wrap(Editor *e);
 void editor_cmd_toggle_clipboard(Editor *e);
 void editor_cmd_language(Editor *e);
 /* F1: the help page, a read-only document "[Help]" made from the commands and their keys. */

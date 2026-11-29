@@ -207,8 +207,10 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Barra dei tasti** con i pulsanti del contesto (cliccabili), nella riga dei messaggi, in una
   riga propria o nascosta.
 - **Riga dei messaggi** per prompt, conferme ed errori.
-- **Scorrimento** con margine e orizzontale per le righe lunghe; righello a una colonna e a capo
-  visivo *(da fare)*.
+- **Scorrimento** con margine e orizzontale per le righe lunghe; righello a una colonna *(da fare)*.
+- **A capo visivo** (Alt+Shift+Z, `wrap` per linguaggio, attivo per Markdown e testo): le righe
+  lunghe continuano sotto, a capo dopo uno spazio, rientrate come la riga o la voce di elenco;
+  Su/Giù per righe dello schermo.
 - **Mouse**: clic, doppio e triplo clic, trascinamento, rotella, Alt+clic, tab, browser, bordi.
 - **Guida** (F1): documento in sola lettura generato dai comandi e dalle scorciatoie in uso,
   tradotto come il resto dell'interfaccia; «Informazioni su xted» e una schermata iniziale.

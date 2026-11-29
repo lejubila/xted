@@ -13,6 +13,7 @@ typedef struct {
     size_t cy, cx;
     size_t want_col;
     size_t rowoff, coloff;
+    size_t rowsub;          /* with wrap: the first row of line rowoff that is shown */
     int sel_on;
     size_t ay, ax;
 } View;
@@ -46,6 +47,8 @@ typedef struct Doc {
     unsigned unsaved_id;    /* no file: its number in the folder of the unsaved buffers, 0 none */
     unsigned long unsaved_gen;  /* Buffer.gen when its text was last written there */
     int invisibles;         /* line ends, tabs and trailing spaces drawn */
+    int wrap;               /* long lines go on in the rows below (never in a scratch document) */
+    int man_wrap;           /* switched with a command: 0 not, 1 on, 2 off */
     char *title;            /* name shown instead of a file name (scratch documents) */
     int scratch;            /* not a file: never saved, kept out of sessions and exit checks */
     int disk_known;         /* mtime/size/ino describe the file as we read or wrote it */

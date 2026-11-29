@@ -469,3 +469,6 @@ Current function hidden	Funzione corrente nascosta
 in %s	dentro %s
 «%s» is part of the standard library	«%s» fa parte della libreria standard
 This is the definition of «%s»	Questa è la definizione di «%s»
+Wrap long lines	A capo delle righe lunghe
+Long lines wrapped	Righe lunghe a capo
+Long lines not wrapped	Righe lunghe senza a capo

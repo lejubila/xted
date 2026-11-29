@@ -7,6 +7,7 @@
 #include "render.h"
 #include "run.h"
 #include "utf8.h"
+#include "wrap.h"
 
 #include <string.h>
 #include <time.h>
@@ -28,14 +29,6 @@ static size_t line_at_row(const Buffer *b, const View *v, size_t row)
     size_t y = fold_nth(b, v->rowoff, row);
 
     return y < b->nlines ? y : fold_head(b, b->nlines - 1);
-}
-
-/* Byte offset of display column col in line y of pane w. */
-static size_t byte_at(const Win *w, size_t y, size_t col)
-{
-    const Line *l = &w->doc->buf.lines[y];
-
-    return utf8_byte_at_col(l->s, l->len, col, w->doc->tabw);
 }
 
 void mouse_locate(Editor *e, int x, int y, MouseHit *h)
@@ -96,10 +89,9 @@ void mouse_locate(Editor *e, int x, int y, MouseHit *h)
         return;
     }
     h->kind = MH_TEXT;
-    h->y = line_at_row(&w->doc->buf, &w->view, (size_t)row);
     rel = x - w->x - win_gutter(w);
     h->margin = x - w->x < win_numw(w);
-    h->x = byte_at(w, h->y, w->view.coloff + (size_t)(rel > 0 ? rel : 0));
+    editor_cell(w, &w->view, (size_t)row, (size_t)(rel > 0 ? rel : 0), &h->y, &h->x);
 }
 
 /* Scrolls pane w by n lines (negative: up) without moving the focus; the cursor is pulled
@@ -110,7 +102,48 @@ static void wheel(Editor *e, Win *w, int n)
     View *v = &w->view;
     size_t th = (size_t)(w->h > 1 ? w->h - 1 : 1), last;
     size_t maxoff = fold_back(b, fold_head(b, b->nlines - 1), th - 1);
-    int active = w == e->layout.active;
+    int active = w == e->layout.active, ww = win_wrap_w(w);
+
+    if (ww > 0) {
+        /* by rows of the screen; the cursor is pulled to the first or last row shown */
+        int tabw = w->doc->tabw;
+        VPos top, max, cur, bot;
+        WrapSeg g;
+
+        max.y = fold_head(b, b->nlines - 1);
+        max.k = wrap_rows(&b->lines[max.y], ww, tabw) - 1;
+        vpos_up(b, ww, tabw, &max, th - 1);
+        top.y = v->rowoff;
+        top.k = v->rowsub;
+        if (n > 0) {
+            vpos_down(b, ww, tabw, &top, (size_t)n);
+            if (max.y < top.y || (max.y == top.y && max.k < top.k))
+                top = max;
+        } else {
+            vpos_up(b, ww, tabw, &top, (size_t)-n);
+        }
+        v->rowoff = top.y;
+        v->rowsub = top.k;
+        bot = top;
+        vpos_down(b, ww, tabw, &bot, th - 1);
+        cur = vpos_of(b, ww, tabw, v->cy, v->cx);
+        if (cur.y < top.y || (cur.y == top.y && cur.k < top.k))
+            cur = top;
+        else if (bot.y < cur.y || (bot.y == cur.y && bot.k < cur.k))
+            cur = bot;
+        else
+            ww = -1;                /* the cursor stays where it is */
+        if (ww > 0) {
+            const Line *l = &b->lines[cur.y];
+
+            wrap_nth(l, ww, tabw, cur.k, &g);
+            v->cy = cur.y;
+            v->cx = wrap_byte(l, tabw, &g, v->want_col);
+        }
+        if (active)
+            editor_reload_view(e);
+        return;
+    }
 
     if (b->folded && v->rowoff < b->nlines)
         v->rowoff = fold_head(b, v->rowoff);
@@ -290,6 +323,36 @@ static void drag_to(Editor *e, const MouseEv *ev)
     size_t th = (size_t)(w->h > 1 ? w->h - 1 : 1), y, col;
     int row = ev->y - w->y, rel = ev->x - w->x - win_gutter(w);
 
+    if (win_wrap_w(w) > 0) {
+        /* one row past the edge, so the view follows */
+        size_t x;
+
+        if (row < 0) {
+            VPos p;
+            WrapSeg g;
+            const Line *l;
+
+            p.y = e->rowoff;
+            p.k = e->rowsub;
+            vpos_up(b, win_wrap_w(w), e->tabw, &p, 1);
+            l = &b->lines[p.y];
+            wrap_nth(l, win_wrap_w(w), e->tabw, p.k, &g);
+            y = p.y;
+            x = wrap_byte(l, e->tabw, &g, (size_t)(rel > 0 ? rel : 0));
+        } else {
+            editor_cell(w, &w->view, (size_t)row < th ? (size_t)row : th,
+                        (size_t)(rel > 0 ? rel : 0), &y, &x);
+        }
+        if (e->mouse.drag == DRAG_LINES) {
+            select_lines(e, e->mouse.line0, y);
+            return;
+        }
+        e->sel_on = 1;
+        e->cy = y;
+        e->cx = x;
+        e->want_col = editor_cursor_col(e);
+        return;
+    }
     if (row < 0) {
         y = fold_prev(b, e->rowoff);
     } else if ((size_t)row >= th) {

@@ -18,6 +18,7 @@ static LangCfg unset(void)
     l.set = 0;
     l.autosuggest = l.suggest_min = l.autopair = -1;
     l.line_numbers = l.invisibles = -1;
+    l.wrap = -1;
     return l;
 }
 
@@ -141,12 +142,15 @@ static int set_lang_value(LangCfg *l, const char *key, const char *val)
         if (v < 0)
             return -2;
         l->autopair = v;
-    } else if (!strcmp(key, "line_numbers") || !strcmp(key, "show_invisibles")) {
+    } else if (!strcmp(key, "line_numbers") || !strcmp(key, "show_invisibles") ||
+               !strcmp(key, "wrap")) {
         v = parse_bool(val);
         if (v < 0)
             return -2;
         if (key[0] == 'l')
             l->line_numbers = v;
+        else if (key[0] == 'w')
+            l->wrap = v;
         else
             l->invisibles = v;
     } else if (!strcmp(key, "suggest_min")) {
@@ -479,6 +483,10 @@ static void overlay(LangCfg *dst, const LangCfg *src)
         dst->invisibles = src->invisibles;
         dst->set |= CFG_INVIS;
     }
+    if (src->wrap >= 0) {
+        dst->wrap = src->wrap;
+        dst->set |= CFG_WRAP;
+    }
 }
 
 LangCfg config_lang(const Config *c, const char *lang)
@@ -498,6 +506,8 @@ LangCfg config_lang(const Config *c, const char *lang)
     out.suggest_min = 2;
     out.line_numbers = 0;
     out.invisibles = 0;
+    /* prose goes to the next row; code scrolls, as its lines are laid out by hand */
+    out.wrap = lang && (strcmp(lang, "Markdown") == 0 || strcmp(lang, "Text") == 0);
     /* data files are indented with two spaces (YAML forbids tabs, JSON's tools write so): a
      * default, under the configuration, .editorconfig and the file's own style */
     if (lang && (strcmp(lang, "JSON") == 0 || strcmp(lang, "YAML") == 0)) {
@@ -537,5 +547,7 @@ void config_merge(LangCfg *d, const LangCfg *s)
         d->line_numbers = s->line_numbers;
     if (s->set & CFG_INVIS)
         d->invisibles = s->invisibles;
+    if (s->set & CFG_WRAP)
+        d->wrap = s->wrap;
     d->set |= s->set;
 }

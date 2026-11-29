@@ -139,6 +139,12 @@ trascinamento righe intere).
 Mostra o nasconde i caratteri invisibili: i fine riga (LF e CR LF hanno ciascuno un segno; nessuno
 sull'ultima riga senza a-capo), i tab e gli spazi in fondo alla riga.
 .TP
+.B Alt+Shift+Z
+A capo delle righe lunghe sì o no: una riga più larga del pannello continua nelle righe sotto
+(dopo uno spazio; le righe che continuano rientrano come la riga, sotto il testo di una voce di
+elenco). Su e Giù si muovono per righe dello schermo. Attivo per Markdown e per i file senza
+linguaggio.
+.TP
 .B Alt+U
 L'anteprima di un documento Markdown accanto a esso, che segue le modifiche.
 .TP
@@ -384,6 +390,16 @@ i numeri di riga, e i segni dei fine riga, dei tab e degli spazi finali.
 Anche nella sezione di un linguaggio
 .RB ( [Text]
 per i file senza linguaggio).
+.TP
+.B wrap
+.BR on " oppure " off :
+le righe lunghe continuano nelle righe sotto
+.RB ( Alt+Shift+Z ).
+Attivo per impostazione predefinita nelle sezioni
+.B [Markdown]
+e
+.BR [Text] ,
+spento per gli altri linguaggi.
 .TP
 .B keybar
 Dove vanno i tasti del contesto (col mouse sono pulsanti):

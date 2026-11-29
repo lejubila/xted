@@ -292,6 +292,13 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   riga LF è `¬`, con `glyphs = ascii` i segni sono `$` `<` `>` `.`. Le due opzioni valgono per
   tutti i file aperti; nel `config` si possono dare anche per linguaggio (`[Python]`…, `[Text]`
   per i file senza linguaggio).
+- **A capo visivo** (`Alt+Shift+Z`, «A capo delle righe lunghe» nella palette, `wrap = on`): una
+  riga più larga del pannello continua nelle righe sotto, andando a capo dopo uno spazio (una
+  parola più larga del pannello si spezza); le righe che continuano rientrano come la riga e, in
+  un elenco o una citazione (`- `, `1. `, `> `), sotto il testo della voce. Su e Giù si muovono
+  per righe dello schermo, Home e Fine restano sulla riga intera; il testo non cambia. È attivo
+  per Markdown e per i file senza linguaggio, spento per il codice; `wrap =` nella sezione del
+  linguaggio lo cambia, il comando vale per il documento e «Salva le impostazioni…» lo scrive.
 - **Codifica**: il testo è UTF-8; i file UTF-16 (LE e BE) e UTF-8 con BOM, riconosciuti dal BOM
   (su Windows: `desktop.ini`, i file `.reg`, il Blocco note), si aprono come testo e si salvano
   nella loro codifica, con il BOM; la barra di stato la mostra. Un UTF-16 non valido resta com'è.
@@ -580,6 +587,7 @@ accanto ai comandi nella palette. Quelle predefinite:
 | `Ins` | Alterna inserimento e sovrascrittura |
 | `Alt+G` | Mostra/nascondi i numeri di riga |
 | `Alt+J` | Mostra/nascondi i caratteri invisibili (fine riga, tab, spazi finali) |
+| `Alt+Shift+Z` | A capo delle righe lunghe sì/no |
 | `Ctrl+Q` | Esci |
 
 ### Pannelli
@@ -777,6 +785,7 @@ final_newline = keep      # keep | always
 autosuggest = on
 autopair = on
 suggest_min = 2           # lettere scritte prima che compaia il popup (1..10)
+wrap = off                # a capo visivo (Alt+Shift+Z); attivo per [Markdown] e [Text]
 
 [Python]
 expand_tab = on

@@ -232,6 +232,40 @@ def jump_history():
 
 
 @scenario
+def soft_wrap():
+    b = Box()
+    long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "
+            "fino alla fine.")
+    item = "- una voce di elenco con abbastanza parole da andare a capo"
+    b.write("a.md", "# T\n" + long + "\n" + item + "\nfine\n")
+    r = b.run(["a.md"], cols=40, rows=12)
+    lines = r.screen().lines()
+    status = lambda: r.screen().lines()[-2]
+    check("a long line of Markdown goes on in the rows below",
+          lines[1].startswith("Un paragrafo") and "fine." in "".join(lines[2:5]) and
+          all(len(l) <= 40 for l in lines), "\n".join(lines))
+    item = next(i for i, l in enumerate(lines) if l.startswith("- una"))
+    check("the rows of a list item start under its text", lines[item + 1].startswith("  "),
+          "\n".join(lines))
+    r.type(DOWN, DOWN)
+    check("Down goes to the next row of the same line", "Ln 2," in status(), status())
+    r.type("\x1bZ")                         # Alt+Shift+Z
+    lines = r.screen().lines()
+    check("Alt+Shift+Z turns it off: the line scrolls sideways",
+          lines[3] == "fine" and "wrapped" in lines[-1], "\n".join(lines))
+    quit_(r)
+    # the popup of the suggestions covers the line under it, which goes on after it
+    b.write("b.txt", "7 riga\nqui\n8 riga lunga di prova con\n")
+    r = b.run(["b.txt"], cols=40, rows=8)
+    r.type(DOWN, END, " ri")
+    row = r.screen().lines()[2]
+    check("the text after the popup is the one under its end", row.endswith(" di prova con")
+          and "a lunga" not in row, row)
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def go_to_definition():
     b = Box()
     b.write("util.h", "int twice(int a);\n")
