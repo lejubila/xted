@@ -262,6 +262,39 @@ def format_on_save():
 
 
 @scenario
+def git_blame_diff():
+    if not shutil.which("git"):
+        print("  (git is not installed: skipped)")
+        return
+    b = Box()
+    b.write("a.txt", "uno\ndue\ntre\n")
+    g = ["git", "-C", b.dir, "-c", "user.name=Ada Rossi", "-c", "user.email=ada@example.com"]
+    subprocess.run(g + ["init", "-q"], check=True)
+    subprocess.run(g + ["add", "a.txt"], check=True)
+    subprocess.run(g + ["commit", "-q", "-m", "Primo commit"], check=True)
+    b.write("a.txt", "uno\nDUE\ntre\nquattro\n")
+    r = b.run(["a.txt"])
+    r.type("\x1bB")                         # Alt+Shift+B
+    msg = r.screen().lines()[-1]
+    check("Alt+Shift+B: the author and the commit of the line", "Ada Rossi" in msg and
+          "Primo commit" in msg, msg)
+    r.type(DOWN, "\x1bB")
+    msg = r.screen().lines()[-1]
+    check("a changed line is in no commit yet", "not committed yet" in msg, msg)
+    r.type("\x1bD")                         # Alt+Shift+D
+    lines = r.screen().lines()
+    text = "\n".join(lines)
+    check("Alt+Shift+D: the differences from HEAD in a pane below", "[Diff] a.txt" in text and
+          "-due" in lines and "+DUE" in lines and "+quattro" in lines and
+          "2 lines added, 1 removed" in lines[-1], text)
+    r.type(*([DOWN] * 7), ENTER)
+    text = "\n".join(r.screen().lines())
+    check("Enter on a line of the comparison goes there in the file", "Ln 4," in text, text)
+    quit_(r)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

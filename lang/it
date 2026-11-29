@@ -487,3 +487,17 @@ Formatted with %s	Formattato con %s
 Already formatted (%s)	Già formattato (%s)
 %zu lines, %ld bytes written, formatted with %s	%zu righe, %ld byte scritti, formattato con %s
 %zu lines, %ld bytes written without formatting: %s	%zu righe, %ld byte scritti senza formattare: %s
+«%s» is not tracked by Git	«%s» non è in Git
+Git cannot be run: is it installed?	Non riesco ad avviare git: è installato?
+Git: %s	Git: %s
+Not a line of the file	Non è una riga del file
+The buffer has no file	Il buffer non ha un file
+This line is after the end of the file	Questa riga è dopo la fine del file
+Line %zu: not committed yet	Riga %zu: non ancora in un commit
+No difference from the last commit	Nessuna differenza dall'ultimo commit
+%zu lines added, %zu removed since the last commit (Enter goes to the line)	%zu righe aggiunte e %zu tolte dall'ultimo commit (Invio va alla riga)
+git took too long	git ha impiegato troppo tempo
+unexpected output from git blame	risposta inattesa da git blame
+the file is not text	il file non è testo
+Who changed this line (Git blame)	Chi ha cambiato questa riga (Git blame)
+Compare with the last commit (Git)	Confronta con l'ultimo commit (Git)

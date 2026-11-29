@@ -1396,6 +1396,209 @@ void editor_cmd_md_preview(Editor *e)
     relayout(e);
 }
 
+/* ---- Git: blame and the comparison with HEAD ------------------------------------ */
+
+static void git_report(Editor *e, int r, const Doc *d, const char *err)
+{
+    if (r == 0)
+        editor_set_msg(e, MSG_TTL_MS, tr("«%s» is not tracked by Git"), doc_base_name(d));
+    else if (r == -1)
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Git cannot be run: is it installed?"));
+    else
+        editor_set_msg(e, MSG_TTL_MS, tr("Git: %s"), err);
+}
+
+void editor_cmd_git_blame(Editor *e)
+{
+    Doc *d = e->doc;
+    GitBlame b;
+    char err[256], date[32], *t;
+    size_t n, y = e->cy;
+    long dy;
+    int r;
+
+    if (d->diff_src) {
+        /* in the comparison: the line of the file it stands for */
+        t = doc_text(d, &n);
+        dy = git_diff_line(t, n, e->cy);
+        free(t);
+        d = d->diff_src;
+        if (dy < 0 || (size_t)dy >= d->buf.nlines) {
+            editor_set_msg(e, MSG_TTL_MS, "%s", tr("Not a line of the file"));
+            return;
+        }
+        y = (size_t)dy;
+    }
+    if (!d->buf.path || d->scratch) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The buffer has no file"));
+        return;
+    }
+    if (y > 0 && y + 1 == d->buf.nlines && d->buf.lines[y].len == 0) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("This line is after the end of the file"));
+        return;
+    }
+    t = doc_text(d, &n);
+    r = git_blame_line(d->buf.path, t, n, y + 1, &b, err, sizeof err);
+    free(t);
+    if (r != 1)
+        git_report(e, r, d, err);
+    else if (b.uncommitted)
+        editor_set_msg(e, MSG_TTL_MS, tr("Line %zu: not committed yet"), y + 1);
+    else {
+        git_blame_date(&b, date, sizeof date);
+        editor_set_msg(e, MSG_TTL_MS * 2, "%.7s  %s  %s  %s", b.hash, b.author, date, b.summary);
+    }
+}
+
+/* The comparison of src with HEAD, if one is open. */
+static Doc *diff_doc_of(Editor *e, const Doc *src)
+{
+    size_t k;
+
+    for (k = 0; k < e->ndocs; k++)
+        if (e->docs[k]->diff_src == src)
+            return e->docs[k];
+    return NULL;
+}
+
+/* Fills pd with the comparison of its document with HEAD. Returns like git_diff_head. */
+static int diff_fill(Editor *e, Doc *pd, char *err, size_t ecap)
+{
+    Doc *src = pd->diff_src;
+    Buffer *b = &pd->buf;
+    SBuf out = SBUF_INIT;
+    size_t n, oy = 0, ox = 0, k, nw;
+    char *t = doc_text(src, &n);
+    Win *w[64];
+    int r = git_diff_head(src->buf.path, t, n, doc_base_name(src), &out, err, ecap);
+
+    free(t);
+    if (r == 1) {
+        editor_store_view(e);
+        if (b->nlines > 1 || b->lines[0].len > 0)
+            buf_delete_range(b, 0, 0, b->nlines - 1, b->lines[b->nlines - 1].len);
+        if (out.len > 0 && out.p[out.len - 1] == '\n')
+            out.len--;
+        buf_insert_text(b, &oy, &ox, out.p ? out.p : "", out.len);
+        undo_free(&b->undo);
+        b->modified = 0;
+        nw = layout_wins(&e->layout, w, 64);
+        for (k = 0; k < nw && k < 64; k++)
+            if (w[k]->doc == pd)
+                view_clamp(b, &w[k]->view);
+        view_clamp(b, &pd->last);
+        load_win(e, e->layout.active);
+    }
+    sbuf_free(&out);
+    return r;
+}
+
+/* After a save: the comparison of d, if open, shows the new text. */
+static void diff_after_save(Editor *e, Doc *d)
+{
+    Doc *pd = diff_doc_of(e, d);
+    char err[256];
+
+    if (pd)
+        diff_fill(e, pd, err, sizeof err);
+}
+
+/* Shows the differences of the document (or of the one the comparison is of) from HEAD in a
+ * pane below, which gets the focus; the same command again brings it up to date. */
+void editor_cmd_git_diff(Editor *e)
+{
+    Doc *src = e->doc->diff_src ? e->doc->diff_src : e->doc, *pd;
+    Win *w[64];
+    char err[256], title[300];
+    size_t n, k, add = 0, del = 0;
+    int r, fresh = 0;
+
+    if (!src->buf.path || src->scratch) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The buffer has no file"));
+        return;
+    }
+    pd = diff_doc_of(e, src);
+    if (!pd) {
+        pd = doc_new();
+        pd->scratch = 1;
+        pd->readonly = 1;
+        pd->tabw = src->tabw;
+        pd->diff_src = src;
+        pd->syn = syn_by_name("Diff");
+        snprintf(title, sizeof title, "[Diff] %s", doc_base_name(src));
+        pd->title = xstrdup(title);
+        add_doc(e, pd);
+        fresh = 1;
+    }
+    r = diff_fill(e, pd, err, sizeof err);
+    if (r != 1 || (fresh && pd->buf.nlines == 1 && pd->buf.lines[0].len == 0)) {
+        if (fresh)
+            remove_doc(e, pd);
+        if (r != 1)
+            git_report(e, r, src, err);
+        else
+            editor_set_msg(e, MSG_TTL_MS, "%s", tr("No difference from the last commit"));
+        return;
+    }
+    for (k = 2; k < pd->buf.nlines; k++) {
+        const Line *l = &pd->buf.lines[k];
+
+        add += l->len > 0 && l->s[0] == '+';
+        del += l->len > 0 && l->s[0] == '-';
+    }
+    n = layout_wins(&e->layout, w, 64);
+    for (k = 0; k < n && k < 64; k++)
+        if (w[k]->doc == pd)
+            break;
+    if (k < n && k < 64) {
+        if (w[k] != e->layout.active)
+            editor_focus(e, w[k]);
+    } else {
+        editor_split_at(e, 0, 50);      /* no room: it is shown in this pane */
+        editor_activate(e, pd);
+        relayout(e);
+    }
+    if (add + del == 0)
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No difference from the last commit"));
+    else
+        editor_set_msg(e, MSG_TTL_MS, tr("%zu lines added, %zu removed since the last commit "
+                                         "(Enter goes to the line)"), add, del);
+}
+
+int editor_diff_enter(Editor *e)
+{
+    Doc *pd = e->doc, *src = pd->diff_src;
+    Win *w[64], *target = NULL;
+    size_t n, k;
+    char *t;
+    long y;
+
+    if (!src)
+        return 0;
+    t = doc_text(pd, &n);
+    y = git_diff_line(t, n, e->cy);
+    free(t);
+    if (y < 0) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Not a line of the file"));
+        return 1;
+    }
+    /* a pane with the file, else another pane, else this one */
+    n = layout_wins(&e->layout, w, 64);
+    for (k = 0; k < n && k < 64; k++)
+        if (w[k]->doc == src)
+            target = w[k];
+    for (k = 0; !target && k < n && k < 64; k++)
+        if (w[k] != e->layout.active)
+            target = w[k];
+    if (target)
+        editor_focus(e, target);
+    editor_activate(e, src);
+    editor_jump_mark(e);
+    editor_goto(e, (size_t)y + 1, 1);
+    fold_reveal(e);
+    return 1;
+}
+
 void editor_cmd_json_check(Editor *e)
 {
     size_t n;
@@ -1692,6 +1895,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         }
     }
     git_refresh_doc(e, d);
+    diff_after_save(e, d);
     if (target && e->sidebar_on)
         tree_refresh(&e->tree, NULL);       /* a file under a new name: in the browser too */
     if (fr == 1)
@@ -1747,6 +1951,7 @@ static void cmd_save_all(Editor *e)
                 editor_set_msg(e, MSG_TTL_MS, tr("Error on «%s»: %s"), doc_base_name(d), err);
                 return;
             }
+            diff_after_save(e, d);
             saved++;
         } else {
             show_doc(e, d);
@@ -1821,6 +2026,14 @@ static void remove_doc(Editor *e, Doc *d)
             p->md->src = NULL;
             remove_doc(e, p);
             i = (size_t)-1;             /* the list changed: from the start */
+        } else if (p != d && p->diff_src == d) {
+            n = layout_wins(&e->layout, w, 64);
+            for (k = 0; k < n && k < 64; k++)
+                if (w[k]->doc == p && layout_count(&e->layout) > 1)
+                    layout_close(&e->layout, w[k]);
+            p->diff_src = NULL;
+            remove_doc(e, p);
+            i = (size_t)-1;
         }
     }
     i = doc_index(e, d);
@@ -3737,6 +3950,8 @@ static void handle_key_now(Editor *e, Key k)
         return;
     }
     if (e->sidebar_on && e->sidebar_focus && handle_tree(e, k))
+        return;
+    if (e->doc->diff_src && k.code == KEY_ENTER && !k.mods && editor_diff_enter(e))
         return;
     if (e->doc == e->run.out && !(k.mods & (MOD_ALT | MOD_CTRL))) {
         if (k.code == KEY_ENTER && run_enter(e))

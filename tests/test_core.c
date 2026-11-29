@@ -965,7 +965,7 @@ static const char *cls_str(Syntax *s, uint16_t *state, const char *text)
 {
     static char out[256];
     uint8_t cls[256];
-    static const char letters[] = ".cskTCnpfovhedl";
+    static const char letters[] = ".cskTCnpfovhedl+-";
     size_t i, n = strlen(text);
 
     *state = syn_line(s, *state, text, n, cls);
@@ -1320,9 +1320,10 @@ static void test_syntax_langs(void)
 
     st = 0;
     CLS(diff, st, "--- a/x", "hhhhhhh");
-    CLS(diff, st, "+new", "cccc");
-    CLS(diff, st, "-old", "ssss");
+    CLS(diff, st, "+new", "++++");
+    CLS(diff, st, "-old", "----");
     CLS(diff, st, " ctx", "....");
+    CLS(diff, st, "  -x +y", ".......");          /* a context line: only column 0 counts */
     CLS(diff, st, "@@ -1 +1 @@", "ppppppppppp");
 
     syn_free(php); syn_free(html); syn_free(sql); syn_free(json); syn_free(ts); syn_free(go);
@@ -4594,6 +4595,118 @@ static void test_theme_list(void)
     theme_clear_user();
 }
 
+/* Blame, the comparison with HEAD and its pane, in the repository of test_git: a.txt is
+ * "one two three four five" in HEAD and "one TWO three five six" on disk; b.txt is untracked. */
+static void test_git_more(const char *dir)
+{
+    const char *por =
+        "0123456789abcdef0123456789abcdef01234567 1 1 1\n"
+        "author Ada Lovelace\nauthor-mail <a@x>\nauthor-time 86399\nauthor-tz +0130\n"
+        "committer C\nsummary Fix the thing\nfilename f\n\tline\n";
+    const char *now = "one\nTWO\nthree\nfive\nsix\n";
+    const char *df = "--- a (HEAD)\n+++ a\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n-four\n"
+                     " five\n+six\n@@ -9,2 +8,0 @@\n-x\n-y\n";
+    static const long want[] = { -1, -1, 0, 0, 1, 1, 2, 3, 3, 4, 7, 7, 7 };
+    char path[300], err[200], cmd[600], date[32];
+    GitBlame b;
+    SBuf out = SBUF_INIT;
+    Editor e;
+    Doc *d, *pd;
+    size_t i, y;
+    int r;
+
+    /* the parsers */
+    CHECK(git_parse_blame(por, strlen(por), &b) == 1 && !b.uncommitted);
+    CHECK(strcmp(b.author, "Ada Lovelace") == 0 && strcmp(b.summary, "Fix the thing") == 0);
+    CHECK(b.time == 86399 && b.tz == 90 && strncmp(b.hash, "0123456", 7) == 0);
+    git_blame_date(&b, date, sizeof date);
+    CHECK(strcmp(date, "1970-01-02") == 0);         /* in the author's zone, not in UTC */
+    CHECK(git_parse_blame("0000000000000000000000000000000000000000 2 2 1\n", 48, &b) == 1);
+    CHECK(b.uncommitted);
+    CHECK(git_parse_blame("fatal: no\n", 10, &b) == 0 && git_parse_blame("", 0, &b) == 0);
+    for (i = 0; i < sizeof want / sizeof want[0]; i++)
+        CHECK(git_diff_line(df, strlen(df), i) == want[i]);
+
+    /* blame with git: a line in a commit, a line changed (also only in the buffer) */
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    r = git_blame_line(path, now, strlen(now), 1, &b, err, sizeof err);
+    CHECK(r == 1 && !b.uncommitted && strcmp(b.author, "t") == 0);
+    CHECK(strcmp(b.summary, "first") == 0);
+    r = git_blame_line(path, now, strlen(now), 2, &b, err, sizeof err);
+    CHECK(r == 1 && b.uncommitted);
+    r = git_blame_line(path, "ONE\n", 4, 1, &b, err, sizeof err);
+    CHECK(r == 1 && b.uncommitted);
+    snprintf(path, sizeof path, "%s/b.txt", dir);
+    CHECK(git_blame_line(path, "x\n", 2, 1, &b, err, sizeof err) == 0);
+
+    /* the comparison: the buffer's text against HEAD; the same text gives nothing */
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    r = git_diff_head(path, now, strlen(now), "a.txt", &out, err, sizeof err);
+    CHECK(r == 1 && out.len > 0 &&
+          strncmp(out.p, "--- a.txt (HEAD)\n+++ a.txt\n@@ -1,5 +1,5 @@", 42) == 0);
+    sbuf_add(&out, "", 1);
+    CHECK(strstr(out.p, "\n-two\n+TWO\n") && strstr(out.p, "\n-four\n") && strstr(out.p, "\n+six"));
+    out.len = 0;
+    r = git_diff_head(path, "one\ntwo\nthree\nfour\nfive\n", 24, "a.txt", &out, err, sizeof err);
+    CHECK(r == 1 && out.len == 0);
+    CHECK(git_diff_head(path, "", 0, "x", &out, err, sizeof err) == 1 && out.len > 0);
+    /* a file added to the index, not committed yet: all its lines are new */
+    snprintf(path, sizeof path, "%s/b.txt", dir);
+    CHECK(git_diff_head(path, "x\n", 2, "b.txt", &out, err, sizeof err) == 0);
+    snprintf(cmd, sizeof cmd, "cd %s && git add b.txt", dir);
+    CHECK(system(cmd) == 0);
+    out.len = 0;
+    r = git_diff_head(path, "x\ny\n", 4, "b.txt", &out, err, sizeof err);
+    sbuf_add(&out, "", 1);
+    CHECK(r == 1 && strstr(out.p, "@@ -0,0 +1,2 @@\n+x\n+y") != NULL);
+    sbuf_free(&out);
+
+    /* in the editor: the pane below, Enter on a line goes there in the file */
+    editor_init(&e);
+    e.rows = 24;
+    e.cols = 80;
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    d = editor_open_doc(&e, path, err, sizeof err);
+    CHECK(d != NULL);
+    editor_activate(&e, d);
+    e.cy = 0;
+    editor_cmd_git_blame(&e);
+    CHECK(strstr(e.msg, "  t  ") != NULL && strstr(e.msg, "first") != NULL);
+    e.cy = 1;
+    editor_cmd_git_blame(&e);
+    CHECK(strstr(e.msg, "2") != NULL && strstr(e.msg, "first") == NULL);
+    editor_cmd_git_diff(&e);
+    pd = e.doc;
+    CHECK(pd != d && pd->diff_src == d && strcmp(pd->title, "[Diff] a.txt") == 0);
+    CHECK(layout_count(&e.layout) == 2 && pd->readonly && strstr(e.msg, "2") != NULL);
+    for (y = 0; y < pd->buf.nlines && !line_is(&pd->buf, y, "+six"); y++)
+        ;
+    CHECK(y < pd->buf.nlines);
+    e.cy = y;
+    editor_cmd_git_blame(&e);                       /* in the comparison: of the file's line */
+    CHECK(strstr(e.msg, "5") != NULL);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.doc == d && e.cy == 4 && layout_count(&e.layout) == 2);
+    /* an unsaved change is in the comparison; saving brings it up to date */
+    buf_insert(&d->buf, 0, 0, "zero ", 5);
+    editor_cmd_git_diff(&e);
+    for (y = 0; y < pd->buf.nlines && !line_is(&pd->buf, y, "+zero one"); y++)
+        ;
+    CHECK(e.doc == pd && y < pd->buf.nlines);
+    e.cy = y;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.doc == d && e.cy == 0);
+    buf_delete(&d->buf, 0, 0, 5);
+    kkey(&e, CTRL('s'), 0);
+    CHECK(line_is(&pd->buf, 3, " one"));
+    /* it goes with its file */
+    editor_cmd_close_buffer(&e);
+    for (i = 0; i < e.ndocs; i++)
+        CHECK(e.docs[i]->diff_src == NULL && !e.docs[i]->title);
+    CHECK(layout_count(&e.layout) == 1);
+    editor_free(&e);
+}
+
 static void test_git(void)
 {
     uint8_t m[12];
@@ -4656,6 +4769,7 @@ static void test_git(void)
     fclose(f);
     marks = NULL;
     CHECK(git_file_marks(path, 1, &marks) == 0 && marks == NULL);
+    test_git_more(dir);
     snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
     CHECK(system(cmd) == 0);
 }

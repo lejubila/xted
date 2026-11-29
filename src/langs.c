@@ -30,7 +30,8 @@
  *                             to this language. Write embeds before the regions.
  *   region CLASS START END [ml] [bol] [ns] [sp] [w] [esc=C] [var=KINDS]
  *                             END "$" = end of line, "-" = the START token alone; ml = continues
- *                             on the next lines; bol = only at line start; ns = START not
+ *                             on the next lines; bol = only at line start (after blanks too); c0
+ *                             = only in column 0; ns = START not
  *                             followed by a blank; sp = START at line start or after a blank; w =
  *                             START is a whole word (in any case with nocase); var = the
  *                             variables inside get the class variable, of these KINDS: $
@@ -57,7 +58,8 @@
  *   & dotted path, <> optional <...>, $$ end of line, =X lookahead (not consumed),
  *   anything else literal. A pattern may stop early: the rest of the line is not checked.
  * Classes: normal comment string keyword type constant number preproc function
- *          operator variable heading emphasis code link
+ *          operator variable heading emphasis code link added removed (these two in the
+ *          theme's Git colours)
  */
 #include "langs.h"
 
@@ -985,13 +987,13 @@ static const char *const lang_diff[] = {
     "name Diff",
     "ext diff patch",
     "alias diff patch",
-    "region heading +++ $ bol",
-    "region heading --- $ bol",
-    "region heading diff $ bol",
-    "region heading index $ bol",
-    "region preproc @@ $ bol",
-    "region comment + $ bol",
-    "region string - $ bol",
+    "region heading +++ $ c0",
+    "region heading --- $ c0",
+    "region heading diff $ c0",
+    "region heading index $ c0",
+    "region preproc @@ $ c0",
+    "region added + $ c0",
+    "region removed - $ c0",
     NULL
 };
 

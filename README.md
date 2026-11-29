@@ -575,6 +575,15 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   successivo e precedente (formato `file:riga:colonna` di gcc, tsc, Python).
 - **Indicatori Git** nel margine (riga aggiunta, modificata, cancellata), usando il comando
   `git` se presente.
+- **Chi ha cambiato la riga** (`Alt+Shift+B`, `git blame`): la riga dei messaggi mostra commit,
+  autore, data e oggetto del commit della riga del cursore, per esempio
+  `a1b2c3d  Mario Rossi  2026-10-12  Corregge il calcolo`. Conta anche il testo non salvato
+  (una riga cambiata è «non ancora in un commit»).
+- **Confronto con l'ultimo commit** (`Alt+Shift+D`): le differenze del buffer, anche non salvato,
+  da `HEAD`, come diff unificato in un pannello `[Diff]` sotto, con le righe aggiunte e tolte nei
+  colori degli indicatori Git. `Invio` o il doppio clic su una riga porta a quella riga nel file;
+  il pannello si aggiorna a ogni salvataggio e premendo di nuovo `Alt+Shift+D`. Un file non
+  ancora in un commit ha tutte le righe aggiunte.
 - **Barra di stato** con nome del file, linguaggio, fine riga, codifica, indentazione
   (`Spazi N` o `Tab N`), riga e colonna; con una chiamata in corso mostra la firma.
   Accanto al nome mostra dove si trova il cursore, «dentro Classe::metodo», con le stesse
@@ -679,6 +688,8 @@ annulla, `Invio` conferma.
 | `Alt+R` | Esegui un comando di shell |
 | `F5` · `Shift+F5` | Ripeti l'ultimo comando · interrompilo |
 | `F8` · `Shift+F8` | Errore successivo · precedente |
+| `Alt+Shift+B` | Chi ha cambiato questa riga (Git blame) |
+| `Alt+Shift+D` | Confronta con l'ultimo commit (Git) |
 
 ### Altro
 

@@ -10,6 +10,7 @@ typedef enum {
     SC_NORMAL, SC_COMMENT, SC_STRING, SC_KEYWORD, SC_TYPE, SC_CONSTANT, SC_NUMBER,
     SC_PREPROC, SC_FUNCTION, SC_OPERATOR, SC_VARIABLE, SC_HEADING, SC_EMPHASIS,
     SC_CODE, SC_LINK,
+    SC_ADDED, SC_REMOVED,   /* the lines of a diff: drawn with the theme's Git colours */
     SC_COUNT
 } SynClass;
 

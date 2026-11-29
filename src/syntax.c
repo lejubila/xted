@@ -16,7 +16,8 @@ typedef struct {
     size_t sl, el;
     uint8_t cls;
     char esc;               /* escape character, 0 for none */
-    int ml, bol, ns;        /* multi-line, only at line start, start not followed by a space */
+    int ml, ns;             /* multi-line, start not followed by a space */
+    int bol;                /* only at line start: 1 after blanks too, 2 in column 0 (c0) */
     int sp;                 /* only at line start or after a blank (YAML's " # comment") */
     int word;               /* START is a whole word (Batch's rem) */
     char *var;              /* var=KINDS: the variables written inside it (see var_at) */
@@ -73,7 +74,7 @@ struct Syntax {
 static const char *const class_names[SC_COUNT] = {
     "normal", "comment", "string", "keyword", "type", "constant", "number",
     "preproc", "function", "operator", "variable", "heading", "emphasis",
-    "code", "link"
+    "code", "link", "added", "removed"
 };
 
 static int class_by_name(const char *s, size_t n)
@@ -507,6 +508,8 @@ Syntax *syn_parse(const char *text, size_t n, char *err, size_t errlen)
                     r->ml = 1;
                 else if (tok_is(t[i], "bol"))
                     r->bol = 1;
+                else if (tok_is(t[i], "c0"))
+                    r->bol = 2;
                 else if (tok_is(t[i], "ns"))
                     r->ns = 1;
                 else if (tok_is(t[i], "sp"))
@@ -1098,7 +1101,7 @@ static uint16_t line_impl(Syntax *s, uint16_t state_in, const char *text, size_t
                 }
                 continue;
             }
-            if (r->bol && !only_blanks_before(text, i))
+            if (r->bol == 2 ? i > 0 : r->bol && !only_blanks_before(text, i))
                 continue;
             if (r->sp && i > 0 && text[i - 1] != ' ' && text[i - 1] != '\t')
                 continue;

@@ -309,6 +309,10 @@ void editor_cmd_keybar(Editor *e);
 void editor_cmd_about(Editor *e);
 void editor_cmd_json_check(Editor *e);
 void editor_cmd_md_preview(Editor *e);
+void editor_cmd_git_blame(Editor *e);
+void editor_cmd_git_diff(Editor *e);
+/* Enter in a comparison with HEAD: goes to the line of the file. Returns 0 elsewhere. */
+int editor_diff_enter(Editor *e);
 /* What is done before a frame is drawn (layout, scroll, previews made again): for the tests. */
 void editor_render_prepare(Editor *e);
 void editor_cmd_json_format(Editor *e);

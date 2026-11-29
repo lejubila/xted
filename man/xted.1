@@ -259,6 +259,18 @@ stops it.
 Next and previous error (the
 .I file:line:column
 format of gcc, tsc, Python).
+.TP
+.B Alt+Shift+B
+Who changed the line of the cursor: commit, author, date and subject from
+.BR "git blame" ,
+in the message row (unsaved changes count).
+.TP
+.B Alt+Shift+D
+Compare the buffer, also unsaved, with the last commit: a unified diff in a
+.B [Diff]
+pane below, brought up to date on each save.
+.B Enter
+or a double click on one of its lines goes to that line of the file.
 .SS Other
 .TP
 .B F1

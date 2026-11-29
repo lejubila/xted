@@ -438,10 +438,11 @@ static int parse_color(const char *s, Rgb *out)
     return 0;
 }
 
-static const char *const class_keys[SC_COUNT] = {
+static const char *const class_keys[SC_LINK + 1] = {
     "normal", "comment", "string", "keyword", "type", "constant", "number", "preproc",
     "function", "operator", "variable", "heading", "emphasis", "code", "link"
 };
+#define THEME_CLASSES (SC_LINK + 1)    /* added and removed are git_add and git_del */
 
 int theme_add_user(const char *text, size_t n, char *err, size_t errlen)
 {
@@ -514,10 +515,10 @@ int theme_add_user(const char *text, size_t n, char *err, size_t errlen)
         } else if (strcmp(key, "git_del") == 0) {
             t.git_del = c;
         } else {
-            for (i = 0; i < SC_COUNT; i++)
+            for (i = 0; i < THEME_CLASSES; i++)
                 if (strcmp(key, class_keys[i]) == 0)
                     break;
-            if (i == SC_COUNT) {
+            if (i == THEME_CLASSES) {
                 snprintf(err, errlen, tr("line %d: unknown key «%s»"), lineno, key);
                 free(name);
                 return -1;

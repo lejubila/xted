@@ -301,7 +301,7 @@ static void press_text(Editor *e, const MouseEv *ev, const MouseHit *h)
         e->ay = e->cy;
         e->ax = e->cx;
     }
-    if (m->n == 2 && e->doc == e->run.out && run_enter(e)) {
+    if (m->n == 2 && ((e->doc == e->run.out && run_enter(e)) || editor_diff_enter(e))) {
         m->n = 0;
         return;
     }

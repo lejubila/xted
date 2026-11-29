@@ -58,6 +58,7 @@ typedef struct Doc {
     ino_t ino;
     View last;              /* where the cursor was when the document was last left */
     struct MdPreview *md;   /* a Markdown preview: its source and the style of its text */
+    struct Doc *diff_src;   /* a comparison with HEAD (editor_cmd_git_diff): of this document */
 } Doc;
 
 Doc *doc_new(void);

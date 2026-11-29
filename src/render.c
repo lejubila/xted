@@ -233,7 +233,8 @@ static void set_cls(SBuf *o, const Editor *e, int *cur, int cls)
 {
     if (cls == *cur)
         return;
-    theme_fg(o, e->color_depth, e->theme->cls[cls]);
+    theme_fg(o, e->color_depth, cls == SC_ADDED ? e->theme->git_add :
+             cls == SC_REMOVED ? e->theme->git_del : e->theme->cls[cls]);
     *cur = cls;
 }
 

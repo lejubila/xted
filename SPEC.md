@@ -178,7 +178,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Esecuzione di comandi** (Alt+R/F5) con l'output in un pannello.
 - **Errori del compilatore**: `file:riga:colonna` nell'output, con il salto all'errore (F8).
 - **Git**: indicatori nel margine delle righe aggiunte, modificate e cancellate, con il comando
-  `git` (senza librerie).
+  `git` (senza librerie). Chi ha cambiato la riga corrente (Alt+Shift+B, `git blame`: commit,
+  autore, data, oggetto nella riga dei messaggi) e il confronto del buffer con l'ultimo commit
+  (Alt+Shift+D: diff unificato in un pannello, Invio va alla riga del file).
 - **Vai alla definizione** (F12, Ctrl+clic): dall'indice dei simboli, anche in un altro file; un
   metodo nella classe dell'oggetto e nelle sue basi, una variabile porta alla classe dell'istanza,
   in C il corpo vince sul prototipo; più definizioni in un elenco. Senza risultati, il file `ctags`.
