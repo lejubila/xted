@@ -4066,6 +4066,18 @@ static void file_edge(Editor *e, int end)
 void editor_cmd_file_start(Editor *e) { file_edge(e, 0); }
 void editor_cmd_file_end(Editor *e) { file_edge(e, 1); }
 
+void editor_cmd_select_home(Editor *e)
+{
+    sel_begin(e, 1);
+    move_home(e);
+}
+
+void editor_cmd_select_end(Editor *e)
+{
+    sel_begin(e, 1);
+    e->cx = cur_line(e)->len;
+}
+
 /* ---- indentation commands ---------------------------------------------- */
 
 /* The user chose the style: it wins over the configuration, .editorconfig and the file. */

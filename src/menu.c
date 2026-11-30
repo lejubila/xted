@@ -22,7 +22,7 @@ static const char *const m_edit[] = {
     "format", NULL
 };
 static const char *const m_select[] = {
-    "select_all", "select_line", "select_word", "-", "move_up", "move_down", "duplicate_up",
+    "select_all", "select_line", "select_word", "select_home", "select_end", "-", "move_up", "move_down", "duplicate_up",
     "duplicate_down", "delete_lines", "join_lines", "-", "cursor_above", "cursor_below",
     "cursor_next", "cursor_all", NULL
 };

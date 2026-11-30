@@ -313,6 +313,9 @@ void editor_cmd_match(Editor *e);
  * (PuTTY) can have other keys in [keys]; with Shift they stay movements that select. */
 void editor_cmd_file_start(Editor *e);
 void editor_cmd_file_end(Editor *e);
+/* Shift+Home, Shift+End as commands, for the same reason; Home is the smart one. */
+void editor_cmd_select_home(Editor *e);
+void editor_cmd_select_end(Editor *e);
 void editor_cmd_theme(Editor *e);
 void editor_cmd_colors(Editor *e);
 void editor_cmd_glyphs(Editor *e);

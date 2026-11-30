@@ -215,6 +215,14 @@ Undo, redo.
 .BR Ctrl+A ", " Alt+L ", " Alt+W
 Select all, the line, the word.
 .TP
+.BR Shift+Home ", " Shift+End
+Select to the start (the first non-blank, then column 0) or to the end of the line. Also
+commands
+.RB ( select_home ", " select_end )
+of the Selection menu, to be given other keys in
+.B [keys]
+where the terminal does not send Shift with Home and End.
+.TP
 .BR Ctrl+C ", " Ctrl+X ", " Ctrl+V
 Copy, cut, paste.
 .B Alt+V

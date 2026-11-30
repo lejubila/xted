@@ -201,6 +201,8 @@ Search wrapped to the start	Ricerca ripartita dall'inizio
 Select all	Seleziona tutto
 Select line	Seleziona riga
 Select word	Seleziona parola
+Select to line start	Seleziona fino a inizio riga
+Select to line end	Seleziona fino a fine riga
 Settings	Impostazioni
 Show/hide file browser	Mostra/nascondi browser dei file
 Split pane horizontally	Dividi pannello in orizzontale

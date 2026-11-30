@@ -414,7 +414,9 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Vai alla riga** (`Ctrl+G`) e alla colonna.
 - **Inizio e fine del file** (`Ctrl+Home`, `Ctrl+Fine`; con `Maiusc` selezionano): sono anche
   comandi del menu Cerca e della palette, rimappabili in `[keys]` (`file_start`, `file_end`) per
-  un terminale che non distingue `Ctrl+Home` da `Home`, come PuTTY.
+  un terminale che non distingue `Ctrl+Home` da `Home`, come PuTTY. Allo stesso modo «Seleziona
+  fino a inizio riga» e «Seleziona fino a fine riga» (`Shift+Home`, `Shift+Fine`; `select_home`,
+  `select_end`) sono nel menu Selezione.
 - **Cronologia dei salti**: `Alt+Shift+Sinistra` torna al punto da cui si è saltato e
   `Alt+Shift+Destra` va di nuovo avanti, come in un browser. Sono salti Ctrl+T, F12, Ctrl+G,
   Ctrl+Home e Ctrl+Fine, una ricerca che finisce altrove, F3, i risultati di «Cerca nei file»,
@@ -697,6 +699,7 @@ annulla, `Invio` conferma.
 | `Ctrl+Z` · `Ctrl+Y` | Annulla · Ripeti |
 | `Ctrl+A` | Seleziona tutto |
 | `Alt+L` · `Alt+W` | Seleziona riga · parola |
+| `Shift+Home` · `Shift+Fine` | Seleziona fino a inizio · fine riga |
 | `Ctrl+C` · `Ctrl+X` · `Ctrl+V` | Copia · Taglia · Incolla |
 | `Alt+V` | Incolla la voce precedente della cronologia |
 | `Ctrl+K` | Elimina righe |

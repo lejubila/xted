@@ -379,6 +379,25 @@ def file_start_end():
 
 
 @scenario
+def select_to_line_edges():
+    b = Box()
+    b.write("a.txt", "    uno due\nfine\n")
+    b.write(".cfg/xted/config", "[keys]\nalt+shift+e = select_end\n")
+    r = b.run(["a.txt"])
+    r.type(END, "\x1b[1;2H", "X")          # Shift+Home: to the first non-blank
+    check("Shift+Home selects to the start of the text of the line",
+          r.screen().lines()[0] == "    X", r.screen().lines()[0])
+    r.type("\x1b[H", "\x1b[H", alt("x"), "Select to line end", ENTER, "Y")   # Home twice: column 0
+    check("the palette has Select to line end", r.screen().lines()[0] == "Y",
+          r.screen().lines()[0])
+    r.type(DOWN, "\x1b[H", "\x1bE", "Z")     # the key of [keys]
+    check("select_end takes another key in [keys]", r.screen().lines()[1] == "Z",
+          r.screen().lines()[1])
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "
