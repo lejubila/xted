@@ -92,7 +92,12 @@ fi
 [ "$(uname -s)" = Linux ] || die "only Linux has a ready binary (this is $(uname -s)): build it from the source with make"
 case $(uname -m) in
 x86_64 | amd64) ARCH=x86_64 ;;
-*) die "only x86_64 has a ready binary (this is $(uname -m)): build it from the source with make" ;;
+# a 64-bit kernel says aarch64 also under a 32-bit system (Raspberry Pi OS on a Pi 4 or 5): the
+# static binary runs the same
+aarch64 | arm64) ARCH=aarch64 ;;
+armv7l | armv7* | armv8l) ARCH=armv7 ;;
+armv6l | armv6*) ARCH=armv6 ;;
+*) die "there is no ready binary for $(uname -m) (x86_64, aarch64, armv7, armv6): build it from the source with make" ;;
 esac
 
 if command -v curl >/dev/null 2>&1; then

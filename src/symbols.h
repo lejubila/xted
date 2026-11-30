@@ -39,7 +39,7 @@ struct SymIndex {
     char *key;                  /* real path of the file (NULL: a document without one) */
     const Buffer *buf;          /* the open document it was built from (NULL: read from disk) */
     unsigned long gen;          /* Buffer.gen it reflects */
-    long built_us, last_us;     /* how long the last build took, and when it ended */
+    long long built_us, last_us;    /* how long the last build took, and when it ended */
     long checked;               /* disk files: when mtime was last looked at */
     long mtime;
     long size;

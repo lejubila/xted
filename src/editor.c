@@ -40,14 +40,6 @@
 #include <string.h>
 #include <time.h>
 
-static long now_ms(void)
-{
-    struct timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
-}
-
 void editor_set_msg(Editor *e, long ttl_ms, const char *fmt, ...)
 {
     va_list ap;
@@ -55,7 +47,7 @@ void editor_set_msg(Editor *e, long ttl_ms, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(e->msg, sizeof e->msg, fmt, ap);
     va_end(ap);
-    e->msg_until = ttl_ms ? now_ms() + ttl_ms : 0;
+    e->msg_until = ttl_ms ? mono_ms() + ttl_ms : 0;
 }
 
 static Line *cur_line(Editor *e)
@@ -931,7 +923,7 @@ static int next_key(Editor *e, Key *k)
             int ev, timeout = -1;
 
             if (e->msg[0] && e->msg_until) {
-                long left = e->msg_until - now_ms();
+                long left = e->msg_until - mono_ms();
 
                 if (left <= 0) {
                     e->msg[0] = '\0';
@@ -956,7 +948,7 @@ static int next_key(Editor *e, Key *k)
                 long left;
 
                 editor_unsaved_sync(e, 0);
-                left = e->unsaved_at - now_ms();
+                left = e->unsaved_at - mono_ms();
                 if (timeout < 0 || left < timeout)
                     timeout = left > 0 ? (int)left : 0;
             }
@@ -4555,7 +4547,7 @@ void editor_unsaved_start(Editor *e)
     if (e->cfg.keep_unsaved == 0 || !unsaved_lock())
         return;                             /* another xted keeps them */
     e->unsaved_owner = 1;
-    e->unsaved_at = now_ms() + UNSAVED_MS;
+    e->unsaved_at = mono_ms() + UNSAVED_MS;
     v = unsaved_read_index(&n);
     for (i = 0; i < n; i++) {
         char *p = unsaved_path(v[i].id);
@@ -4592,9 +4584,9 @@ void editor_unsaved_sync(Editor *e, int force)
     SBuf idx = SBUF_INIT;
     size_t n = 0, i, k;
 
-    if (!e->unsaved_owner || (!force && now_ms() < e->unsaved_at))
+    if (!e->unsaved_owner || (!force && mono_ms() < e->unsaved_at))
         return;
-    e->unsaved_at = now_ms() + UNSAVED_MS;
+    e->unsaved_at = mono_ms() + UNSAVED_MS;
     editor_store_view(e);
     v = xmalloc((e->ndocs + 1) * sizeof *v);
     for (i = 0; i < e->ndocs; i++) {

@@ -2,7 +2,7 @@
 
 Editor di testo da terminale per Linux, scritto in **C99** con la sola libc POSIX.
 Un unico binario, senza ncurses né altre librerie: il terminale è controllato a mano con
-termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 704 KB.
+termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 768 KB.
 
 Il nome è `xted` (X = Unix/Linux, T = text/terminal, ED = editor); `make install` crea anche
 il collegamento breve `xt`.
@@ -29,7 +29,7 @@ definizioni, tutto interno: non serve alcun language server.
 
 ### Installazione rapida (binario pronto)
 
-Su Linux x86_64 basta una riga, senza compilare nulla:
+Su Linux (x86_64, aarch64 e i Raspberry Pi: armv7 e armv6) basta una riga, senza compilare nulla:
 
 ```
 curl -fsSL https://github.com/lejubila/xted/releases/latest/download/install.sh | sh
@@ -39,6 +39,9 @@ Lo script scarica l'ultima release, la controlla con `SHA256SUMS` e installa il 
 collegamento `xt`, il catalogo italiano e le pagine del manuale: da utente normale in `~/.local`
 (senza `sudo`; se `~/.local/bin` non è nel `PATH` dice la riga da aggiungere), da root in
 `/usr/local`. Funziona con `curl` o `wget` e con qualsiasi `sh`. Rilanciato, aggiorna.
+Sceglie da solo il binario del processore (`uname -m`): `aarch64` per i sistemi a 64 bit (anche
+Raspberry Pi OS a 32 bit su un Pi 4 o 5, che ha il kernel a 64 bit), `armv7` per Pi 2, 3 e 4 con
+un sistema a 32 bit, `armv6` per Pi 1 e Zero.
 
 ```
 curl -fsSL https://github.com/lejubila/xted/releases/latest/download/install.sh | sudo sh   # in /usr/local
@@ -109,8 +112,9 @@ $env:XTED_UNINSTALL = '1'; irm https://github.com/lejubila/xted/releases/latest/
 ```
 
 `$env:XTED_DIR` sceglie un'altra cartella, `$env:XTED_VERSION` una versione precisa. Oppure si
-scarica `xted-<versione>-windows-x86_64.zip` dalle release e si estrae dove si vuole (`lang\`
-accanto a `xted.exe`).
+scarica `xted-<versione>-windows-x86_64.zip` (o `-windows-arm64.zip` per Windows su ARM) dalle
+release e si estrae dove si vuole (`lang\` accanto a `xted.exe`). Lo script sceglie da solo la
+versione ARM64 sui PC con processore ARM, anche da un PowerShell x64 emulato.
 
 Per il desktop lo script installa anche `xtedw.exe`, un piccolo lanciatore senza console con
 l'icona, e (tutto in `HKCU`, senza amministratore):
@@ -160,7 +164,7 @@ Su Windows:
 Per compilarlo da Linux serve [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (o un altro
 MinGW-w64): `make WIN=1` dà `build/win/xted.exe` (cerca il compilatore in
 `~/.local/opt/llvm-mingw/bin`, o `MINGW=cartella/bin/`); `make WIN=1 test` dà `test_core.exe` da
-lanciare su Windows.
+lanciare su Windows. `make WIN=1 ARCH=arm64` compila per Windows su ARM64 (`build/win-arm64`).
 
 ### Compilare dai sorgenti
 
@@ -191,6 +195,19 @@ make test                    # test automatici
 make smoke                   # prove sull'editor in un vero pseudo-terminale (python3)
 make clean
 ```
+
+Per ARM (Raspberry Pi e gli altri) si compila anche da un PC x86_64, con
+[zig](https://ziglang.org/download/) come compilatore incrociato (lo cerca nel `PATH` o in
+`~/.local/opt/zig/`, oppure `ZIG=percorso/zig`):
+
+```
+make ARCH=aarch64            # build/linux-aarch64/xted, statico; ./xted resta quello del PC
+make ARCH=armv7              # Raspberry Pi 2, 3, 4 con un sistema a 32 bit
+make ARCH=armv6              # Raspberry Pi 1 e Zero
+make ARCH=armv7 test smoke   # i test con quel binario: su x86_64 con qemu-user (apt install qemu-user-binfmt)
+```
+
+Su un Raspberry si compila anche direttamente con `make`, come su ogni Linux.
 
 Il codice compila senza warning con `-Wall -Wextra -pedantic`.
 

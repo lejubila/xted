@@ -98,7 +98,7 @@ typedef struct {
     int on;                 /* a command runs (its pipe may be closed already) */
     char cmd[512];          /* the last command */
     char filter[512];       /* the last filter */
-    long t0;                /* when it started, monotonic ms */
+    long long t0;           /* when it started, monotonic ms */
     size_t bytes;           /* output kept so far */
     int trunc;
     int ansi;               /* inside an escape sequence we are stripping */
@@ -107,7 +107,7 @@ typedef struct {
 
 /* Mouse state kept between events (see mouse.c). */
 typedef struct {
-    long t;                 /* monotonic ms of the last press */
+    long long t;            /* monotonic ms of the last press */
     int x, y, n;            /* where it was, and how many presses in a row (1..3) */
     int drag;               /* DRAG_*: what the running drag moves */
     struct Node *node;      /* the split whose border is dragged */
@@ -196,7 +196,7 @@ typedef struct Editor {
     int jumped;             /* the key did a jump (editor_jump_mark): its start is recorded */
     int keydepth;           /* handle_key inside handle_key (a click that is a key) */
     Recent recent_list;     /* PK_RECENT: the file of each item */
-    long unsaved_at;        /* when they are looked at again (ms) */
+    long long unsaved_at;   /* when they are looked at again (ms) */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
     const char *asking;     /* the answers of the question on the message row (ask), or NULL */
@@ -214,7 +214,7 @@ typedef struct Editor {
     unsigned long scope_gen;
 
     char msg[256];
-    long msg_until;         /* monotonic ms when msg expires; 0 = sticky */
+    long long msg_until;    /* monotonic ms when msg expires; 0 = sticky */
 
     int prompt_on;
     char prompt_label[64];

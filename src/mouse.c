@@ -8,6 +8,7 @@
 #include "render.h"
 #include "run.h"
 #include "utf8.h"
+#include "util.h"
 #include "wrap.h"
 
 #include <string.h>
@@ -15,14 +16,6 @@
 
 #define MULTI_CLICK_MS 400
 #define WHEEL_LINES 3
-
-static long clock_ms(void)
-{
-    struct timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-}
 
 /* The line shown on row `row` of a pane; below the text, the last visible line. */
 static size_t line_at_row(const Buffer *b, const View *v, size_t row)
@@ -175,7 +168,7 @@ static void wheel(Editor *e, Win *w, int n)
 static int count_press(Editor *e, const MouseEv *ev)
 {
     MouseState *m = &e->mouse;
-    long now = clock_ms();
+    long long now = mono_ms();
     int same = now - m->t <= MULTI_CLICK_MS && ev->x == m->x && ev->y == m->y;
 
     m->n = same ? m->n % 3 + 1 : 1;

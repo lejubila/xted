@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "util.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -156,14 +157,6 @@ int shell_exit_code(const Job *j)
 
 /* ---- capture --------------------------------------------------------------- */
 
-static long now_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 static void drain(int fd, SBuf *to, size_t cap, int *open_flag)
 {
     char buf[4096];
@@ -184,7 +177,7 @@ int shell_capture(const char *const *argv, const char *cwd, const char *in, size
     pid_t pid;
     size_t sent = 0;
     int out_open = 1, err_open = 1, in_open = 1, timed_out = 0, st = 0;
-    long deadline = now_ms() + timeout_ms;
+    long long deadline = mono_ms() + timeout_ms;
     struct sigaction ign, old;
 
     if (pipe(pin) < 0)
@@ -228,7 +221,7 @@ int shell_capture(const char *const *argv, const char *cwd, const char *in, size
     while (out_open || err_open || in_open) {
         struct pollfd f[3];
         int n = 0, i_in = -1, i_out = -1, i_err = -1;
-        long left = deadline - now_ms();
+        long left = deadline - mono_ms();
 
         if (left <= 0) {
             timed_out = 1;

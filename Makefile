@@ -1,17 +1,24 @@
 # The modes (each compiles into its own folder, so that objects of different flags never mix):
 #   make            static with musl-gcc, when it is installed: one binary that runs on any Linux
-#                   (SPEC: under 704 KB); without musl, dynamic with the system's cc, with a note
+#                   (SPEC: under 768 KB); without musl, dynamic with the system's cc, with a note
 #   make DYNAMIC=1  dynamic, with the system's cc (or the CC given): for packages, for development
 #   make STATIC=1   static even with another CC (CC=musl-gcc is the default when installed)
 #   make SAN=1      AddressSanitizer + UBSan, dynamic with gcc (the sanitizers need glibc)
 #   make WIN=1      xted.exe for Windows 10/11, with MinGW-w64 (llvm-mingw in ~/.local/opt by
 #                   default: MINGW=dir/bin/ for another); no regular expressions
+#   make ARCH=aarch64|armv7|armv6   static Linux binary for ARM (Raspberry Pi: armv6 for Pi 1 and
+#                   Zero, armv7 for Pi 2-4 with a 32-bit system), with zig cc (ZIG=path/zig for
+#                   another one); into build/linux-<arch>/xted, ./xted stays the native one. Its
+#                   test and smoke run there too, on x86_64 through qemu-user (binfmt)
+#   make WIN=1 ARCH=arm64           xted.exe for Windows on ARM64, into build/win-arm64
 # A CC given on the command line is used as it is (dynamic, unless STATIC=1).
 LDFLAGS ?=
 MUSL    := $(shell command -v musl-gcc 2>/dev/null)
 
 ifdef WIN
 MODE     = win
+else ifdef ARCH
+MODE     = cross
 else ifdef SAN
 MODE     = san
 else ifdef DYNAMIC
@@ -29,13 +36,39 @@ endif
 
 ifeq ($(MODE),win)
 MINGW   ?= $(wildcard $(HOME)/.local/opt/llvm-mingw/bin/)
-CC       = $(MINGW)x86_64-w64-mingw32-gcc
-STRIP    = $(MINGW)x86_64-w64-mingw32-strip
-WINDRES  = $(MINGW)x86_64-w64-mingw32-windres
+ifeq ($(ARCH),arm64)
+WINT     = aarch64-w64-mingw32
+BUILD    = build/win-arm64
+else ifeq ($(ARCH:x86_64=),)
+WINT     = x86_64-w64-mingw32
+BUILD    = build/win
+else
+$(error ARCH=$(ARCH): for Windows x86_64 or arm64)
+endif
+CC       = $(MINGW)$(WINT)-gcc
+STRIP    = $(MINGW)$(WINT)-strip
+WINDRES  = $(MINGW)$(WINT)-windres
 CFLAGS  ?= -Os
 LDFLAGS += -static
 LDLIBS   = -lpthread
-BUILD    = build/win
+else ifeq ($(MODE),cross)
+ZIG     ?= $(firstword $(shell command -v zig 2>/dev/null) \
+                       $(wildcard $(HOME)/.local/opt/zig/zig))
+TARGET_aarch64 = -target aarch64-linux-musl
+TARGET_armv7   = -target arm-linux-musleabihf -mcpu=cortex_a7
+TARGET_armv6   = -target arm-linux-musleabihf -mcpu=arm1176jzf_s
+ifeq ($(TARGET_$(ARCH)),)
+$(error ARCH=$(ARCH): aarch64, armv7 or armv6 (arm64 with WIN=1))
+endif
+ifeq ($(ZIG),)
+$(error ARCH=$(ARCH) needs zig (https://ziglang.org/download/), or ZIG=path/zig)
+endif
+CC       = $(ZIG) cc $(TARGET_$(ARCH))
+CFLAGS  ?= -Os
+# the linker strips: the system's strip does not know ARM
+LDFLAGS += -static -s
+STRIP    = :
+BUILD    = build/linux-$(ARCH)
 else ifeq ($(MODE),san)
 ifeq ($(origin CC),default)
 CC       = gcc
@@ -89,7 +122,14 @@ EXTRA    = $(BUILD)/xtedw.exe
 endif
 
 
-all: $(PROG) $(EXTRA)
+ifeq ($(MODE),cross)
+# a binary of another CPU never takes the place of ./xted
+MAIN     = $(BUILD)/$(PROG)
+else
+MAIN     = $(PROG)
+endif
+
+all: $(MAIN) $(EXTRA)
 
 # ./xted is the program of the mode just built: copied each time, so that switching mode (make,
 # make DYNAMIC=1, make SAN=1) never leaves the binary of another one
@@ -142,8 +182,8 @@ test: $(BUILD)/test_core$(EXE)
 endif
 
 # the editor on a real pseudo-terminal: what is drawn and the files written (needs python3)
-smoke: $(PROG)
-	python3 tests/smoke/run.py ./$(PROG)
+smoke: $(MAIN)
+	python3 tests/smoke/run.py ./$(MAIN)
 
 clean:
 	rm -rf build $(PROG)

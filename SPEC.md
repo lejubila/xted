@@ -13,12 +13,14 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Linguaggio**: C99 con la sola libc POSIX.
 - **Zero dipendenze**: niente ncurses né librerie esterne; il terminale si controlla con termios
   e sequenze ANSI/VT100 scritte a mano.
-- **Un unico binario** sotto **704 KB** (statico con musl su Linux; `xted.exe` su Windows, con
+- **Un unico binario** sotto **768 KB** (statico con musl su Linux; `xted.exe` su Windows, con
   le API Win32 al posto di quelle POSIX e senza espressioni regolari). `tools/release.sh`
-  controlla il limite di entrambi. Fino alla 0.14 il limite era 640 KB.
+  controlla il limite di tutti. Fino alla 0.14 il limite era 640 KB, fino alla 0.16 704 KB.
+- **Architetture** delle release: Linux x86_64, aarch64, armv7 e armv6 (i Raspberry Pi; gli ARM
+  compilati con `zig cc`), Windows x86_64 e ARM64.
 - **Avvio** sotto 50 ms.
 - **Build**: un solo `Makefile`, con `gcc` o `clang`; di predefinito statico con `musl-gcc`,
-  `make DYNAMIC=1` per il dinamico, `make WIN=1` per Windows (MinGW-w64).
+  `make DYNAMIC=1` per il dinamico, `make WIN=1` per Windows (MinGW-w64), `make ARCH=…` per ARM.
 - **Nome**: `xted` (X = Unix/Linux, T = text/terminal, ED = editor), con `xt` come comando breve.
 - **Licenza**: MIT (file `LICENSE`).
 - **Scorciatoie** in stile moderno (Ctrl+S, Ctrl+C, Ctrl+V, Ctrl+Z), rimappabili.

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 void die(const char *fmt, ...)
 {
@@ -135,4 +136,17 @@ char *app_dir(const char *base)
     }
     free(old);
     return d;
+}
+
+long long mono_us(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+long long mono_ms(void)
+{
+    return mono_us() / 1000;
 }

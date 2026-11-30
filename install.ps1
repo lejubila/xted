@@ -166,11 +166,18 @@ $build = [Environment]::OSVersion.Version.Build
 if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $build -lt 17763) {
     Die "Windows 10 1809 or later is needed (its console has the VT mode xted draws with)"
 }
-$arch = $env:PROCESSOR_ARCHITECTURE
-if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+# the system's, not the one of this PowerShell: on ARM64 it can be an x64 one, emulated, and its
+# environment then says AMD64
+$arch = (Get-ItemProperty -ErrorAction SilentlyContinue -Path `
+    'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
+if (-not $arch) {
+    $arch = $env:PROCESSOR_ARCHITECTURE
+    if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
+}
 if ($arch -ne 'AMD64' -and $arch -ne 'ARM64') {
     Die "only 64-bit Windows has a ready xted.exe (this is $arch)"
 }
+$warch = if ($arch -eq 'ARM64') { 'arm64' } else { 'x86_64' }
 if ($build -lt 18362) {
     Say "note: file names outside ASCII need Windows 10 1903 or later"
 }
@@ -195,7 +202,13 @@ try {
     $sums = Join-Path $tmp 'SHA256SUMS'
     try { Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums }
     catch { Die "cannot download $base/SHA256SUMS" }
-    $line = Get-Content $sums | Where-Object { $_ -match 'windows-x86_64\.zip$' } | Select-Object -First 1
+    $line = Get-Content $sums | Where-Object { $_ -match "windows-$warch\.zip$" } |
+        Select-Object -First 1
+    # a release before 0.17 has no arm64 one: the x86_64 one runs emulated
+    if (-not $line -and $warch -eq 'arm64') {
+        $line = Get-Content $sums | Where-Object { $_ -match 'windows-x86_64\.zip$' } |
+            Select-Object -First 1
+    }
     if (-not $line) { Die "the release has no archive for Windows" }
     $want, $name = $line -split '\s+', 2
     $name = $name.TrimStart('*')

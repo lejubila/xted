@@ -1178,7 +1178,7 @@ struct SymCache {
     size_t cl_opt, cl_i;            /* its entries; the PSR-4 directory being walked */
     FScan *cl_fs;
     FScan *files_fs;                /* the walk that fills files */
-    long deadline_us;               /* scans stop here (0: no limit) */
+    long long deadline_us;             /* scans stop here (0: no limit) */
     int busy;                       /* a scan was cut short since sym_budget */
     char root[PATH_MAX];            /* the project (where vendor/ or composer.json is); "" = cwd */
     StdLib *lib[LIB_N];
@@ -1454,18 +1454,10 @@ void sym_cache_free(SymCache *c)
     free(c);
 }
 
-static long now_us(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec * 1000000L + t.tv_nsec / 1000;
-}
-
 void sym_budget(SymCache *c, long ms)
 {
     c->busy = 0;
-    c->deadline_us = ms > 0 ? now_us() + ms * 1000L : 0;
+    c->deadline_us = ms > 0 ? mono_us() + ms * 1000L : 0;
 }
 
 int sym_busy(const SymCache *c)
@@ -1480,7 +1472,7 @@ static long scan_left(const SymCache *c)
 
     if (!c->deadline_us)
         return 0;
-    l = c->deadline_us - now_us();
+    l = c->deadline_us - mono_us();
     return l > 0 ? l : -1;
 }
 
@@ -1535,7 +1527,7 @@ static SymIndex *index_of_doc(SymCache *c, Doc *d)
 {
     SymIndex *x = NULL, *nx;
     size_t i;
-    long t = now_us();
+    long long t = mono_us();
 
     for (i = 0; i < c->n; i++)
         if (c->v[i]->buf == &d->buf) {
@@ -1548,8 +1540,8 @@ static SymIndex *index_of_doc(SymCache *c, Doc *d)
     }
     nx = sym_build(&d->buf, d->syn);
     nx->buf = &d->buf;
-    nx->built_us = now_us() - t;
-    nx->last_us = now_us();
+    nx->built_us = mono_us() - t;
+    nx->last_us = mono_us();
     nx->used = ++c->tick;
     if (x) {
         nx->key = x->key;
@@ -1653,11 +1645,11 @@ static int ensure_files(SymCache *c)
     if (c->files_done)
         return 1;
     /* vendor is Composer's business (its map); walking it can take seconds */
+    /* past the deadline still one step: on a slow machine the work before it can take the
+     * whole budget, and the walk would never move */
     left = scan_left(c);
-    if (left < 0) {
-        c->busy = 1;
-        return 0;
-    }
+    if (left < 0)
+        left = 1;
     if (!c->files_fs) {
         char top[PATH_MAX];
 
@@ -3131,10 +3123,8 @@ static void load_classes(SymCache *c)
             c->cl_i++;                  /* the project's own directories, not vendor */
             continue;
         }
-        if (left < 0) {
-            c->busy = 1;
-            return;
-        }
+        if (left < 0)
+            left = 1;                   /* still one step, as in ensure_files */
         if (!c->cl_fs) {
             char top[PATH_MAX];
 
@@ -3194,7 +3184,7 @@ int sym_class_fq(SymCache *c, Doc *cur, const char *name, char *out, size_t n)
     size_t i, nl = strlen(name), best_len = 0;
     const char *best = NULL;
     int best_rank = -1;
-    long saved = c->deadline_us;
+    long long saved = c->deadline_us;
 
     if (!nl)
         return 0;
@@ -3303,7 +3293,6 @@ int sym_members(SymCache *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t y,
 /* ---- the packages of a Go module ---------------------------------------- */
 
 #define GO_DIRS 600                 /* folders of the module looked at */
-
 
 /* The folder of cur and, if a go.mod is above it, the module's root and its name. */
 static int go_module(SymCache *c, const Doc *cur, char *curdir)
@@ -5630,7 +5619,7 @@ int sym_project_class(SymCache *c, Doc *const *docs, size_t ndocs, Doc *cur, con
                       size_t n)
 {
     ClassSpec k;
-    long saved = c->deadline_us;
+    long long saved = c->deadline_us;
 
     k.name = name;
     k.out = out;
@@ -5664,7 +5653,7 @@ int sym_cs_using_known(SymCache *c, Doc *cur, const char *wanted)
     set_root(c, x->key);
     {
         /* asked once, when a name is accepted: the whole walk, whatever the budget */
-        long saved = c->deadline_us;
+        long long saved = c->deadline_us;
         size_t k;
 
         c->deadline_us = 0;
@@ -6868,7 +6857,6 @@ void sym_scope_at(SymCache *c, Doc *cur, size_t y, char *out, size_t cap)
     if (best)
         qualified(cur, x, best, out, cap);
 }
-
 
 /* ---- the variables of the project's .env files ------------------------------ */
 

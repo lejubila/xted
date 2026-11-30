@@ -134,17 +134,9 @@ void files_scan_free(FScan *s)
     free(s);
 }
 
-static long mono_us(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec * 1000000L + t.tv_nsec / 1000;
-}
-
 int files_scan_step(FScan *s, void (*add)(const char *rel, void *ctx), void *ctx, long budget_us)
 {
-    long end = budget_us > 0 ? mono_us() + budget_us : 0;
+    long long end = budget_us > 0 ? mono_us() + budget_us : 0;
 
     while (s->ns > 0) {
         Dirf *f = &s->st[s->ns - 1];

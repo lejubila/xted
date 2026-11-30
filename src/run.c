@@ -13,14 +13,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static long now_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 /* ---- the output document ---------------------------------------------------- */
 
 static Doc *out_doc(Editor *e)
@@ -182,7 +174,7 @@ static void out_clear(Editor *e)
 static void finish(Editor *e)
 {
     Run *r = &e->run;
-    long ms = now_ms() - r->t0;
+    long ms = mono_ms() - r->t0;
     int code = shell_exit_code(&r->job);
     char line[96];
 
@@ -265,7 +257,7 @@ void run_command(Editor *e, const char *cmd)
         return;
     }
     r->on = 1;
-    r->t0 = now_ms();
+    r->t0 = mono_ms();
     run_append(e, header, strlen(header));
     editor_set_msg(e, 0, tr("Running: %s (Shift+F5 stops)"), cmd);
 }

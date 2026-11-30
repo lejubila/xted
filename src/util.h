@@ -18,6 +18,10 @@ char *xstrndup(const char *s, size_t n);
 /* base + "/xted" (malloc'ed). The folder used to be called "ked": if only that one exists, it
  * is the one returned, so that configuration and sessions made before the rename stay in use. */
 char *app_dir(const char *base);
+/* Monotonic clock in milliseconds and microseconds: long long, as a 32-bit long overflows
+ * (in microseconds after 36 minutes of uptime). */
+long long mono_ms(void);
+long long mono_us(void);
 
 /* Growable byte string. Not NUL-terminated. */
 typedef struct {

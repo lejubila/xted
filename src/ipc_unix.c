@@ -2,6 +2,7 @@
  * only), else in /tmp/xted-<uid>, made 0700 and checked to be ours. */
 
 #include "ipc.h"
+#include "util.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -49,14 +50,6 @@ static int address(struct sockaddr_un *a)
     return n > 0 && (size_t)n < sizeof a->sun_path;
 }
 
-static long now_ms(void)
-{
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 /* Waits up to ms for fd to be ready for events; 1 when it is. */
 static int wait_fd(int fd, short events, long ms)
 {
@@ -71,12 +64,12 @@ static int wait_fd(int fd, short events, long ms)
     return r > 0;
 }
 
-static int write_all(int fd, const char *s, size_t n, long deadline)
+static int write_all(int fd, const char *s, size_t n, long long deadline)
 {
     while (n > 0) {
         ssize_t w;
 
-        if (!wait_fd(fd, POLLOUT, deadline - now_ms()))
+        if (!wait_fd(fd, POLLOUT, deadline - mono_ms()))
             return -1;
         w = write(fd, s, n);
         if (w < 0 && errno == EINTR)
@@ -107,7 +100,7 @@ int ipc_send(const IpcFile *f, size_t n)
 {
     struct sockaddr_un a;
     SBuf req = SBUF_INIT;
-    long deadline = now_ms() + SEND_TIMEOUT_MS;
+    long long deadline = mono_ms() + SEND_TIMEOUT_MS;
     char ans[8];
     size_t got = 0;
     int fd, ok = 0;
@@ -116,7 +109,7 @@ int ipc_send(const IpcFile *f, size_t n)
         return 0;
     ipc_request(&req, f, n);
     if (write_all(fd, req.p, req.len, deadline) == 0) {
-        while (got < 3 && wait_fd(fd, POLLIN, deadline - now_ms())) {
+        while (got < 3 && wait_fd(fd, POLLIN, deadline - mono_ms())) {
             ssize_t r = read(fd, ans + got, sizeof ans - 1 - got);
 
             if (r < 0 && errno == EINTR)
@@ -172,10 +165,10 @@ intptr_t ipc_listen(void)
 static void serve_one(int c)
 {
     SBuf b = SBUF_INIT;
-    long deadline = now_ms() + SERVE_TIMEOUT_MS;
+    long long deadline = mono_ms() + SERVE_TIMEOUT_MS;
     char buf[4096];
 
-    while (b.len < MAX_REQUEST && !ipc_complete(b.p, b.len) && wait_fd(c, POLLIN, deadline - now_ms())) {
+    while (b.len < MAX_REQUEST && !ipc_complete(b.p, b.len) && wait_fd(c, POLLIN, deadline - mono_ms())) {
         ssize_t r = read(c, buf, sizeof buf);
 
         if (r < 0 && errno == EINTR)
@@ -186,7 +179,7 @@ static void serve_one(int c)
     }
     if (b.p && ipc_complete(b.p, b.len)) {
         ipc_queue(b.p, b.len);
-        write_all(c, "ok\n", 3, now_ms() + SERVE_TIMEOUT_MS);
+        write_all(c, "ok\n", 3, mono_ms() + SERVE_TIMEOUT_MS);
     }
     sbuf_free(&b);
 }
