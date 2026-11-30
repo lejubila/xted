@@ -49,6 +49,8 @@ void menu_item_name(const Editor *e, int cmd, char *out, size_t n);
 
 /* Opens menu m (an index of the table) with its first usable item chosen; -1 closes. */
 void menu_open(Editor *e, int m);
+/* The menu F10 opens: the one of the item run last (File before any). */
+int menu_last(const Editor *e);
 /* A key while a menu is open. */
 void menu_key(Editor *e, Key k);
 /* A mouse event on the bar or while a menu is open. Returns 0 if it is not for the menu. */

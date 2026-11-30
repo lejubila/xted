@@ -97,6 +97,8 @@ Git markers on	Indicatori Git attivi
 Git markers refreshed	Indicatori Git aggiornati
 Go to definition	Vai alla definizione
 Go to line	Vai alla riga
+Start of file	Inizio del file
+End of file	Fine del file
 Go to line[:column]: 	Vai a riga[:colonna]: 
 Go to symbol	Vai al simbolo
 Help	Guida

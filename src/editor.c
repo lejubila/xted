@@ -4055,6 +4055,17 @@ void editor_cmd_match(Editor *e)
     }
 }
 
+static void file_edge(Editor *e, int end)
+{
+    editor_jump_mark(e);
+    e->sel_on = 0;
+    e->cy = end ? e->buf->nlines - 1 : 0;
+    e->cx = end ? cur_line(e)->len : 0;
+}
+
+void editor_cmd_file_start(Editor *e) { file_edge(e, 0); }
+void editor_cmd_file_end(Editor *e) { file_edge(e, 1); }
+
 /* ---- indentation commands ---------------------------------------------- */
 
 /* The user chose the style: it wins over the configuration, .editorconfig and the file. */
@@ -4714,7 +4725,7 @@ void editor_cmd_toggle_menubar(Editor *e)
 
 void editor_cmd_menu(Editor *e)
 {
-    menu_open(e, e->menu.open >= 0 ? -1 : 0);
+    menu_open(e, e->menu.open >= 0 ? -1 : menu_last(e));
 }
 
 void editor_cmd_toggle_scope(Editor *e)

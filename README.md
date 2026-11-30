@@ -251,8 +251,9 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
   un file JSON…) e le impostazioni hanno ✓ quando sono attive: cambiandone una il menu resta
   aperto. Col mouse un clic su un titolo apre il menu (un altro clic lo chiude, un clic fuori pure)
   e un clic su una voce la esegue; si può anche premere sul titolo e rilasciare sulla voce. Da
-  tastiera `F10` apre File, `←`/`→` cambiano menu, `↑`/`↓` scelgono, una lettera porta alla voce
-  che inizia così, `Invio` esegue ed `Esc` chiude. A destra i pulsanti `◄` `►` (indietro e avanti
+  tastiera `F10` apre il menu usato per ultimo (all'inizio File), `←`/`→` cambiano menu, `↑`/`↓`
+  scelgono, una lettera porta alla voce che inizia così, `Invio` esegue ed `Esc` chiude. Ogni menu
+  si riapre, da tastiera o col mouse, sulla voce eseguita per ultima, se ora si può usare. A destra i pulsanti `◄` `►` (indietro e avanti
   nella cronologia dei salti), Salva (in evidenza con modifiche da salvare), Annulla, Ripeti e
   Cerca; in un terminale stretto spariscono per primi i pulsanti, poi i menu in fondo (che
   restano raggiungibili con le frecce), e sotto le 10 righe la barra non c'è. «Barra dei menu»
@@ -411,11 +412,14 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   Esc = fine»), anche limitata alla selezione.
 - **Cerca nei file** (`Alt+F`): elenco di risultati navigabile.
 - **Vai alla riga** (`Ctrl+G`) e alla colonna.
+- **Inizio e fine del file** (`Ctrl+Home`, `Ctrl+Fine`; con `Maiusc` selezionano): sono anche
+  comandi del menu Cerca e della palette, rimappabili in `[keys]` (`file_start`, `file_end`) per
+  un terminale che non distingue `Ctrl+Home` da `Home`, come PuTTY.
 - **Cronologia dei salti**: `Alt+Shift+Sinistra` torna al punto da cui si è saltato e
-  `Alt+Shift+Destra` va di nuovo avanti, come in un browser. Sono salti Ctrl+T, F12, Ctrl+G, una
-  ricerca che finisce altrove, F3, i risultati di «Cerca nei file», F8, la parentesi
-  corrispondente e il passaggio a un altro file; frecce, pagine e clic nel testo no. Al più 100
-  posti, per la sessione.
+  `Alt+Shift+Destra` va di nuovo avanti, come in un browser. Sono salti Ctrl+T, F12, Ctrl+G,
+  Ctrl+Home e Ctrl+Fine, una ricerca che finisce altrove, F3, i risultati di «Cerca nei file»,
+  F8, la parentesi corrispondente e il passaggio a un altro file; frecce, pagine e clic nel testo
+  no. Al più 100 posti, per la sessione.
 - **Vai al simbolo** (`Ctrl+T`): elenco filtrabile di classi, funzioni, metodi, proprietà e
   costanti del file, con tipo, nome, parametri e riga in colonne; Invio porta il cursore sul
   nome. Parte dalla definizione sopra il cursore.
@@ -677,6 +681,7 @@ accanto ai comandi nella palette. Quelle predefinite:
 | `F3` · `Alt+N` | Occorrenza successiva |
 | `Shift+F3` · `Alt+P` | Occorrenza precedente |
 | `Ctrl+G` | Vai alla riga |
+| `Ctrl+Home` · `Ctrl+Fine` | Inizio e fine del file |
 | `Ctrl+T` | Vai al simbolo |
 | `F12` · `Ctrl+clic` | Vai alla definizione |
 | `Alt+M` | Parentesi corrispondente |

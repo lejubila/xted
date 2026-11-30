@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* the menus that remember their last item: Editor.menu.run */
+#define MENU_RUN ((int)(sizeof ((Editor *)0)->menu.run / sizeof (int)))
+
 /* The menus: the ids of their commands, "-" between two sections. Every command of commands[]
  * is in one of them (tests/test_core.c checks it), but F10 itself. */
 static const char *const m_file[] = {
@@ -24,7 +27,8 @@ static const char *const m_select[] = {
     "cursor_next", "cursor_all", NULL
 };
 static const char *const m_search[] = {
-    "find", "replace", "find_files", "find_next", "find_prev", "-", "goto_line", "symbols",
+    "find", "replace", "find_files", "find_next", "find_prev", "-", "goto_line", "file_start",
+    "file_end", "symbols",
     "goto_tag", "match", "-", "jump_back", "jump_forward", NULL
 };
 static const char *const m_view[] = {
@@ -304,12 +308,24 @@ void menu_open(Editor *e, int m)
     e->menu.top = 0;
     e->menu.sel = -1;
     if (m >= 0 && menu_drop_layout(e, &d)) {
+        int i, cmd = m < MENU_RUN ? e->menu.run[m] - 1 : -1;
+
         e->menu.sel = next_item(e, &d, -1, 1);
+        for (i = 0; cmd >= 0 && i < d.n; i++)
+            if (d.cmd[i] == cmd && menu_enabled(e, cmd))
+                e->menu.sel = i;        /* the item chosen last time, while it can be used */
         if (e->menu.sel >= 0)
             keep_shown(e, &d);
     }
     if (was != menu_bar_shown(e))
         editor_relayout(e);             /* F10 with the bar off shows it while a menu is open */
+}
+
+int menu_last(const Editor *e)
+{
+    int m = e->menu.last;
+
+    return m < 0 || m >= menu_count() || (m == M_MARKDOWN && !is_markdown(e)) ? 0 : m;
 }
 
 /* The menu beside the open one (dir -1 or 1), also one that the bar has no room for. */
@@ -333,6 +349,10 @@ static void run_item(Editor *e, const MenuDrop *d, int i)
 
     if (cmd < 0 || !menu_enabled(e, cmd))
         return;
+    if (m < MENU_RUN) {
+        e->menu.run[m] = cmd + 1;
+        e->menu.last = m;
+    }
     menu_open(e, -1);
     k.code = KEY_CMD;
     k.mods = cmd;

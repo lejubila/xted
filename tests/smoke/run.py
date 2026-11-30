@@ -320,7 +320,7 @@ def menu_bar():
     click(top().index("Edit") + 3, undo + 1)
     check("a click on an item runs it", r.screen().lines()[1] == "uno" and
           "Paste previous" not in text(), text())
-    r.type("\x1b[21~", RIGHT, RIGHT, RIGHT, RIGHT, "l", ENTER)    # F10, View, Line numbers
+    r.type("\x1b[21~", RIGHT, RIGHT, RIGHT, "l", ENTER)  # F10 (Edit, used last), View, Line numbers
     lines = r.screen().lines()
     check("F10 and the arrows; a setting switched keeps the menu open",
           lines[1].lstrip().startswith("1 uno") and "Line numbers" in text(), text())
@@ -332,8 +332,8 @@ def menu_bar():
     r.type(ESC)
     check("the bar can be turned off", r.screen().lines()[0].lstrip().startswith("1 uno"), text())
     r.type("\x1b[21~")
-    check("F10 shows it while a menu is open", top().startswith("  File") and
-          "New file" in text(), text())
+    check("F10 shows it while a menu is open, the menu of the item run last",
+          top().startswith("  File") and "Menu bar" in text() and "New file" not in text(), text())
     r.type(ESC)
     quit_(r, discard=True)
     # the list has a background of its own: not the text's, the browser's or the chosen row's
@@ -356,6 +356,25 @@ def menu_bar():
     check("with the dark theme the bar has a background of its own, no faint",
           s.back[0][3] is not None and b"\x1b[7;2m" not in r.since(0), str(s.back[0][:4]))
     quit_(r, discard=True)
+    b.close()
+
+
+@scenario
+def file_start_end():
+    b = Box()
+    b.write("a.txt", "".join("riga %d\n" % i for i in range(1, 41)))
+    b.write(".cfg/xted/config", "[keys]\nalt+shift+e = file_end\n")
+    r = b.run(["a.txt"])
+    status = lambda: r.screen().lines()[-2]
+    r.type("\x1b[1;5F")                    # Ctrl+End
+    check("Ctrl+End goes to the end of the file", "Ln 40," in status(), status())
+    r.type(alt("x"), "Start of file", ENTER)
+    check("the palette has Start of file", "Ln 1," in status(), status())
+    r.type("\x1b[1;4D")                    # Alt+Shift+Left
+    check("it is a jump: back goes to the end again", "Ln 40," in status(), status())
+    r.type("\x1b[1;5H", "\x1bE")            # Ctrl+Home, then the key of [keys]
+    check("file_end takes another key in [keys]", "Ln 40," in status(), status())
+    quit_(r)
     b.close()
 
 

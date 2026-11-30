@@ -183,6 +183,13 @@ go to the previous one.
 .B Ctrl+G
 Go to a line (and column).
 .TP
+.BR Ctrl+Home ", " Ctrl+End
+Start and end of the file (with Shift they select). Also commands
+.RB ( file_start ", " file_end )
+of the Search menu, to be given other keys in
+.B [keys]
+where the terminal does not tell them from Home and End (PuTTY).
+.TP
 .B Ctrl+T
 Go to a symbol: classes, functions, methods, properties and constants of the file.
 .TP
@@ -282,6 +289,7 @@ Command palette.
 .TP
 .B F10
 The menu bar: File, Edit, Selection, Search, View, Tools, Markdown, Options, Help.
+It opens the menu used last, and each menu opens on the item run last.
 Left and Right change menu, Up and Down choose, a letter goes to an item, Enter runs it, Esc
 closes. With the mouse a click on a title opens its menu and a click on an item runs it; the
 buttons on the right go back and forward in the history of the jumps, save, undo, redo and find.

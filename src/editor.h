@@ -163,8 +163,12 @@ typedef struct Editor {
     int rows, cols;         /* terminal size */
     int text_x, text_y;     /* top-left of the pane area (right of the sidebar, below the tab bar) */
     int menu_y, tab_y;      /* rows of the menu bar and of the tab bar, -1 when not shown */
-    struct { int open, sel, top; } menu;    /* the open menu (menu.c): open -1 for none; its
-                                             * chosen item and the first one shown */
+    struct {
+        int open, sel, top;     /* the open menu (menu.c): -1 for none; its chosen item and the
+                                 * first one shown */
+        int last;               /* the menu of the item run last: F10 opens it */
+        int run[16];            /* per menu, the command run last + 1 (0: none): chosen again */
+    } menu;
     int sidebar_w;          /* columns taken by the browser (0 when hidden) */
     int sidebar_cols;       /* its width when shown */
     int tabw;
@@ -305,6 +309,10 @@ void editor_cmd_next_win(Editor *e);
 void editor_cmd_prev_win(Editor *e);
 void editor_cmd_toggle_tree(Editor *e);
 void editor_cmd_match(Editor *e);
+/* Ctrl+Home, Ctrl+End: commands, so that a terminal that does not tell them from Home and End
+ * (PuTTY) can have other keys in [keys]; with Shift they stay movements that select. */
+void editor_cmd_file_start(Editor *e);
+void editor_cmd_file_end(Editor *e);
 void editor_cmd_theme(Editor *e);
 void editor_cmd_colors(Editor *e);
 void editor_cmd_glyphs(Editor *e);

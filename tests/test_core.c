@@ -1813,9 +1813,15 @@ static void test_menu(void)
     CHECK(e.menu.open == 2 && e.menu.sel == menu_find(&e, "select_all"));
     kkey(&e, KEY_ENTER, 0);
     CHECK(e.menu.open == -1 && e.sel_on && e.cy == 2);
+    /* F10 opens the menu used last, on the item run last */
     kkey(&e, KEY_F10, 0);
-    for (i = 0; i < 4; i++)
-        kkey(&e, KEY_RIGHT, 0);
+    CHECK(e.menu.open == 2 && e.menu.sel == menu_find(&e, "select_all"));
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_ESC, 0);
+    kkey(&e, KEY_F10, 0);                           /* only moving does not count */
+    CHECK(e.menu.open == 2 && e.menu.sel == menu_find(&e, "select_all"));
+    kkey(&e, KEY_RIGHT, 0);
+    kkey(&e, KEY_RIGHT, 0);
     CHECK(e.menu.open == 4);
     e.menu.sel = menu_find(&e, "toggle_numbers");
     n = e.doc->numbers;
@@ -1837,6 +1843,7 @@ static void test_menu(void)
     menu_click(&e, b.x0[2], 0);
     CHECK(e.menu.open == -1);
     menu_click(&e, b.x0[2], 0);
+    CHECK(e.menu.sel == menu_find(&e, "select_all"));   /* also opened with the mouse */
     menu_drop_layout(&e, &d);
     menu_click(&e, d.x + 2, d.y + menu_find(&e, "select_all"));
     CHECK(e.menu.open == -1 && e.sel_on);
@@ -1861,7 +1868,7 @@ static void test_menu(void)
     kkey(&e, KEY_CMD, command_by_id("toggle_menubar"));
     CHECK(e.cfg.menubar == 0 && e.menu_y == -1 && e.text_y == 0);
     kkey(&e, KEY_F10, 0);
-    CHECK(e.menu.open == 0 && e.menu_y == 0 && e.text_y == 1);
+    CHECK(e.menu.open == 2 && e.menu_y == 0 && e.text_y == 1);
     kkey(&e, KEY_F10, 0);
     CHECK(e.menu.open == -1 && e.menu_y == -1);
     /* a small screen has no bar */
