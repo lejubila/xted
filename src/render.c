@@ -155,14 +155,10 @@ enum { BAR_ON, BAR_DIM, BAR_LIFT };
 
 /* A bar: the text colour as background with the background colour as text (the look of reverse
  * video), dimmer for an inactive one, and BAR_LIFT for the active tab: the text area's colours. */
-static void bar(SBuf *o, const Editor *e, int mode)
+static void bar_rgb(SBuf *o, const Editor *e, int mode)
 {
     const Theme *t = e->theme;
 
-    if (!themed(e)) {
-        sbuf_adds(o, mode == BAR_ON ? "\x1b[7m" : mode == BAR_DIM ? "\x1b[7;2m" : "\x1b[27;1m");
-        return;
-    }
     sbuf_adds(o, "\x1b[22m");
     if (mode == BAR_LIFT) {
         theme_bg(o, e->color_depth, t->bg);
@@ -172,6 +168,14 @@ static void bar(SBuf *o, const Editor *e, int mode)
         theme_bg(o, e->color_depth, mode == BAR_ON ? t->fg : mix_rgb(t->fg, t->bg, 55));
         theme_fg(o, e->color_depth, t->bg);
     }
+}
+
+static void bar(SBuf *o, const Editor *e, int mode)
+{
+    if (!themed(e))
+        sbuf_adds(o, mode == BAR_ON ? "\x1b[7m" : mode == BAR_DIM ? "\x1b[7;2m" : "\x1b[27;1m");
+    else
+        bar_rgb(o, e, mode);
 }
 
 /* Back to the text colour after a coloured word. */
@@ -1955,10 +1959,20 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
 
 /* ---- the menu bar ------------------------------------------------------------------ */
 
+/* The menu bar has its colours with any theme, also one with the terminal's background (dark):
+ * reverse video with faint (SGR 2), as the other bars have there, is shown by PuTTY as italic. */
+static void mbar(SBuf *o, const Editor *e, int mode)
+{
+    if (e->color_depth != COLOR_NONE)
+        bar_rgb(o, e, mode);
+    else
+        bar(o, e, mode);
+}
+
 /* Greyed text on the colours just set: a dimmer foreground. */
 static void grey(SBuf *o, const Editor *e, Rgb fg, Rgb bg)
 {
-    if (themed(e))
+    if (e->color_depth != COLOR_NONE)
         theme_fg(o, e->color_depth, mix_rgb(fg, bg, 45));
     else
         sbuf_adds(o, "\x1b[2m");
@@ -1972,19 +1986,19 @@ static void menubar_row(SBuf *o, const Editor *e)
     int i, x = 1;
 
     menu_bar_layout(e, &b);
-    bar(o, e, BAR_DIM);
+    mbar(o, e, BAR_DIM);
     sbuf_adds(o, " ");
     for (i = 0; i < b.n; i++) {
         const char *s = menu_title(b.menu[i]);
 
         spaces(o, (size_t)(b.x0[i] - x));
         if (b.menu[i] == e->menu.open)
-            bar(o, e, BAR_LIFT);
+            mbar(o, e, BAR_LIFT);
         sbuf_adds(o, " ");
         sbuf_adds(o, s);
         sbuf_adds(o, " ");
         if (b.menu[i] == e->menu.open)
-            bar(o, e, BAR_DIM);
+            mbar(o, e, BAR_DIM);
         x = b.x1[i];
     }
     for (i = 0; i < b.nb; i++) {
@@ -1994,14 +2008,14 @@ static void menubar_row(SBuf *o, const Editor *e)
 
         spaces(o, (size_t)(b.bx0[i] - x));
         if (hot)
-            bar(o, e, BAR_LIFT);        /* unsaved changes: Save stands out */
+            mbar(o, e, BAR_LIFT);        /* unsaved changes: Save stands out */
         else if (!on)
             grey(o, e, t->bg, dim);
         sbuf_adds(o, " ");
         sbuf_adds(o, b.label[i]);
         sbuf_adds(o, " ");
         if (hot || !on)
-            bar(o, e, BAR_DIM);
+            mbar(o, e, BAR_DIM);
         x = b.bx1[i];
     }
     spaces(o, (size_t)(e->cols > x ? e->cols - x : 0));

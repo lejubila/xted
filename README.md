@@ -252,9 +252,9 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
   aperto. Col mouse un clic su un titolo apre il menu (un altro clic lo chiude, un clic fuori pure)
   e un clic su una voce la esegue; si può anche premere sul titolo e rilasciare sulla voce. Da
   tastiera `F10` apre File, `←`/`→` cambiano menu, `↑`/`↓` scelgono, una lettera porta alla voce
-  che inizia così, `Invio` esegue ed `Esc` chiude. A destra i pulsanti `◀` `▶` (indietro e avanti
-  nella cronologia dei salti), Salva (in evidenza con modifiche da salvare), `↶` `↷` (annulla e
-  ripeti) e Cerca; in un terminale stretto spariscono per primi i pulsanti, poi i menu in fondo (che
+  che inizia così, `Invio` esegue ed `Esc` chiude. A destra i pulsanti `◄` `►` (indietro e avanti
+  nella cronologia dei salti), Salva (in evidenza con modifiche da salvare), Annulla, Ripeti e
+  Cerca; in un terminale stretto spariscono per primi i pulsanti, poi i menu in fondo (che
   restano raggiungibili con le frecce), e sotto le 10 righe la barra non c'è. «Barra dei menu»
   nelle Opzioni o `menubar = off` nel `config` la nasconde: `F10` la mostra finché un menu è
   aperto.

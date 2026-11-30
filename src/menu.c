@@ -117,16 +117,18 @@ static int cols_of(const char *s)
 
 static const char *button_label(const Editor *e, const char *id)
 {
-    int u = e->glyphs == GLYPHS_UNICODE, w = e->glyphs == GLYPHS_WINDOWS;
+    /* ◄ ► are in the fonts of Windows and PuTTY, and have no emoji form (◀ ▶ have one, two
+     * cells wide in Windows Terminal); for undo and redo those fonts have no symbol: words */
+    int u = e->glyphs != GLYPHS_ASCII;
 
     if (strcmp(id, "jump_back") == 0)
-        return u ? "\xe2\x97\x80" : w ? "\xe2\x97\x84" : "<";       /* ◀ ◄ */
+        return u ? "\xe2\x97\x84" : "<";
     if (strcmp(id, "jump_forward") == 0)
-        return u ? "\xe2\x96\xb6" : w ? "\xe2\x96\xba" : ">";       /* ▶ ► */
+        return u ? "\xe2\x96\xba" : ">";
     if (strcmp(id, "undo") == 0)
-        return u ? "\xe2\x86\xb6" : tr("Undo");                      /* ↶ */
+        return tr("Undo");
     if (strcmp(id, "redo") == 0)
-        return u ? "\xe2\x86\xb7" : tr("Redo");                      /* ↷ */
+        return tr("Redo");
     if (strcmp(id, "save") == 0)
         return tr("Save");
     return tr("Find");

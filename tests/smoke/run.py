@@ -314,7 +314,7 @@ def menu_bar():
     click = lambda x, y: r.type("\x1b[<0;%d;%dM" % (x, y), "\x1b[<0;%d;%dm" % (x, y))
     r.type("x")
     click(top().index("Edit") + 1, 1)
-    undo = next(i for i, l in enumerate(r.screen().lines()) if "Undo" in l)
+    undo = next(i for i, l in enumerate(r.screen().lines()) if i > 0 and "Undo" in l)
     check("a click on a title opens its menu", "Ctrl+Z" in r.screen().lines()[undo] and
           "Paste" in text(), text())
     click(top().index("Edit") + 3, undo + 1)
@@ -347,6 +347,14 @@ def menu_bar():
     check("the menu's background differs from the text, the browser and the chosen item",
           None not in backs and len(set(backs)) == 4, str(backs))
     r.type(ESC)
+    quit_(r, discard=True)
+    # a theme with the terminal's background (dark): the bar has colours too, not reverse video
+    # with faint, which PuTTY shows as italic
+    b.write(".cfg/xted/config", "menubar = on\ntheme = dark\n")
+    r = b.run(["a.txt"], cols=100, env={"COLORTERM": "truecolor"})
+    s = r.screen()
+    check("with the dark theme the bar has a background of its own, no faint",
+          s.back[0][3] is not None and b"\x1b[7;2m" not in r.since(0), str(s.back[0][:4]))
     quit_(r, discard=True)
     b.close()
 
