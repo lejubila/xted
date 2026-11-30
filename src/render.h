@@ -18,6 +18,8 @@ void render_invalidate(Render *r);
 size_t render_tab_at(const struct Editor *e, int x);
 /* Rows taken by the picker, query line included. */
 int render_picker_height(const struct Editor *e);
+/* Whether the name of entry i of the file browser is shortened (with "…") on screen. */
+int render_tree_cut(const struct Editor *e, size_t i);
 /* Draws the editor state with a single write(); no-op if nothing changed. */
 void render_frame(Render *r, const struct Editor *e);
 

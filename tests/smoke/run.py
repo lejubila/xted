@@ -398,6 +398,32 @@ def select_to_line_edges():
 
 
 @scenario
+def browser_long_names():
+    b = Box()
+    long = "un_nome_di_file_molto_lungo_per_il_browser.php"
+    b.write("src/" + long, "x\n")
+    b.write("src/a.txt", "x\n")
+    r = b.run(["src/a.txt"], cols=100)
+    text = lambda: "\n".join(r.screen().lines())
+    r.type(ctrl("b"), 0.4)
+    y = next(i for i, l in enumerate(r.screen().lines()) if l[:28].strip().endswith("src"))
+    r.type("\x1b[<0;5;%dM" % (y + 1), "\x1b[<0;5;%dm" % (y + 1))   # a click opens src
+    side = [l[:28] for l in r.screen().lines()]
+    row = next((l for l in side if l.lstrip().startswith("un_nome")), "")
+    check("a long name keeps its start and its extension, with \u2026 between",
+          "\u2026" in row and row.rstrip().endswith(".php"), text())
+    check("one column of indentation a level",
+          any(l.startswith("    a.txt") for l in side), text())
+    r.type(DOWN, DOWN)                      # a.txt, then the long one
+    check("its whole name in the message row when it is chosen", long in r.screen().lines()[-1],
+          text())
+    r.type(UP)
+    check("the name goes away on another entry", long not in r.screen().lines()[-1], text())
+    quit_(r)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

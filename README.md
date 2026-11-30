@@ -301,7 +301,10 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   cartella, `F2` rinomina (anche spostando, con un percorso; i buffer aperti seguono il file),
   `Canc` elimina un file o una cartella vuota dopo una domanda (il buffer di un file eliminato
   resta, come non salvato). Rilegge le cartelle quando viene mostrato e quando la finestra del
-  terminale torna in primo piano, tenendo aperte quelle che lo erano.
+  terminale torna in primo piano, tenendo aperte quelle che lo erano. Un nome più largo della
+  colonna perde la parte centrale (`un_nome_di_f…browser.php`: restano l'inizio e l'estensione) e,
+  quando lo si sceglie, compare intero nella riga dei messaggi; le cartelle annidate rientrano di
+  una colonna per livello.
 - **Split** orizzontali e verticali, anche dello stesso file; i bordi si ridimensionano con
   il mouse o con la modalità ridimensionamento (`Alt+E`).
 - **Salvataggio** atomico (file temporaneo e `rename`) che conserva i permessi; salva, salva

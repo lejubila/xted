@@ -216,6 +216,7 @@ typedef struct Editor {
     const Doc *scope_doc;   /* where it was computed; NULL to do it again */
     size_t scope_y;
     unsigned long scope_gen;
+    size_t tree_said;       /* entry of the browser + 1 whose shortened name was last shown */
 
     char msg[256];
     long long msg_until;    /* monotonic ms when msg expires; 0 = sticky */

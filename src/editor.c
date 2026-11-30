@@ -824,6 +824,21 @@ static void prepare_frame(Editor *e)
                         win_wrap_w(w[i]));
         syn_update(d->syn, &d->buf, w[i]->view.rowoff + th);
     }
+    /* a name the browser shortens: whole in the message row, once it is chosen */
+    if (e->sidebar_on && e->sidebar_focus && e->tree_ready && e->tree.sel < e->tree.n) {
+        if (e->tree_said != e->tree.sel + 1) {
+            size_t was = e->tree_said;
+
+            /* the name of the entry left goes away, not another message */
+            if (was > 0 && was <= e->tree.n && strcmp(e->msg, e->tree.e[was - 1].name) == 0)
+                e->msg[0] = '\0';
+            e->tree_said = e->tree.sel + 1;
+            if (render_tree_cut(e, e->tree.sel))
+                editor_set_msg(e, MSG_TTL_MS, "%s", e->tree.e[e->tree.sel].name);
+        }
+    } else {
+        e->tree_said = 0;
+    }
     e->match_on = syn_match_bracket(e->doc->syn, e->buf, e->cy, e->cx,
                                     &e->by, &e->bx, &e->my, &e->mx);
     /* the call the cursor is in: its signature goes to the status bar */

@@ -133,6 +133,46 @@ static size_t fit_tail(SBuf *o, const char *s, size_t len, size_t maxcols)
     return 1 + fit_cols(o, s + start, len - start, maxcols - 1);
 }
 
+static size_t name_cols(const char *s, size_t len)
+{
+    size_t i = 0, w = 0;
+
+    while (i < len) {
+        uint32_t cp;
+
+        i += (size_t)utf8_decode(s + i, len - i, &cp);
+        w += (size_t)((cp < 0x20 || (cp >= 0x7F && cp < 0xA0)) ? 1 : cp_width(cp));
+    }
+    return w;
+}
+
+/* Like fit_cols, but when s does not fit it keeps its start and its end, with a "…" (or "~")
+ * between: in a file name the end has the extension. */
+static size_t fit_mid(SBuf *o, const char *s, size_t len, size_t maxcols, int ascii)
+{
+    size_t width = name_cols(s, len), head, tail, start = 0;
+    const char *dot = strrchr(s, '.');
+
+    if (width <= maxcols || maxcols < 3)
+        return fit_cols(o, s, len, maxcols);
+    tail = (maxcols - 1) / 2;
+    if (dot && dot > s) {
+        size_t ext = name_cols(dot, len - (size_t)(dot - s));
+
+        if (ext > tail && ext + 2 <= maxcols)
+            tail = ext;             /* the whole extension, if a letter of the start stays */
+    }
+    head = fit_cols(o, s, len, maxcols - 1 - tail);
+    sbuf_adds(o, ascii ? "~" : "\xe2\x80\xa6");
+    while (width > tail && start < len) {
+        uint32_t cp;
+
+        start += (size_t)utf8_decode(s + start, len - start, &cp);
+        width -= (size_t)((cp < 0x20 || (cp >= 0x7F && cp < 0xA0)) ? 1 : cp_width(cp));
+    }
+    return head + 1 + fit_cols(o, s + start, len - start, maxcols - 1 - head);
+}
+
 /* The chrome (bars, lists) in the theme's own colours, so that it does not depend on the
  * terminal's defaults: reverse video on a terminal whose colours do not match the theme gives
  * bars that vanish into the text area. Without a theme background it stays reverse video. */
@@ -994,6 +1034,27 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     sbuf_free(&right);
 }
 
+/* Indentation and arrow of a row of the browser: one column a level, at most half of it. */
+static size_t tree_lead(const TreeEntry *en, size_t w)
+{
+    size_t ind = (size_t)en->depth;
+
+    if (ind > w / 2)
+        ind = w / 2;
+    return ind + 2 <= w ? ind + 2 : ind;
+}
+
+int render_tree_cut(const Editor *e, size_t i)
+{
+    size_t w = (size_t)e->sidebar_w;
+    const TreeEntry *en;
+
+    if (!e->tree_ready || i >= e->tree.n || w == 0)
+        return 0;
+    en = &e->tree.e[i];
+    return name_cols(en->name, strlen(en->name)) > w - tree_lead(en, w);
+}
+
 static void sidebar_row(SBuf *o, const Editor *e, int y)
 {
     size_t w = (size_t)e->sidebar_w, used = 0;
@@ -1002,7 +1063,7 @@ static void sidebar_row(SBuf *o, const Editor *e, int y)
     if (e->tree_ready && i < e->tree.n) {
         const TreeEntry *en = &e->tree.e[i];
         int sel = i == e->tree.sel;
-        size_t ind = (size_t)en->depth * 2;
+        size_t ind = (size_t)en->depth;
 
         if (sel) {
             bar(o, e, e->sidebar_focus ? BAR_ON : BAR_DIM);
@@ -1023,7 +1084,7 @@ static void sidebar_row(SBuf *o, const Editor *e, int y)
                                                        : (en->open ? "\xe2\x96\xbe " : "\xe2\x96\xb8 "));
             used += 2;
         }
-        used += fit_cols(o, en->name, strlen(en->name), w - used);
+        used += fit_mid(o, en->name, strlen(en->name), w - used, e->glyphs == GLYPHS_ASCII);
         spaces(o, w - used);
         sbuf_adds(o, "\x1b[0m");
         return;
