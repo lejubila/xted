@@ -24,8 +24,12 @@ typedef struct {
 } Clip;
 
 void clip_free(Clip *c);
-/* Takes ownership of text (malloc'ed); drops the oldest entry when full. */
+/* Takes ownership of text (malloc'ed); drops the oldest entry when full, and an entry with the
+ * same text (it moves to the top). */
 void clip_push(Clip *c, char *text, size_t n, int whole_line);
+/* Entry i becomes the most recent. */
+void clip_raise(Clip *c, size_t i);
+void clip_remove(Clip *c, size_t i);
 const ClipEntry *clip_get(const Clip *c, size_t i);
 
 /* Writes 4 * ceil(n / 3) bytes to out (no NUL); returns the count. */

@@ -1275,6 +1275,8 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_ENTER, N_("choose"));
         n = hint_key(h, n, max, KEY_UP, "");
         n = hint_key(h, n, max, KEY_DOWN, "");
+        if (e->picker_kind == PK_CLIPS)
+            n = hint_key(h, n, max, KEY_DEL, N_("remove"));
         /* in the list of the themes Esc also takes the preview back */
         return hint_key(h, n, max, KEY_ESC, e->picker_kind == PK_THEMES ? N_("cancel") : N_("close"));
     }
@@ -1822,6 +1824,37 @@ static void buffer_row(SBuf *o, const Editor *e, const char *it, int rev, size_t
         sbuf_adds(o, "\x1b[22m");
 }
 
+/* A row of the clipboard history: the preview, and its size on the right in the colour of
+ * comments. */
+static void clip_row(SBuf *o, const Editor *e, const char *it, int rev, size_t *used)
+{
+    size_t cols = (size_t)e->cols, iw, room;
+    const char *sep = strchr(it, '\x1f');
+    int color = e->color_depth != COLOR_NONE && !rev;
+
+    if (!sep || cols < *used + 4) {
+        *used += fit_cols(o, it, sep ? (size_t)(sep - it) : strlen(it), cols - *used);
+        return;
+    }
+    iw = utf8_cols(sep + 1, strlen(sep + 1), strlen(sep + 1), 0);
+    if (*used + iw + 3 + 10 > cols)
+        iw = 0;                         /* a narrow screen: the preview only */
+    room = cols - *used - (iw ? iw + 3 : 1);
+    *used += fit_cols(o, it, (size_t)(sep - it), room);
+    if (!iw)
+        return;
+    spaces(o, cols - *used - iw - 1);
+    *used = cols - iw - 1;
+    sbuf_adds(o, rev || e->color_depth == COLOR_NONE ? "\x1b[2m" : "");
+    if (color)
+        theme_fg(o, e->color_depth, e->theme->cls[SC_COMMENT]);
+    *used += fit_cols(o, sep + 1, strlen(sep + 1), iw);
+    if (color)
+        fg_back(o, e);
+    else
+        sbuf_adds(o, "\x1b[22m");
+}
+
 static void picker_row(SBuf *o, const Editor *e, int k)
 {
     const Picker *p = &e->picker;
@@ -1872,6 +1905,8 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 symbol_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT) {
                 buffer_row(o, e, it, rev, &used);
+            } else if (e->picker_kind == PK_CLIPS) {
+                clip_row(o, e, it, rev, &used);
             } else {
                 used += fit_cols(o, it, strlen(it), cols - used);
             }

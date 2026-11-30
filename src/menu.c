@@ -18,7 +18,8 @@ static const char *const m_file[] = {
     "save_no_format", "-", "close_buffer", "-", "quit", NULL
 };
 static const char *const m_edit[] = {
-    "undo", "redo", "-", "cut", "copy", "paste", "paste_older", "-", "comment", "filter",
+    "undo", "redo", "-", "cut", "copy", "paste", "paste_older",
+    "clip_history", "clip_clear", "-", "comment", "filter",
     "format", NULL
 };
 static const char *const m_select[] = {

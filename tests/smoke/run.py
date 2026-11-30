@@ -424,6 +424,36 @@ def browser_long_names():
 
 
 @scenario
+def clipboard_history():
+    b = Box()
+    b.write("a.txt", "uno\ndue\ntre\n")
+    r = b.run(["a.txt"])
+    text = lambda: "\n".join(r.screen().lines())
+    for _ in range(3):
+        r.type("\x1b[H", "\x1b[1;2F", ctrl("c"), DOWN)    # each line copied: Home, Shift+End
+    r.type("\x1bV")                          # Alt+Shift+V
+    lines = r.screen().lines()
+    rows = [l for l in lines if l.startswith(" tre") or l.startswith(" due") or
+            l.startswith(" uno")]
+    check("Alt+Shift+V lists the copies, newest first, with their size",
+          len(rows) == 3 and rows[0].startswith(" tre") and "3 chars" in rows[0] and
+          "Clipboard history" in text(), text())
+    r.type("du", ENTER)
+    check("filtered, Enter pastes the one chosen", r.screen().lines()[2] == "tredue", text())
+    r.type("\x1bV")
+    top = [l for l in r.screen().lines() if l.startswith(" due") or l.startswith(" tre")]
+    check("the entry pasted is now the newest", top and top[0].startswith(" due"), text())
+    r.type("\x1b[3~")                        # Del
+    rows = [l for l in r.screen().lines() if l.startswith(" tre") or l.startswith(" due") or
+            l.startswith(" uno")]
+    check("Del takes the chosen entry away", len(rows) == 2 and
+          not any(l.startswith(" due") for l in rows), text())
+    r.type(ESC)
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

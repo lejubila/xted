@@ -358,6 +358,13 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
     il terminale lo supporta (Windows Terminal, kitty, WezTerm, foot, Alacritty, Konsole, xterm;
     non quelli basati su VTE, come GNOME Terminal); per incollare resta la scorciatoia del
     terminale (Ctrl+Shift+V), che xted riceve come testo incollato.
+- **Storico degli appunti** (`Alt+Shift+V`, anche nel menu Modifica): le ultime 32 copie, la più
+  recente in cima, con un'anteprima (gli a-capo come `⏎`) e a destra righe e caratteri; scrivendo
+  si filtra. `Invio` incolla la voce scelta, che diventa la più recente (il prossimo `Ctrl+V` la
+  incolla di nuovo, e va negli appunti del sistema); `Canc` la toglie dallo storico (una password
+  copiata per sbaglio), «Svuota lo storico degli appunti» le toglie tutte. Una copia uguale a una
+  voce già presente la riporta in cima. All'apertura c'è anche quello che è stato copiato in
+  un'altra applicazione. Lo storico resta in memoria: non viene scritto su disco.
 - **Undo/redo** illimitato, con raggruppamento delle modifiche consecutive.
 - **Righe**: duplica, elimina, unisci, sposta su e giù (`Alt+frecce`).
 - **Indentazione**: Tab e Shift+Tab su una selezione indentano o tolgono un livello;
@@ -705,6 +712,7 @@ annulla, `Invio` conferma.
 | `Shift+Home` · `Shift+Fine` | Seleziona fino a inizio · fine riga |
 | `Ctrl+C` · `Ctrl+X` · `Ctrl+V` | Copia · Taglia · Incolla |
 | `Alt+V` | Incolla la voce precedente della cronologia |
+| `Alt+Shift+V` | Storico degli appunti |
 | `Ctrl+K` | Elimina righe |
 | `Ctrl+J` | Unisci righe |
 | `Alt+Su` · `Alt+Giù` | Sposta la riga in su · in giù |

@@ -514,3 +514,11 @@ Menu bar	Barra dei menu
 Menu bar: open	Barra dei menu: apri
 Menu bar shown (F10 opens it)	Barra dei menu visibile (F10 la apre)
 Menu bar hidden (F10 still opens it)	Barra dei menu nascosta (F10 la apre comunque)
+Clipboard history	Storico degli appunti
+Clear clipboard history	Svuota lo storico degli appunti
+%zu chars	%zu caratteri
+%zu lines, %zu chars	%zu righe, %zu caratteri
+whole line	riga intera
+The clipboard history is empty	Lo storico degli appunti è vuoto
+Clipboard history cleared	Storico degli appunti svuotato
+remove	togli

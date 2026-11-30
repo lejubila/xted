@@ -490,9 +490,23 @@ static void test_clip(void)
     clip_push(&c, strdup("two\n"), 4, 1);
     CHECK(c.count == 2 && clip_get(&c, 0)->n == 4 && clip_get(&c, 0)->whole_line);
     CHECK(memcmp(clip_get(&c, 1)->text, "one", 3) == 0 && !clip_get(&c, 2));
-    for (i = 0; i < 40; i++)
-        clip_push(&c, strdup("x"), 1, 0);
-    CHECK(c.count == CLIP_MAX);
+    /* the same text again moves to the top, not a second entry */
+    clip_push(&c, strdup("one"), 3, 0);
+    CHECK(c.count == 2 && memcmp(clip_get(&c, 0)->text, "one", 3) == 0 &&
+          clip_get(&c, 1)->n == 4);
+    clip_raise(&c, 1);
+    CHECK(clip_get(&c, 0)->n == 4 && clip_get(&c, 1)->n == 3);
+    clip_remove(&c, 0);
+    CHECK(c.count == 1 && clip_get(&c, 0)->n == 3);
+    clip_remove(&c, 5);
+    CHECK(c.count == 1);
+    for (i = 0; i < 40; i++) {
+        char t[16];
+
+        snprintf(t, sizeof t, "x%d", i);
+        clip_push(&c, strdup(t), strlen(t), 0);
+    }
+    CHECK(c.count == CLIP_MAX && memcmp(clip_get(&c, 0)->text, "x39", 3) == 0);
     clip_free(&c);
 
     /* RFC 4648 test vectors */
@@ -784,6 +798,8 @@ static void test_autopair(void)
     editor_free(&e);
 }
 
+static void kkey(Editor *e, uint32_t code, int mods);
+
 static void test_edit_cmds(void)
 {
     Editor e;
@@ -875,6 +891,33 @@ static void test_edit_cmds(void)
     CHECK(buf_is(e.buf, "xnew"));
     edit_undo(&e);
     CHECK(buf_is(e.buf, "xold"));
+    editor_free(&e);
+
+    /* the clipboard history: a list of the ring, newest first; the one chosen is pasted and
+     * goes on top; Del takes one away */
+    ed_load(&e, "x");
+    clip_push(&e.clip, strdup("a"), 1, 0);
+    clip_push(&e.clip, strdup("l1\n  l2\n"), 8, 1);
+    clip_push(&e.clip, strdup("c"), 1, 0);
+    editor_cmd_clip_history(&e);
+    CHECK(e.picker.on && e.picker_kind == PK_CLIPS && e.picker.nitems == 3);
+    CHECK(strncmp(e.picker.items[0], "c\x1f", 2) == 0);
+    CHECK(strstr(e.picker.items[1], "l1 \xe2\x8f\x8e l2\x1f") == e.picker.items[1] &&
+          strstr(e.picker.items[1], "2 lines, 8 chars, whole line"));
+    picker_move(&e.picker, 2);
+    e.cx = 1;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.picker.on && buf_is(e.buf, "xa") && memcmp(clip_get(&e.clip, 0)->text, "a", 1) == 0);
+    kkey(&e, KEY_CMD, command_by_id("clip_history"));
+    picker_move(&e.picker, 1);
+    kkey(&e, KEY_DEL, 0);
+    CHECK(e.picker.on && e.clip.count == 2 && e.picker.nitems == 2 &&
+          clip_get(&e.clip, 1)->n == 8);
+    kkey(&e, KEY_ESC, 0);
+    kkey(&e, KEY_CMD, command_by_id("clip_clear"));
+    CHECK(e.clip.count == 0);
+    editor_cmd_clip_history(&e);
+    CHECK(!e.picker.on);
     editor_free(&e);
 
     /* bracketed paste: no autoindent, \r\n normalised, controls dropped */

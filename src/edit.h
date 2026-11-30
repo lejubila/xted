@@ -71,6 +71,10 @@ void edit_cut(Editor *e);
 void edit_paste(Editor *e);
 /* Replaces the text of the last paste with the next older kill ring entry. */
 void edit_paste_older(Editor *e);
+/* The system clipboard, if it has a text copied elsewhere, on top of the kill ring. */
+void edit_clip_sync(Editor *e);
+/* Pastes entry idx of the kill ring, which becomes the latest (system clipboard too). */
+void edit_paste_entry(Editor *e, size_t idx);
 /* Text from a bracketed paste: no autoindent, control characters dropped. */
 void edit_paste_text(Editor *e, const char *s, size_t n);
 

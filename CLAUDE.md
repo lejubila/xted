@@ -56,7 +56,7 @@ Le funzionalità e la roadmap a fasi sono in `SPEC.md`, che è la fonte di verit
 | `tests/test_win.h` | Solo per `test_core.exe` (`make WIN=1 test`, da lanciare su Windows): `mkdir`, `setenv`, `unsetenv`, `geteuid` di POSIX, `rm -rf` come `rmdir /s /q`; i comandi hanno i loro test (`test_shell_win`) |
 | `src/buffer.[ch]` | Testo (indipendente dalla UI), caricamento e salvataggio, primitive di modifica, helper multi-riga, undo/redo |
 | `src/undo.[ch]` | Log delle operazioni e gruppi di undo; non conosce `Buffer` |
-| `src/clip.[ch]` | Kill ring e codifica base64/OSC 52 per gli appunti di sistema |
+| `src/clip.[ch]` | Kill ring (senza doppioni: `clip_push` sposta in cima una copia uguale; `clip_raise`, `clip_remove`) e codifica base64/OSC 52 per gli appunti di sistema; lo storico (`Alt+Shift+V`, `PK_CLIPS`) è in editor.c (`clips_fill`, `clips_remove`), l'incolla di una voce in edit.c (`edit_paste_entry`, `edit_clip_sync`) |
 | `src/utf8.[ch]` | Decodifica/codifica UTF-8, `wcwidth` interna |
 | `src/render.[ch]` | Rendering differenziale, un solo `write()` per frame |
 | `src/editor.[ch]` | Stato dell'editor, ciclo eventi, prompt, movimento, dispatch dei tasti |

@@ -637,22 +637,31 @@ size_t edit_convert_indent(Editor *e, int to_tabs, size_t cols_per_tab)
 /* ---- clipboard --------------------------------------------------------- */
 
 /* Takes ownership of text. */
-static void store_clip(Editor *e, char *text, size_t n, int whole, const char *verb)
+/* The system clipboard: the system's own when it is reachable, else OSC 52. Returns what
+ * sys_clip_set did (0 when not asked); *too_big for a text OSC 52 cannot carry. */
+static int to_system(Editor *e, const char *text, size_t n, int *too_big)
 {
-    static int hinted;
-    int too_big = 0, sys = e->clipboard_osc52 ? sys_clip_set(text, n) : 0;
-    const char *hint = "";
+    int sys = e->clipboard_osc52 ? sys_clip_set(text, n) : 0;
 
-    /* the system clipboard: the system's own when it is reachable, else OSC 52 */
+    *too_big = 0;
     if (e->clipboard_osc52 && sys < 0) {
         SBuf osc = SBUF_INIT;
 
         if (clip_osc52(&osc, text, n) == 0)
             term_write(osc.p, osc.len);
         else
-            too_big = 1;
+            *too_big = 1;
         sbuf_free(&osc);
     }
+    return sys;
+}
+
+static void store_clip(Editor *e, char *text, size_t n, int whole, const char *verb)
+{
+    static int hinted;
+    int too_big, sys = to_system(e, text, n, &too_big);
+    const char *hint = "";
+
     clip_push(&e->clip, text, n, whole);
     /* a desktop whose clipboard programs are missing: said once (OSC 52 may reach it anyway) */
     if (sys == -2 && !hinted) {
@@ -733,10 +742,9 @@ static void insert_entry(Editor *e, const ClipEntry *c, size_t idx)
     e->paste_valid = 1;
 }
 
-void edit_paste(Editor *e)
+void edit_clip_sync(Editor *e)
 {
     const ClipEntry *c = clip_get(&e->clip, 0);
-    int had_sel;
 
     /* a text copied in another program is in the system clipboard: it goes first (into the ring
      * too, for Alt+V); the same text as the last copy of xted is that copy (it knows a whole
@@ -745,13 +753,43 @@ void edit_paste(Editor *e)
         size_t sn;
         char *s = sys_clip_get(&sn);
 
-        if (s && sn > 0 && (!c || c->n != sn || memcmp(c->text, s, sn) != 0)) {
+        if (s && sn > 0 && (!c || c->n != sn || memcmp(c->text, s, sn) != 0))
             clip_push(&e->clip, s, sn, 0);
-            c = clip_get(&e->clip, 0);
-        } else {
+        else
             free(s);
-        }
     }
+}
+
+void edit_paste_entry(Editor *e, size_t idx)
+{
+    const ClipEntry *c;
+    int too_big, had_sel;
+
+    if (idx >= e->clip.count)
+        return;
+    if (e->doc->readonly) {
+        editor_set_msg(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
+        return;
+    }
+    /* it becomes the latest copy: the next Ctrl+V, and the other programs, have it */
+    clip_raise(&e->clip, idx);
+    c = clip_get(&e->clip, 0);
+    to_system(e, c->text, c->n, &too_big);
+    begin(e);
+    had_sel = delete_selection(e);
+    if (c->whole_line && !had_sel)
+        e->cx = 0;
+    insert_entry(e, c, 0);
+    finish(e);
+}
+
+void edit_paste(Editor *e)
+{
+    const ClipEntry *c;
+    int had_sel;
+
+    edit_clip_sync(e);
+    c = clip_get(&e->clip, 0);
     if (!c) {
         editor_set_msg(e, MSG_TTL_MS, tr("Clipboard is empty"));
         return;

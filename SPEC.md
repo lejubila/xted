@@ -74,7 +74,8 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   parola.
 - **Selezione**: Shift+movimento, tutto, parola, riga; selezione a blocco (colonne) *(da fare)*.
 - **Appunti**: interni con storico (kill ring), di sistema (wl-copy, xclip, xsel; API di Windows)
-  o via OSC 52; copia e taglia la riga intera senza selezione.
+  o via OSC 52; copia e taglia la riga intera senza selezione. Lo storico si vede e si sceglie
+  in una lista (`Alt+Shift+V`): la voce scelta torna in cima, `Canc` la toglie; solo in memoria.
 - **Undo/redo** illimitato, con le modifiche consecutive raggruppate.
 - **Righe**: duplica, cancella, sposta su e giù, unisci.
 - **Indentazione** di blocchi con Tab e Shift+Tab.

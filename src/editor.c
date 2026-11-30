@@ -2359,6 +2359,108 @@ static void palette_open(Editor *e, const char *query);
 static void theme_choose(Editor *e, long idx);
 static void show_theme(Editor *e, size_t idx);
 
+/* The list of the clipboard history: an item per entry of the kill ring (same index), a preview
+ * and, after a unit separator, its size. */
+static void clips_fill(Editor *e, const char *query, size_t sel)
+{
+    size_t i, k;
+
+    picker_open(&e->picker, tr("Clipboard history"));
+    e->picker_kind = PK_CLIPS;
+    for (i = 0; i < e->clip.count; i++) {
+        const ClipEntry *c = clip_get(&e->clip, i);
+        SBuf b = SBUF_INIT;
+        size_t lines = 0, chars = 0, start = 0, sp = 0;
+        char info[96];
+
+        while (start < c->n && (c->text[start] == '\n' || c->text[start] == ' ' ||
+                                c->text[start] == '\t' || c->text[start] == '\r'))
+            start++;                    /* the preview starts at the first text */
+        for (k = 0; k < c->n; k++) {
+            lines += c->text[k] == '\n';
+            chars += ((unsigned char)c->text[k] & 0xC0) != 0x80;     /* not a continuation */
+        }
+        if (c->n > 0 && c->text[c->n - 1] != '\n')
+            lines++;
+        for (k = start; k < c->n && b.len < 400; k++) {
+            unsigned char ch = (unsigned char)c->text[k];
+
+            if (ch == '\n') {
+                if (k + 1 < c->n)
+                    sbuf_adds(&b, e->glyphs == GLYPHS_ASCII ? " | " : " \xe2\x8f\x8e ");
+                sp = 1;
+            } else if (ch == ' ' || ch == '\t' || ch == '\r') {
+                if (!sp)
+                    sbuf_adds(&b, " ");
+                sp = 1;
+            } else if (ch < 0x20 || ch == 0x7f || ch == 0x1f) {
+                sbuf_adds(&b, "?");
+                sp = 0;
+            } else {
+                sbuf_add(&b, (const char *)&c->text[k], 1);
+                sp = 0;
+            }
+        }
+        if (lines == 1)
+            snprintf(info, sizeof info, tr("%zu chars"), chars);
+        else
+            snprintf(info, sizeof info, tr("%zu lines, %zu chars"), lines, chars);
+        sbuf_adds(&b, "\x1f");
+        sbuf_adds(&b, info);
+        if (c->whole_line)
+            sbuf_addf(&b, ", %s", tr("whole line"));
+        sbuf_add(&b, "", 1);
+        picker_add(&e->picker, b.p);
+        sbuf_free(&b);
+    }
+    if (query) {
+        snprintf(e->picker.query, sizeof e->picker.query, "%s", query);
+        e->picker.qlen = strlen(e->picker.query);
+    }
+    picker_filter(&e->picker);
+    if (sel < e->picker.nshown)
+        e->picker.sel = sel;
+}
+
+void editor_cmd_clip_history(Editor *e)
+{
+    edit_clip_sync(e);
+    if (e->clip.count == 0) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The clipboard history is empty"));
+        return;
+    }
+    clips_fill(e, NULL, 0);
+}
+
+void editor_cmd_clip_clear(Editor *e)
+{
+    clip_free(&e->clip);
+    e->paste_valid = 0;
+    editor_set_msg(e, MSG_TTL_MS, "%s", tr("Clipboard history cleared"));
+}
+
+/* Del in the clipboard history: the entry chosen goes, the list stays with the same query. */
+static void clips_remove(Editor *e)
+{
+    long idx = picker_chosen(&e->picker);
+    char query[PICKER_QMAX];
+    size_t sel = e->picker.sel;
+
+    if (idx < 0)
+        return;
+    snprintf(query, sizeof query, "%s", e->picker.query);
+    clip_remove(&e->clip, (size_t)idx);
+    e->paste_valid = 0;                 /* Alt+V would count from a moved entry */
+    if (e->clip.count == 0) {
+        picker_close(&e->picker);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The clipboard history is empty"));
+        return;
+    }
+    clips_fill(e, query, sel > 0 && sel >= e->picker.nshown - 1 ? sel - 1 : sel);
+    if (e->picker.nshown > 0 && e->picker.sel >= e->picker.nshown)
+        e->picker.sel = e->picker.nshown - 1;
+}
+
 static void picker_accept(Editor *e)
 {
     long idx = picker_chosen(&e->picker);
@@ -2394,6 +2496,10 @@ static void picker_accept(Editor *e)
         return;
     if (kind == PK_RECENT) {
         recent_open(e, (size_t)idx);
+        return;
+    }
+    if (kind == PK_CLIPS) {
+        edit_paste_entry(e, (size_t)idx);
         return;
     }
     if (kind == PK_BUFFERS) {
@@ -2441,6 +2547,8 @@ static void handle_picker(Editor *e, Key k)
             show_theme(e, e->theme_idx);
     } else if (k.code == KEY_ENTER) {
         picker_accept(e);
+    } else if (k.code == KEY_DEL && e->picker_kind == PK_CLIPS) {
+        clips_remove(e);
     } else if (k.code == KEY_UP) {
         picker_move(p, -1);
     } else if (k.code == KEY_DOWN) {
