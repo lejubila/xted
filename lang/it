@@ -535,3 +535,16 @@ whole line	riga intera
 The clipboard history is empty	Lo storico degli appunti è vuoto
 Clipboard history cleared	Storico degli appunti svuotato
 remove	togli
+Recover files	Recupera file
+Crash recovery copies	Copie per il recupero dopo un crash
+«%s» is open in another xted too	«%s» è aperto anche in un altro xted
+%zu files to recover: File > Recover files	%zu file da recuperare: File > Recupera file
+Recover the changes to «%s» not saved%s? (y = yes, n = discard, Esc = later)	Recupero le modifiche non salvate a «%s»%s? (s = sì, n = scarta, Esc = dopo)
+, the file changed since	, il file è cambiato dopo
+Changes recovered: Ctrl+Z goes back to the file	Modifiche recuperate: Ctrl+Z torna al file
+The copy is the same as the file	La copia è uguale al file
+Copy discarded	Copia scartata
+The copy stays, for the next time	La copia resta, per la prossima volta
+No files to recover	Nessun file da recuperare
+Crash recovery copies on	Copie per il recupero attive
+Crash recovery copies off	Copie per il recupero spente

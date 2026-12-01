@@ -26,4 +26,9 @@ int unsaved_write_index(const UnsavedEntry *v, size_t n);
 /* The entries of the index (malloc'd, *n of them), NULL when there is none. */
 UnsavedEntry *unsaved_read_index(size_t *n);
 
+/* $XDG_STATE_HOME/xted/<sub> (made when missing, 0700), or NULL: malloc'd. */
+char *unsaved_folder(const char *sub);
+/* data to path through a new file, synced, and a rename: a crash leaves the old or the new. */
+int unsaved_write_file(const char *path, const char *data, size_t n);
+
 #endif

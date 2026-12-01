@@ -32,6 +32,7 @@ void doc_free(Doc *d)
     syn_free(d->syn);
     buf_free(&d->buf);
     free(d->title);
+    free(d->rec_path);
     if (d->md) {
         md_free(d->md);
         free(d->md);

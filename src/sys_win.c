@@ -288,13 +288,19 @@ char *sys_clip_get(size_t *n)
     return s;
 }
 
-/* Opened with no sharing, and kept open until xted ends. */
-int sys_lock_file(const char *path)
+/* Opened with no sharing, and kept open until it is dropped or xted ends. */
+intptr_t sys_lock_take(const char *path)
 {
     HANDLE h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, NULL);
 
-    return h == INVALID_HANDLE_VALUE ? -1 : 0;
+    return h == INVALID_HANDLE_VALUE ? -1 : (intptr_t)h;
+}
+
+void sys_lock_drop(intptr_t h)
+{
+    if (h != -1)
+        CloseHandle((HANDLE)h);
 }
 
 int sys_is_abs(const char *p)

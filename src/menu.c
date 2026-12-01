@@ -14,8 +14,9 @@
 /* The menus: the ids of their commands, "-" between two sections. Every command of commands[]
  * is in one of them (tests/test_core.c checks it), but F10 itself. */
 static const char *const m_file[] = {
-    "new_file", "open", "quick_open", "recent_files", "-", "save", "save_as", "save_all",
-    "save_no_format", "save_encoding", "reopen_encoding", "-", "close_buffer", "-", "quit", NULL
+    "new_file", "open", "quick_open", "recent_files", "recover_files", "-", "save", "save_as",
+    "save_all", "save_no_format", "save_encoding", "reopen_encoding", "-", "close_buffer", "-",
+    "quit", NULL
 };
 static const char *const m_edit[] = {
     "undo", "redo", "-", "cut", "copy", "paste", "paste_older",
@@ -49,7 +50,7 @@ static const char *const m_md[] = {
 };
 static const char *const m_options[] = {
     "toggle_mouse", "toggle_autosuggest", "toggle_autopair", "toggle_overwrite", "toggle_git",
-    "toggle_clipboard", "toggle_menubar", "-", "indent_tabs", "indent_spaces_2",
+    "toggle_clipboard", "toggle_menubar", "toggle_recover", "-", "indent_tabs", "indent_spaces_2",
     "indent_spaces_4", "indent_spaces_8", "indent_detect", "indent_to_spaces", "indent_to_tabs",
     "-", "colors", "glyphs", "keybar", "language", "-", "save_settings", NULL
 };

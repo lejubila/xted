@@ -472,6 +472,13 @@ il testo dei buffer senza file viene conservato (scritto pochi secondi dopo ogni
 tornano alla successiva apertura di xted, da qualsiasi cartella; uscendo non si chiede nulla per
 loro. Li tiene un solo xted: il primo avviato.
 .TP
+.B recover
+.BR on " (predefinito) oppure " off :
+una copia delle modifiche non salvate di ogni file viene scritta al più ogni 2 secondi (meno
+spesso per i file grandi) e tolta quando il file si salva o xted si chiude; dopo un crash,
+riaprendo il file si propone di recuperarle, e \(lqRecupera file\(rq elenca le copie rimaste.
+Un file aperto in un altro xted viene segnalato.
+.TP
 .B menubar
 .BR on " (predefinito) oppure " off :
 la barra dei menu in alto; F10 la mostra comunque finché un menu è aperto.
@@ -623,6 +630,9 @@ Un file per ogni cartella da cui è stato avviato l'editor, con i file aperti e 
 .TP
 .B ~/.local/state/xted/unsaved/
 Il testo dei buffer senza file, e il loro indice.
+.TP
+.B ~/.local/state/xted/recover/
+Le copie delle modifiche non salvate, e i loro lucchetti.
 .SH AMBIENTE
 .TP
 .B XDG_CONFIG_HOME

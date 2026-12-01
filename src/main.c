@@ -263,6 +263,8 @@ int main(int argc, char **argv)
         editor_restore_session(&e);
     /* the buffers with no file of the last time (keep_unsaved) */
     editor_unsaved_start(&e);
+    /* the copies of files changed and not saved that an xted left (recover) */
+    editor_recover_start(&e);
     editor_recent_start(&e);
     /* nothing to show: the start screen, until the first key */
     e.intro = !e.doc->buf.path && !e.doc->scratch && e.doc->buf.nlines == 1 && e.doc->buf.lines[0].len == 0;

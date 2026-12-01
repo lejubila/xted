@@ -466,6 +466,13 @@ the text of the buffers with no file is kept (written a few seconds after each c
 come back the next time xted starts, from any folder; quitting asks nothing for them.
 One xted keeps them: the first one started.
 .TP
+.B recover
+.BR on " (default) or " off :
+a copy of the changes not saved of each file is written at most every 2 seconds (less often for
+big files) and removed when the file is saved or xted quits; after a crash, opening the file
+again offers to recover them, and \(lqRecover files\(rq lists the copies left.
+A file open in another xted is said.
+.TP
 .B menubar
 .BR on " (default) or " off :
 the menu bar on the top row; F10 shows it while a menu is open anyway.
@@ -616,6 +623,9 @@ One file per folder from which the editor was started, with the open files and t
 .TP
 .B ~/.local/state/xted/unsaved/
 The text of the buffers with no file, and their index.
+.TP
+.B ~/.local/state/xted/recover/
+The copies of the changes not saved, and their locks.
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

@@ -27,7 +27,7 @@
 #define SIDEBAR_W 28
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
-       PK_CLIPS, PK_ENCODINGS };
+       PK_CLIPS, PK_ENCODINGS, PK_RECOVER };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -48,7 +48,7 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
        PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
-       PEND_SCOPE = 1024, PEND_MENUBAR = 2048 };
+       PEND_SCOPE = 1024, PEND_MENUBAR = 2048, PEND_RECOVER = 4096 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -203,6 +203,8 @@ typedef struct Editor {
     int keydepth;           /* handle_key inside handle_key (a click that is a key) */
     Recent recent_list;     /* PK_RECENT: the file of each item */
     long long unsaved_at;   /* when they are looked at again (ms) */
+    char *rec_keys;         /* PK_RECOVER: the key of each item, RECOVER_KEY bytes each */
+    int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
     const char *asking;     /* the answers of the question on the message row (ask), or NULL */
@@ -374,7 +376,16 @@ void editor_jump_mark(Editor *e);
 void editor_jump_from(Editor *e, size_t y, size_t x);
 void editor_cmd_jump_back(Editor *e);
 void editor_cmd_jump_forward(Editor *e);
+/* Also the copies of the files changed and not saved (recover), each written again when its text
+ * changed and the time since the last one is enough. */
 void editor_unsaved_sync(Editor *e, int force);
+/* The copies of the files changed and not saved (recover.h): the orphan copies at the start
+ * (said in a message), the question for the document shown when it has one (from the loop of
+ * editor_run, when no list or prompt waits), the list of them and the setting. */
+void editor_recover_start(Editor *e);
+void editor_recover_offer(Editor *e);
+void editor_cmd_recover_files(Editor *e);
+void editor_cmd_toggle_recover(Editor *e);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
 void editor_cmd_toggle_scope(Editor *e);

@@ -5,6 +5,7 @@
  * (so the program is the same it always was); on Windows sys_win.c has them. The rest of the
  * editor uses these names, never the calls themselves. */
 
+#include <stdint.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -48,9 +49,11 @@
  * 52 is tried in both); its text as UTF-8 with LF, malloc'd, or NULL. */
 int sys_clip_set(const char *s, size_t n);
 char *sys_clip_get(size_t *n);
-/* Locks the file at path (made when missing) for this program, until it ends (the system lets
- * it go also after a crash): 0, or -1 when another program holds it. */
-int sys_lock_file(const char *path);
+/* Locks the file at path (made when missing) for this program, until sys_lock_drop or its end
+ * (the system lets it go also after a crash): a handle, or -1 when another program holds it. On
+ * POSIX the lock is the process's: closing any other descriptor of that file lets it go. */
+intptr_t sys_lock_take(const char *path);
+void sys_lock_drop(intptr_t h);
 
 #else
 
@@ -78,9 +81,11 @@ void sys_lang(char *out, size_t n);
 void sys_attention(void);
 int sys_clip_set(const char *s, size_t n);
 char *sys_clip_get(size_t *n);
-/* Locks the file at path (made when missing) for this program, until it ends (the system lets
- * it go also after a crash): 0, or -1 when another program holds it. */
-int sys_lock_file(const char *path);
+/* Locks the file at path (made when missing) for this program, until sys_lock_drop or its end
+ * (the system lets it go also after a crash): a handle, or -1 when another program holds it. On
+ * POSIX the lock is the process's: closing any other descriptor of that file lets it go. */
+intptr_t sys_lock_take(const char *path);
+void sys_lock_drop(intptr_t h);
 /* the status of a command that ended (shell_capture, shell_reap) is its exit code */
 #define WIFEXITED(s) 1
 #define WEXITSTATUS(s) (s)

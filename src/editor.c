@@ -320,6 +320,8 @@ void editor_free(Editor *e)
     size_t i;
 
     layout_free(&e->layout);
+    recover_release_all();              /* the copies stay: a quit has removed them already */
+    free(e->rec_keys);
     free(e->unsaved_idx);
     free(e->recent);
     recent_free(&e->recent_list);
@@ -606,6 +608,11 @@ static int detect_indent(Doc *d)
     return d->det.set;
 }
 
+static void rec_attach(Editor *e, Doc *d, int ask);
+static void rec_detach(Doc *d, int drop);
+static void rec_sync(Editor *e, Doc *d, int force);
+static int rec_pending(const Editor *e);
+
 static Doc *install_doc(Editor *e, Doc *d)
 {
     if (!d->scratch && d->buf.nlines > 1)
@@ -657,6 +664,7 @@ Doc *editor_open_doc(Editor *e, const char *path, char *err, size_t errlen)
     install_doc(e, d);
     note_doc(e, d);
     recent_doc(e, d, NULL);
+    rec_attach(e, d, 1);
     return d;
 }
 
@@ -958,8 +966,9 @@ static int next_key(Editor *e, Key *k)
                 timeout = COMPLETE_IDLE_MS;
             if (run_timeout(e) >= 0 && (timeout < 0 || run_timeout(e) < timeout))
                 timeout = run_timeout(e);
-            /* the buffers with no file: written a little after they change */
-            if (e->unsaved_owner) {
+            /* the buffers with no file, and the copies of the files changed: written a little
+             * after they change */
+            if (e->unsaved_owner || rec_pending(e)) {
                 long left;
 
                 editor_unsaved_sync(e, 0);
@@ -1930,6 +1939,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     }
     git_refresh_doc(e, d);
     diff_after_save(e, d);
+    rec_sync(e, d, 0);                      /* its copy goes (or follows the new name) */
     if (target && e->sidebar_on)
         tree_refresh(&e->tree, NULL);       /* a file under a new name: in the browser too */
     if (fr == 1)
@@ -2096,6 +2106,7 @@ static void remove_doc(Editor *e, Doc *d)
             w[k]->view = repl->last;
         }
     run_doc_removed(e, d);
+    rec_detach(d, 1);                       /* saved, or its changes discarded */
     doc_free(d);
     load_win(e, e->layout.active);
 }
@@ -2151,6 +2162,10 @@ static void cmd_quit(Editor *e)
         if (!confirm_discard(e, e->docs[i], &all))
             return;
     }
+    /* every change saved or discarded: no copy is left for a recovery */
+    e->rec_done = 1;
+    for (i = 0; i < e->ndocs; i++)
+        rec_detach(e->docs[i], 1);
     e->quit = 1;
 }
 
@@ -2385,6 +2400,8 @@ static void cmd_quick_open(Editor *e)
 
 static void save_settings_to(Editor *e, size_t idx);
 static void recent_open(Editor *e, size_t idx);
+static void rec_open(Editor *e, size_t idx);
+static void rec_discard(Editor *e);
 
 static void palette_open(Editor *e, const char *query);
 static void theme_choose(Editor *e, long idx);
@@ -2616,6 +2633,10 @@ static void picker_accept(Editor *e)
         enc_choose(e, (int)idx);
         return;
     }
+    if (kind == PK_RECOVER) {
+        rec_open(e, (size_t)idx);
+        return;
+    }
     if (kind == PK_BUFFERS) {
         if ((size_t)idx < e->ndocs)
             switch_doc(e, e->docs[idx]);
@@ -2663,6 +2684,8 @@ static void handle_picker(Editor *e, Key k)
         picker_accept(e);
     } else if (k.code == KEY_DEL && e->picker_kind == PK_CLIPS) {
         clips_remove(e);
+    } else if (k.code == KEY_DEL && e->picker_kind == PK_RECOVER) {
+        rec_discard(e);
     } else if (k.code == KEY_UP) {
         picker_move(p, -1);
     } else if (k.code == KEY_DOWN) {
@@ -4870,10 +4893,14 @@ void editor_unsaved_sync(Editor *e, int force)
     SBuf idx = SBUF_INIT;
     size_t n = 0, i, k;
 
-    if (!e->unsaved_owner || (!force && mono_ms() < e->unsaved_at))
+    if (!force && mono_ms() < e->unsaved_at)
         return;
     e->unsaved_at = mono_ms() + UNSAVED_MS;
     editor_store_view(e);
+    for (i = 0; i < e->ndocs && !e->rec_done; i++)
+        rec_sync(e, e->docs[i], force);
+    if (!e->unsaved_owner)
+        return;
     v = xmalloc((e->ndocs + 1) * sizeof *v);
     for (i = 0; i < e->ndocs; i++) {
         Doc *d = e->docs[i];
@@ -4917,6 +4944,304 @@ void editor_unsaved_sync(Editor *e, int force)
     }
     sbuf_free(&idx);
     free(v);
+}
+
+/* ---- copies of the files changed and not saved, for after a crash (recover.h) ----- */
+
+#define RECOVER_MIN_MS 2000     /* the least time between two copies of a file */
+#define RECOVER_COST 20         /* and at least so many times what writing the last one took */
+
+/* What the copy of the file of a document is: none or its own (REC_NONE); an orphan copy that
+ * waits for the question (REC_ASK) or that the user left for later (REC_HOLD), which no copy of
+ * this xted may replace; the file is open in another xted, which holds its lock (REC_BUSY). */
+enum { REC_NONE = 0, REC_ASK, REC_HOLD, REC_BUSY };
+
+static int rec_wanted(const Editor *e, const Doc *d)
+{
+    return e->cfg.recover != 0 && d->buf.path && !d->scratch;
+}
+
+/* Takes the lock of d's file. An orphan copy of it waits for the question (with ask, else it
+ * is left alone); a file another xted has open is said. */
+static void rec_attach(Editor *e, Doc *d, int ask)
+{
+    RecoverInfo ri;
+
+    if (!rec_wanted(e, d) || d->rec_key[0] || recover_key(d->buf.path, d->rec_key) < 0) {
+        if (!d->rec_path)
+            d->rec_key[0] = '\0';
+        return;
+    }
+    free(d->rec_path);
+    d->rec_path = xstrdup(d->buf.path);
+    d->rec_copy = 0;
+    d->rec_at = 0;
+    d->rec_state = REC_NONE;
+    if (recover_lock(d->rec_key) < 0) {
+        d->rec_state = REC_BUSY;
+        editor_set_msg(e, MSG_TTL_MS, tr("«%s» is open in another xted too"), doc_base_name(d));
+        return;
+    }
+    if (recover_read(d->rec_key, &ri, NULL, NULL) == 0) {
+        d->rec_state = ask ? REC_ASK : REC_HOLD;
+        recover_info_free(&ri);
+    }
+}
+
+/* Lets the lock of d's file go; with drop also its copy, when it is d's own. */
+static void rec_detach(Doc *d, int drop)
+{
+    if (d->rec_key[0] && recover_held(d->rec_key))
+        recover_unlock(d->rec_key, drop && d->rec_copy);
+    d->rec_key[0] = '\0';
+    d->rec_copy = 0;
+    d->rec_state = REC_NONE;
+    free(d->rec_path);
+    d->rec_path = NULL;
+}
+
+/* The copy of d as its text is now: written when it changed and enough time went by (force:
+ * now), removed when d has no changes. */
+static void rec_sync(Editor *e, Doc *d, int force)
+{
+    RecoverInfo ri;
+    size_t tn, last, pos[2];
+    char *t;
+    long long t0, dt;
+
+    if (!rec_wanted(e, d)) {
+        if (d->rec_path)
+            rec_detach(d, 1);
+        return;
+    }
+    if (!d->rec_path || strcmp(d->rec_path, d->buf.path) != 0) {
+        rec_detach(d, 1);                   /* saved under another name */
+        rec_attach(e, d, 0);
+    }
+    if (d->rec_state == REC_BUSY && recover_lock(d->rec_key) == 0)
+        d->rec_state = REC_NONE;            /* the other xted let it go */
+    if (d->rec_state != REC_NONE || !d->rec_key[0])
+        return;
+    if (!d->buf.modified) {
+        if (d->rec_copy)
+            recover_remove(d->rec_key);
+        d->rec_copy = 0;
+        return;
+    }
+    if ((d->rec_copy && d->rec_gen == d->buf.gen) || (!force && mono_ms() < d->rec_at))
+        return;
+    doc_cursor(e, d, pos);
+    ri.path = d->buf.path;
+    ri.when = (long long)time(NULL);
+    ri.mtime = d->disk_known ? (long long)d->mtime.tv_sec : -1;
+    ri.size = d->disk_known ? (long long)d->size : -1;
+    ri.y = pos[0];
+    ri.x = pos[1];
+    t0 = mono_ms();
+    last = d->buf.nlines - 1;
+    t = buf_get_range(&d->buf, 0, 0, last, d->buf.lines[last].len, &tn);
+    if (recover_write(d->rec_key, &ri, t, tn) == 0) {
+        d->rec_copy = 1;
+        d->rec_gen = d->buf.gen;
+    }
+    free(t);
+    /* a big file on a slow disk: copied less often, so that it never takes much of the time */
+    dt = mono_ms() - t0;
+    dt *= RECOVER_COST;
+    d->rec_at = mono_ms() + (dt > RECOVER_MIN_MS ? dt : RECOVER_MIN_MS);
+}
+
+/* Something to write or remove: the loop wakes up for it. */
+static int rec_pending(const Editor *e)
+{
+    size_t i;
+
+    if (e->cfg.recover == 0 || e->rec_done)
+        return 0;
+    for (i = 0; i < e->ndocs; i++) {
+        const Doc *d = e->docs[i];
+
+        if (d->rec_key[0] && d->rec_state == REC_NONE &&
+            (d->buf.modified ? !d->rec_copy || d->rec_gen != d->buf.gen : d->rec_copy))
+            return 1;
+    }
+    return 0;
+}
+
+void editor_recover_start(Editor *e)
+{
+    size_t n = 0;
+    char *v = e->cfg.recover != 0 ? recover_orphans(&n) : NULL;
+
+    free(v);
+    if (n > 0)
+        editor_set_msg(e, MSG_TTL_MS, tr("%zu files to recover: File > Recover files"), n);
+}
+
+void editor_recover_offer(Editor *e)
+{
+    Doc *d = e->doc;
+    RecoverInfo ri;
+    char q[400], *t, *old;
+    size_t n, on;
+    int c, changed;
+
+    if (d->rec_state != REC_ASK || e->picker.on || e->menu.open >= 0 || e->prompt_on || e->asking)
+        return;
+    if (recover_read(d->rec_key, &ri, &t, &n) < 0) {
+        d->rec_state = REC_NONE;
+        return;
+    }
+    changed = ri.mtime >= 0 && d->disk_known && (ri.mtime != (long long)d->mtime.tv_sec ||
+                                                 ri.size != (long long)d->size);
+    snprintf(q, sizeof q, tr("Recover the changes to «%s» not saved%s? (y = yes, n = discard, "
+                             "Esc = later)"),
+             doc_base_name(d), changed ? tr(", the file changed since") : "");
+    c = ask(e, q, "sn");
+    if (c == 's') {
+        d->rec_state = REC_NONE;
+        old = doc_text(d, &on);
+        if (replace_text(e, d, old, on, t, n)) {
+            d->rec_copy = 1;                /* the copy is this xted's now: rewritten, removed */
+            d->rec_gen = 0;
+            e->cy = ri.y < e->buf->nlines ? ri.y : e->buf->nlines - 1;
+            e->cx = ri.x <= cur_line(e)->len ? ri.x : cur_line(e)->len;
+            e->want_col = editor_cursor_col(e);
+            editor_set_msg(e, MSG_TTL_MS, "%s",
+                           tr("Changes recovered: Ctrl+Z goes back to the file"));
+        } else {
+            recover_remove(d->rec_key);
+            editor_set_msg(e, MSG_TTL_MS, "%s", tr("The copy is the same as the file"));
+        }
+        free(old);
+    } else if (c == 'n') {
+        d->rec_state = REC_NONE;
+        recover_remove(d->rec_key);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Copy discarded"));
+    } else {
+        d->rec_state = REC_HOLD;
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The copy stays, for the next time"));
+    }
+    free(t);
+    recover_info_free(&ri);
+}
+
+/* The list of the orphan copies: name, then its folder and when it was written. */
+static void rec_fill(Editor *e, const char *query, size_t sel)
+{
+    size_t n, i, k = 0;
+    char *v = recover_orphans(&n);
+
+    free(e->rec_keys);
+    e->rec_keys = NULL;
+    picker_open(&e->picker, tr("Recover files"));
+    e->picker_kind = PK_RECOVER;
+    e->pal_w1 = 0;
+    for (i = 0; i < n; i++) {
+        RecoverInfo ri;
+        const char *slash;
+        char dir[PATH_MAX], shown[PATH_MAX], when[32];
+        time_t tt;
+        struct tm *tm;
+        SBuf b = SBUF_INIT;
+        int w;
+
+        if (recover_read(v + i * RECOVER_KEY, &ri, NULL, NULL) < 0)
+            continue;
+        memmove(v + k * RECOVER_KEY, v + i * RECOVER_KEY, RECOVER_KEY);
+        k++;
+        slash = strrchr(ri.path, '/');
+        sbuf_adds(&b, slash ? slash + 1 : ri.path);
+        w = (int)utf8_cols(b.p, b.len, b.len, 0);
+        e->pal_w1 = w > e->pal_w1 ? w : e->pal_w1;
+        sbuf_adds(&b, "\x1f");
+        snprintf(dir, sizeof dir, "%.*s", slash ? (int)(slash - ri.path > 0 ? slash - ri.path : 1)
+                                                : 1, slash ? ri.path : ".");
+        home_short(dir, shown, sizeof shown);
+        tt = (time_t)ri.when;
+        tm = localtime(&tt);
+        if (!tm || !strftime(when, sizeof when, "%Y-%m-%d %H:%M", tm))
+            when[0] = '\0';
+        sbuf_addf(&b, "%s  %s", when, shown);
+        sbuf_add(&b, "", 1);
+        picker_add(&e->picker, b.p);
+        sbuf_free(&b);
+        recover_info_free(&ri);
+    }
+    e->rec_keys = v;
+    if (e->picker.nitems == 0) {
+        picker_close(&e->picker);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No files to recover"));
+        return;
+    }
+    snprintf(e->picker.query, sizeof e->picker.query, "%s", query);
+    e->picker.qlen = strlen(e->picker.query);
+    picker_filter(&e->picker);
+    if (sel < e->picker.nshown)
+        e->picker.sel = sel;
+}
+
+void editor_cmd_recover_files(Editor *e)
+{
+    rec_fill(e, "", 0);
+}
+
+/* Opens the file of an orphan copy: its question comes as it is shown (editor_recover_offer). */
+static void rec_open(Editor *e, size_t idx)
+{
+    RecoverInfo ri;
+    char err[256];
+    Doc *d;
+
+    if (!e->rec_keys || recover_read(e->rec_keys + idx * RECOVER_KEY, &ri, NULL, NULL) < 0)
+        return;
+    buf_undo_close(e->buf);
+    d = editor_open_doc(e, ri.path, err, sizeof err);
+    if (!d)
+        editor_set_msg(e, MSG_TTL_MS, "%s: %s", ri.path, err);
+    else if (d->rec_state == REC_HOLD)
+        d->rec_state = REC_ASK;             /* open already, the question left for later */
+    recover_info_free(&ri);
+}
+
+/* Del in the list: the copy chosen goes. */
+static void rec_discard(Editor *e)
+{
+    long idx = picker_chosen(&e->picker);
+    char query[PICKER_QMAX];
+    size_t sel = e->picker.sel;
+
+    if (idx < 0 || !e->rec_keys)
+        return;
+    snprintf(query, sizeof query, "%s", e->picker.query);
+    /* held for a moment, so that the copy and its lock both go */
+    if (recover_lock(e->rec_keys + (size_t)idx * RECOVER_KEY) == 0) {
+        recover_remove(e->rec_keys + (size_t)idx * RECOVER_KEY);
+        recover_unlock(e->rec_keys + (size_t)idx * RECOVER_KEY, 1);
+    }
+    rec_fill(e, query, sel > 0 && sel >= e->picker.nshown - 1 ? sel - 1 : sel);
+}
+
+/* The documents follow the setting: their locks and copies taken, or let go. */
+static void rec_apply(Editor *e)
+{
+    size_t i;
+
+    for (i = 0; i < e->ndocs; i++) {
+        if (e->cfg.recover)
+            rec_attach(e, e->docs[i], 1);
+        else
+            rec_detach(e->docs[i], 1);
+    }
+}
+
+void editor_cmd_toggle_recover(Editor *e)
+{
+    e->cfg.recover = e->cfg.recover == 0 ? 1 : 0;
+    e->pend |= PEND_RECOVER;
+    rec_apply(e);
+    editor_set_msg(e, MSG_TTL_MS, "%s", e->cfg.recover ? tr("Crash recovery copies on")
+                                                       : tr("Crash recovery copies off"));
 }
 
 /* Ins: typed characters go over the ones under the cursor, or are inserted (for the session). */
@@ -5215,6 +5540,10 @@ static void project_globals(Editor *e, int live)
         if (live)
             relayout(e);
     }
+    if (c.recover >= 0 && c.recover != (e->cfg.recover != 0)) {
+        e->cfg.recover = c.recover;
+        rec_apply(e);
+    }
     if (c.git >= 0) {
         int changed = c.git != (e->cfg.git != 0);
 
@@ -5267,7 +5596,7 @@ typedef struct {
 } OtherLang;
 
 typedef struct {
-    CfgPair lp[6], gp[12];          /* gp: one for each PEND_* */
+    CfgPair lp[6], gp[13];          /* gp: one for each PEND_* */
     char val[6][16];
     size_t nl, ng;
     unsigned mask;
@@ -5361,6 +5690,10 @@ static void pending_get(const Editor *e, Pending *p)
     if (e->pend & PEND_MENUBAR) {
         p->gp[p->ng].key = "menubar";
         p->gp[p->ng++].value = e->cfg.menubar ? "on" : "off";
+    }
+    if (e->pend & PEND_RECOVER) {
+        p->gp[p->ng].key = "recover";
+        p->gp[p->ng++].value = e->cfg.recover ? "on" : "off";
     }
     for (i = 0; i < e->ndocs && p->nmore < 6; i++) {
         Doc *o = e->docs[i];
@@ -5461,6 +5794,7 @@ static int proj_sets_globals(const Editor *e, const Pending *p)
             (strcmp(k, "git") == 0 && c.git >= 0) || (strcmp(k, "clipboard") == 0 && c.clipboard >= 0) ||
             (strcmp(k, "current_function") == 0 && c.current_function >= 0) ||
             (strcmp(k, "menubar") == 0 && c.menubar >= 0) ||
+            (strcmp(k, "recover") == 0 && c.recover >= 0) ||
             (strcmp(k, "language") == 0 && c.language[0]) || (strcmp(k, "colors") == 0 && c.colors >= 0) ||
             (strcmp(k, "glyphs") == 0 && c.glyphs >= 0) || (strcmp(k, "keybar") == 0 && c.keybar >= 0) ||
             (strcmp(k, "line_numbers") == 0 && c.base.line_numbers >= 0) ||
@@ -5692,6 +6026,7 @@ void editor_run(Editor *e)
     while (!e->quit) {
         Key k;
 
+        editor_recover_offer(e);
         if (next_key(e, &k) < 0)
             break;
         handle_key(e, k);

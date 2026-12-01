@@ -13,8 +13,7 @@
 
 #define MAGIC "xted-unsaved 1"
 
-/* $XDG_STATE_HOME/xted/unsaved (made when missing), or NULL. */
-static char *folder(void)
+char *unsaved_folder(const char *sub)
 {
     const char *state = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
     char *base, *app, *dir;
@@ -36,7 +35,8 @@ static char *folder(void)
         SBuf b = SBUF_INIT;
 
         sbuf_adds(&b, app);
-        sbuf_adds(&b, "/unsaved");
+        sbuf_adds(&b, "/");
+        sbuf_adds(&b, sub);
         sbuf_add(&b, "", 1);
         dir = sbuf_steal(&b);
     }
@@ -47,6 +47,11 @@ static char *folder(void)
     free(base);
     free(app);
     return dir;
+}
+
+static char *folder(void)
+{
+    return unsaved_folder("unsaved");
 }
 
 int unsaved_lock(void)
@@ -60,7 +65,7 @@ int unsaved_lock(void)
     n = strlen(dir) + 8;
     p = xmalloc(n);
     snprintf(p, n, "%s/lock", dir);
-    r = sys_lock_file(p) == 0;
+    r = sys_lock_take(p) != -1;
     free(p);
     free(dir);
     return r;
@@ -80,8 +85,7 @@ char *unsaved_path(unsigned id)
     return p;
 }
 
-/* data to path through a new file and a rename. */
-static int write_file(const char *path, const char *data, size_t n)
+int unsaved_write_file(const char *path, const char *data, size_t n)
 {
     size_t pl = strlen(path) + 8;
     char *tmp = xmalloc(pl);
@@ -112,7 +116,7 @@ int unsaved_write(unsigned id, const char *text, size_t n)
 
     if (!p)
         return -1;
-    r = write_file(p, text, n);
+    r = unsaved_write_file(p, text, n);
     free(p);
     return r;
 }
@@ -134,7 +138,7 @@ int unsaved_write_index(const UnsavedEntry *v, size_t n)
     pl = strlen(dir) + 32;
     p = xmalloc(pl);
     snprintf(p, pl, "%s/index", dir);
-    r = write_file(p, b.p, b.len);
+    r = unsaved_write_file(p, b.p, b.len);
     sbuf_free(&b);
     /* the texts of the buffers that are no more */
     if (r == 0 && (d = opendir(dir)) != NULL) {

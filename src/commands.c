@@ -37,6 +37,7 @@ const Command commands[] = {
     { "open", N_("Open file"), "ctrl+o", editor_cmd_open, 0, 0, G_FILE, ST_NONE },
     { "quick_open", N_("Quick open"), "ctrl+p", editor_cmd_quick_open, 0, 0, G_FILE, ST_NONE },
     { "recent_files", N_("Recent files"), "alt+shift+p", editor_cmd_recent, 0, 0, G_FILE, ST_NONE },
+    { "recover_files", N_("Recover files"), "", editor_cmd_recover_files, 0, 0, G_FILE, ST_NONE },
     { "quit", N_("Quit"), "ctrl+q", editor_cmd_quit, 0, 0, G_FILE, ST_NONE },
     { "buffers", N_("List buffers"), "ctrl+e", editor_cmd_buffers, 0, 0, G_BUFFERS, ST_NONE },
     { "close_buffer", N_("Close buffer"), "ctrl+w", editor_cmd_close_buffer, 0, 0, G_BUFFERS, ST_NONE },
@@ -151,6 +152,8 @@ const Command commands[] = {
       G_SETTINGS, ST_SCOPE },
     { "toggle_menubar", N_("Menu bar"), "", editor_cmd_toggle_menubar, 0, 0, G_SETTINGS,
       ST_MENUBAR },
+    { "toggle_recover", N_("Crash recovery copies"), "", editor_cmd_toggle_recover, 0, 0,
+      G_SETTINGS, ST_RECOVER },
     { "toggle_clipboard", N_("Toggle system clipboard"), "", editor_cmd_toggle_clipboard, 0, 0, G_SETTINGS, ST_CLIP },
     { "indent_tabs", N_("Indentation: tab"), "", editor_cmd_indent_tabs, 0, 0, G_SETTINGS, ST_TABS },
     { "indent_spaces_2", N_("Indentation: 2 spaces"), "", editor_cmd_indent_spaces2, 0, 0, G_SETTINGS, ST_SP2 },
@@ -207,6 +210,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_SCOPE: on = e->cfg.current_function != 0; break;
     case ST_WRAP: on = e->doc->wrap; break;
     case ST_MENUBAR: on = e->cfg.menubar != 0; break;
+    case ST_RECOVER: on = e->cfg.recover != 0; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;
     case ST_SP2: on = e->doc->expand_tab && e->doc->indent_w == 2; break;

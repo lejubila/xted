@@ -236,6 +236,17 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
   senza nome con `Ctrl+W` chiede come prima («no» lo scarta davvero); salvarlo con un nome lo
   rende un file normale. Se sono aperti più xted, li tiene il primo; gli altri chiedono come
   sempre. `keep_unsaved = off` nel `config` torna al comportamento di prima.
+- **Recupero dopo un crash**: le modifiche non salvate dei file con nome sono copiate al più ogni
+  2 secondi in `~/.local/state/xted/recover/` (su Windows `%LOCALAPPDATA%\xted\recover\`);
+  un file grande meno spesso, perché la copia non occupi mai più di un ventesimo del tempo. La
+  copia sparisce quando salvi, quando l'undo torna al testo salvato e quando esci normalmente; resta se xted
+  si chiude senza farlo (crash, terminale chiuso, connessione SSH caduta). Riaprendo il file xted
+  chiede «Recupero le modifiche non salvate a «nome»?»: `s` le rimette (un `Ctrl+Z` torna al file
+  su disco), `n` scarta la copia, `Esc` la lascia per la volta dopo. All'avvio un messaggio dice
+  quante copie sono rimaste e «Recupera file…» (menu File e palette) le elenca: `Invio` apre il
+  file, `Canc` scarta la copia. Se lo stesso file è già aperto in un altro xted, aprendolo compare
+  un avviso. Si spegne con «Copie per il recupero dopo un crash» nelle Opzioni o `recover = off`
+  nel `config`.
 - **Istanza unica**: il primo xted avviato resta in ascolto (un socket in `$XDG_RUNTIME_DIR`, o
   in `/tmp/xted-<uid>`, cartella solo dell'utente; su Windows una named pipe dell'utente e della
   sessione). `xted --remote file…` gli passa i file, che si aprono lì come nuovi buffer (anche
@@ -872,6 +883,7 @@ language = auto           # auto (da LC_ALL, LC_MESSAGES, LANG), en, it, o un co
 mouse = on
 single_instance = on      # il primo xted riceve i file di xted --remote (icona, «Apri con»)
 keep_unsaved = on         # i buffer senza nome conservati tra una sessione e l'altra
+recover = on              # copie delle modifiche non salvate, per il recupero dopo un crash
 recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
 current_function = on     # «dentro Classe::metodo» nella barra di stato
 menubar = on              # la barra dei menu in alto (F10 la apre anche se è spenta)

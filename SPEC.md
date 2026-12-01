@@ -63,7 +63,11 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   se la codifica non può scrivere un carattere, il salvataggio propone UTF-8.
 - **Buffer senza nome conservati** tra le sessioni (come Notepad++), scritti pochi secondi dopo
   ogni modifica.
-- **Recupero dopo un crash** dei file con nome (file di swap) *(da fare)*.
+- **Recupero dopo un crash** dei file con nome: una copia delle modifiche non salvate in
+  `$XDG_STATE_HOME/xted/recover/`, scritta al più ogni 2 s (meno spesso per i file grandi: almeno
+  20 volte il tempo dell'ultima scrittura) e tolta al salvataggio o all'uscita; riaprendo il file
+  dopo un crash xted propone di recuperarla (Ctrl+Z torna al file), «Recupera file…» elenca le
+  copie rimaste; un file già aperto in un altro xted viene segnalato; `recover = off` le spegne.
 - **Sessione** per cartella: file aperti e posizione del cursore.
 - **File recenti** (Alt+Shift+P): gli ultimi 100 file aperti in qualsiasi cartella, dal più
   recente, riaperti dove era il cursore; condivisi tra gli xted aperti; `recent_files = off` non

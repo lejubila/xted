@@ -26,6 +26,7 @@
 #include "run.h"
 #include "session.h"
 #include "recent.h"
+#include "recover.h"
 #include "shell.h"
 #include "snippet.h"
 #include "symbols.h"
@@ -250,6 +251,8 @@ static void rm_rf(const char *dir);
 /* The folder the tests started in (on Windows they move to %TEMP%): the files of the project
  * that they read, as lang/it, are there. */
 static char start_dir[4096];
+/* the state folder of the tests: copies and locks never go to the user's own */
+static char state_base[64] = "/tmp/xted-state-XXXXXX";
 
 static const char *start_file(const char *rel)
 {
@@ -419,6 +422,164 @@ static void test_encodings(void)
         editor_free(&e);
         rm_rf(dir);
     }
+}
+
+/* The copies of the files changed and not saved (recover.h): one a file, its lock held by the
+ * xted that has it open, the orphans of an xted that ended without saving; in the editor the
+ * copy follows the text and goes with a save. */
+static void test_recover(void)
+{
+    char dir[64], path[128], other[128], err[128], key[RECOVER_KEY], k2[RECOVER_KEY], *t, *v;
+    RecoverInfo ri, in;
+    size_t n;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    snprintf(other, sizeof other, "%s/b.txt", dir);
+    put_file(dir, "a.txt", "uno\n");
+    /* the key: the same for a path written another way, another for another file */
+    CHECK(recover_key(path, key) == 0 && strlen(key) == 16);
+    {
+        char alt[160];
+
+        snprintf(alt, sizeof alt, "%s/./a.txt", dir);
+        CHECK(recover_key(alt, k2) == 0 && strcmp(k2, key) == 0);
+    }
+    CHECK(recover_key(other, k2) == 0 && strcmp(k2, key) != 0);
+    CHECK(recover_key("a\nb", k2) < 0);
+
+    /* written and read back; a copy whose lock this xted holds is no orphan */
+    CHECK(recover_lock(key) == 0 && recover_held(key) && recover_lock(key) == 0);
+    in.path = path;
+    in.when = 1000;
+    in.mtime = 7;
+    in.size = 4;
+    in.y = 1;
+    in.x = 2;
+    CHECK(recover_write(key, &in, "uno\ndue", 7) == 0);
+    CHECK(recover_read(key, &ri, &t, &n) == 0 && strcmp(ri.path, path) == 0 && ri.when == 1000 &&
+          ri.mtime == 7 && ri.size == 4 && ri.y == 1 && ri.x == 2 && n == 7 &&
+          memcmp(t, "uno\ndue", 7) == 0);
+    free(t);
+    recover_info_free(&ri);
+    v = recover_orphans(&n);
+    CHECK(n == 0);
+    free(v);
+    /* the lock let go (an xted that ended): an orphan now */
+    recover_unlock(key, 0);
+    CHECK(!recover_held(key));
+    v = recover_orphans(&n);
+    CHECK(n == 1 && v && strcmp(v, key) == 0);
+    free(v);
+#ifndef _WIN32
+    /* held by another process: not an orphan, and not to be taken */
+    {
+        int up[2], down[2], st = 0;
+        pid_t pid;
+        char c = 0;
+
+        CHECK(pipe(up) == 0 && pipe(down) == 0);
+        pid = fork();
+        if (pid == 0) {
+            char ok = recover_lock(key) == 0 ? 'y' : 'n';
+
+            close(up[0]);
+            close(down[1]);
+            /* holds the lock until the parent closes its end */
+            if (write(up[1], &ok, 1) != 1 || read(down[0], &c, 1) < 0)
+                _exit(1);
+            _exit(0);
+        }
+        close(up[1]);
+        close(down[0]);
+        CHECK(read(up[0], &c, 1) == 1 && c == 'y');
+        CHECK(recover_lock(key) < 0);
+        v = recover_orphans(&n);
+        CHECK(n == 0);
+        free(v);
+        close(down[1]);
+        waitpid(pid, &st, 0);
+        CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
+        close(up[0]);
+    }
+#endif
+    /* taken and dropped: the copy goes, and the lock's file with it */
+    CHECK(recover_lock(key) == 0);
+    recover_unlock(key, 1);
+    CHECK(recover_read(key, &ri, NULL, NULL) < 0);
+    v = recover_orphans(&n);
+    CHECK(n == 0);
+    free(v);
+
+    /* in the editor */
+    {
+        Editor e;
+        Doc *d;
+
+        editor_init(&e);
+        d = editor_open_doc(&e, path, err, sizeof err);
+        CHECK(d && d->rec_key[0] && recover_held(d->rec_key) && d->rec_state == 0);
+        editor_unsaved_sync(&e, 1);
+        CHECK(recover_read(key, &ri, NULL, NULL) < 0);          /* no changes, no copy */
+        kkey(&e, 'X', 0);
+        editor_unsaved_sync(&e, 1);
+        CHECK(recover_read(key, &ri, &t, &n) == 0 && n == 4 && memcmp(t, "Xuno", 4) == 0 &&
+              ri.y == 0 && ri.x == 1);
+        free(t);
+        recover_info_free(&ri);
+        /* saved: the copy goes at once */
+        editor_cmd_save(&e);
+        CHECK(!d->buf.modified && recover_read(key, &ri, NULL, NULL) < 0);
+        /* changed again, then undone to the text saved: no copy either */
+        kkey(&e, 'Y', 0);
+        editor_unsaved_sync(&e, 1);
+        CHECK(recover_read(key, &ri, NULL, NULL) == 0);
+        recover_info_free(&ri);
+        kkey(&e, CTRL('z'), 0);
+        CHECK(!d->buf.modified);
+        editor_unsaved_sync(&e, 1);
+        CHECK(recover_read(key, &ri, NULL, NULL) < 0);
+        /* switched off: nothing held; on again: held */
+        editor_cmd_toggle_recover(&e);
+        CHECK(!d->rec_key[0] && !recover_held(key) && e.cfg.recover == 0);
+        editor_cmd_toggle_recover(&e);
+        CHECK(d->rec_key[0] && recover_held(key));
+        /* a change, then the end of xted with no quit (a crash, the terminal closed) */
+        kkey(&e, 'Z', 0);
+        editor_unsaved_sync(&e, 1);
+        editor_free(&e);
+        v = recover_orphans(&n);
+        CHECK(n == 1 && v && strcmp(v, key) == 0);
+        free(v);
+
+        /* another xted: the copy waits for the question, and is in the list */
+        editor_init(&e);
+        editor_recover_start(&e);
+        CHECK(strstr(e.msg, "1 file") != NULL);
+        editor_cmd_recover_files(&e);
+        CHECK(e.picker.on && e.picker_kind == PK_RECOVER && e.picker.nitems == 1 &&
+              strncmp(e.picker.items[0], "a.txt\x1f", 6) == 0);
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(!e.picker.on && e.doc->buf.path && strcmp(e.doc->buf.path, path) == 0);
+        CHECK(e.doc->rec_state != 0 && recover_held(key));
+        /* the copy is the orphan's: kept while the question waits, also by a sync */
+        kkey(&e, 'W', 0);
+        editor_unsaved_sync(&e, 1);
+        CHECK(recover_read(key, &ri, &t, &n) == 0 && n == 5 && memcmp(t, "XZuno", 5) == 0);
+        free(t);
+        recover_info_free(&ri);
+        /* Del in the list: the copy goes (here it is held by this xted: not listed) */
+        editor_cmd_recover_files(&e);
+        CHECK(!e.picker.on);
+        editor_free(&e);
+        editor_init(&e);
+        editor_cmd_recover_files(&e);
+        CHECK(e.picker.on && e.picker.nitems == 1);
+        kkey(&e, KEY_DEL, 0);
+        CHECK(!e.picker.on && recover_read(key, &ri, NULL, NULL) < 0);
+        editor_free(&e);
+    }
+    rm_rf(dir);
 }
 
 static void test_undo(void)
@@ -2862,7 +3023,7 @@ static void test_session(void)
 #endif
         free(f);
     }
-    unsetenv("XDG_STATE_HOME");
+    setenv("XDG_STATE_HOME", state_base, 1);
     rm_rf(dir);
 }
 
@@ -3034,7 +3195,7 @@ static void test_recent(void)
     CHECK(f == NULL);
     if (f)
         fclose(f);
-    unsetenv("XDG_STATE_HOME");
+    setenv("XDG_STATE_HOME", state_base, 1);
     rm_rf(dir);
 }
 
@@ -3093,7 +3254,7 @@ static void test_session_layout(void)
     CHECK(e.layout.root->vertical && !e.layout.root->b->vertical);
     editor_free(&e);
 
-    unsetenv("XDG_STATE_HOME");
+    setenv("XDG_STATE_HOME", state_base, 1);
     rm_rf(dir);
 }
 
@@ -6056,7 +6217,7 @@ static void test_app_dir(void)
     CHECK(f && strstr(f, "/ked/sessions/%") != NULL && strstr(f, "/xted/") == NULL);
 #endif
     free(f);
-    unsetenv("XDG_STATE_HOME");
+    setenv("XDG_STATE_HOME", state_base, 1);
     setenv("XDG_CONFIG_HOME", dir, 1);
     d = config_dir();
     CHECK(d && strcmp(d, path) == 0);
@@ -8915,11 +9076,14 @@ int main(void)
     }
     _mkdir("/tmp");
 #endif
+    if (mkdtemp(state_base))
+        setenv("XDG_STATE_HOME", state_base, 1);
     setenv("LC_ALL", "C", 1);     /* the texts are checked in English whatever the environment says */
     test_utf8();
     test_edit();
     test_files();
     test_encodings();
+    test_recover();
     test_undo();
     test_undo_saved();
     test_ranges();
@@ -9034,6 +9198,7 @@ int main(void)
     test_run();
     test_filter();
 #endif
+    rm_rf(state_base);
     if (failures) {
         fprintf(stderr, "%d test falliti\n", failures);
         return 1;

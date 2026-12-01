@@ -4,7 +4,9 @@
 Usage: tests/smoke/run.py [path/to/xted] [name ...]   (make smoke)
 Every scenario runs in its own temporary folder, with its own configuration and state folders,
 so the user's files and sessions are never touched."""
+import glob
 import os
+import signal
 import shutil
 import subprocess
 import sys
@@ -343,7 +345,7 @@ def menu_bar():
     s = r.screen()
     row = next(i for i, l in enumerate(s.lines()) if "Open file" in l)
     c = s.lines()[row].index("Open file")
-    backs = [s.back[row][c], s.back[row][90], s.back[16][3], s.back[row - 1][c]]
+    backs = [s.back[row][c], s.back[row][90], s.back[17][3], s.back[row - 1][c]]
     check("the menu's background differs from the text, the browser and the chosen item",
           None not in backs and len(set(backs)) == 4, str(backs))
     r.type(ESC)
@@ -509,6 +511,57 @@ def encodings():
     check("yes: saved in UTF-8", raw() == "Ωecho perchè\r\n".encode() and "UTF-8" in status(),
           repr(raw()))
     quit_(r, discard=True)
+    b.close()
+
+
+@scenario
+def crash_recovery():
+    b = Box()
+    b.write("a.txt", "uno\n")
+    copies = lambda: glob.glob(os.path.join(b.state, "xted", "recover", "*.txt"))
+    r = b.run(["a.txt"])
+    r.type("XYZ")
+    time.sleep(2.6)                         # the copy is written within 2 s of a change
+    r.wait()
+    check("a copy of the changes is written a little after them", len(copies()) == 1, str(copies()))
+    r2 = b.run(["a.txt"], env={"XTED_IPC": b.path(".ipc2.sock")})
+    t = r2.screen().text()
+    check("the same file in a second xted: said", "is open in another xted too" in t, t[-300:])
+    quit_(r2)
+    os.kill(r.pid, signal.SIGKILL)          # a crash
+    r.finish()
+    check("after a crash the copy stays", len(copies()) == 1)
+    b.write("b.txt", "altro\n")
+    r = b.run(["b.txt"])
+    text = lambda: "\n".join(r.screen().lines())
+    check("at the start the copies left are said", "files to recover" in text(), text())
+    r.type("\x1bx", "Recover files", ENTER)
+    check("the list of the copies", "a.txt" in text(), text())
+    r.type(ENTER)
+    check("opening the file asks to recover the changes",
+          "Recover the changes to «a.txt» not saved?" in text(), text())
+    r.type("y")
+    check("yes: the text of the copy", "XYZuno" in text() and "Changes recovered" in text(), text())
+    r.type(ctrl("z"))
+    check("Ctrl+Z goes back to the file", "XYZuno" not in text() and "uno" in text(), text())
+    r.type(ctrl("q"), "n")
+    r.finish()
+    check("quitting without saving: the copy goes", copies() == [], str(copies()))
+    # reopened by the session: the question at once
+    r = b.run(["a.txt"])
+    r.type("XW")
+    time.sleep(2.6)
+    r.wait()
+    os.kill(r.pid, signal.SIGKILL)
+    r.finish()
+    r = b.run(["a.txt"])
+    check("a file opened from the command line: asked at once",
+          "Recover the changes to «a.txt»" in text(), text())
+    r.type(ESC)
+    check("Esc: the copy stays for later", len(copies()) == 1 and "for the next time" in text(),
+          text())
+    quit_(r)
+    check("and it is still there after a quit", len(copies()) == 1)
     b.close()
 
 

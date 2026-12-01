@@ -6,7 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 
-int sys_lock_file(const char *path)
+intptr_t sys_lock_take(const char *path)
 {
     struct flock fl;
     int fd = open(path, O_RDWR | O_CREAT, 0600);
@@ -21,5 +21,11 @@ int sys_lock_file(const char *path)
         close(fd);
         return -1;
     }
-    return 0;                   /* the descriptor stays open: the lock lasts as this xted */
+    return fd;                  /* the descriptor stays open: the lock lasts as it */
+}
+
+void sys_lock_drop(intptr_t h)
+{
+    if (h >= 0)
+        close((int)h);
 }

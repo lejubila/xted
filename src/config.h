@@ -50,6 +50,7 @@ typedef struct {
     int mouse;                  /* the terminal reports clicks and the wheel */
     int single_instance;        /* the first xted gets the files of xted --remote; -1 not set (on) */
     int keep_unsaved;           /* the buffers with no file kept between sessions; -1 not set (on) */
+    int recover;                /* copies of the changed files, for after a crash; -1 (on) */
     int recent_files;           /* the list of the files opened last (Alt+P); -1 not set (on) */
     int current_function;       /* the definition the cursor is in, on the status bar; -1 (on) */
     int menubar;                /* the menu bar on the top row; -1 (on) */

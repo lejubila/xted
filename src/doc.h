@@ -2,6 +2,7 @@
 #define XTED_DOC_H
 
 #include "buffer.h"
+#include "recover.h"
 #include "syntax.h"
 
 #include <stddef.h>
@@ -46,6 +47,12 @@ typedef struct Doc {
     int numbers;            /* the line numbers in the margin (never in a scratch document) */
     unsigned unsaved_id;    /* no file: its number in the folder of the unsaved buffers, 0 none */
     unsigned long unsaved_gen;  /* Buffer.gen when its text was last written there */
+    char rec_key[RECOVER_KEY];  /* recover.h: the key of its file ("" none), rec_path the path */
+    char *rec_path;
+    int rec_state;          /* REC_* (editor.c): an orphan copy of the file, another xted */
+    int rec_copy;           /* a copy of its changes is on disk, with Buffer.gen rec_gen */
+    unsigned long rec_gen;
+    long long rec_at;       /* no new copy before this time (ms) */
     int invisibles;         /* line ends, tabs and trailing spaces drawn */
     int wrap;               /* long lines go on in the rows below (never in a scratch document) */
     int man_wrap;           /* switched with a command: 0 not, 1 on, 2 off */
