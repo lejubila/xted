@@ -942,6 +942,21 @@ static void tab_row(SBuf *o, const Editor *e)
     free(wd);
 }
 
+/* Where each status bar shows the encoding, for a click on it (render_status_enc) */
+#define ENC_HITS 64
+static struct { const Win *w; int x0, x1; } enc_hits[ENC_HITS];
+static size_t nenc;
+
+int render_status_enc(const Win *w, int x)
+{
+    size_t i;
+
+    for (i = 0; i < nenc; i++)
+        if (enc_hits[i].w == w && x >= enc_hits[i].x0 && x < enc_hits[i].x1)
+            return 1;
+    return 0;
+}
+
 static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor *e)
 {
     const Doc *d = w->doc;
@@ -951,7 +966,7 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     size_t cols = (size_t)w->w, lmax, used = 0, marklen;
     int hint_on, short_right = 0;
     char scope_txt[160] = "";
-    size_t scope_w = 0, name_w = 0;
+    size_t scope_w = 0, name_w = 0, enc0 = 0, enc1 = 0;
 
     snprintf(mark, sizeof mark, "%s%s", d->buf.modified ? " [+]" : "", d->readonly && !d->scratch ? " [RO]" : "");
     marklen = strlen(mark);
@@ -975,8 +990,11 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
                      d->expand_tab ? d->indent_w : d->tabw);
         if (e->overwrite && active)
             sbuf_addf(&right, " %s ", tr("OVR"));
-        sbuf_addf(&right, " %s  %s  %s%s  Ln %zu, Col %zu ", syn_name(d->syn),
-                  d->buf.crlf ? "CRLF" : "LF", buf_enc_name(d->buf.enc), style, w->view.cy + 1,
+        sbuf_addf(&right, " %s  %s  ", syn_name(d->syn), d->buf.crlf ? "CRLF" : "LF");
+        enc0 = right.len;
+        sbuf_adds(&right, buf_enc_name(d->buf.enc));
+        enc1 = right.len;
+        sbuf_addf(&right, "%s  Ln %zu, Col %zu ", style, w->view.cy + 1,
                   editor_view_col(&d->buf, &w->view, d->tabw) + 1);
     }
     else if (cols >= 20)    /* also while a call is shown: the room goes to its signature */
@@ -1028,8 +1046,14 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         }
     }
     spaces(o, lmax > used ? lmax - used : 0);
-    if (cols > right.len)
+    if (cols > right.len) {
         sbuf_add(o, right.p, right.len);
+        if (enc1 > enc0 && !d->scratch && nenc < ENC_HITS) {
+            enc_hits[nenc].w = w;
+            enc_hits[nenc].x0 = w->x + (int)(cols - right.len + enc0);
+            enc_hits[nenc++].x1 = w->x + (int)(cols - right.len + enc1);
+        }
+    }
     sbuf_adds(o, "\x1b[0m");
     sbuf_free(&right);
 }
@@ -2224,6 +2248,7 @@ void render_frame(Render *r, const Editor *e)
     nwins = layout_wins(&e->layout, wins, 64);
     if (nwins > 64)
         nwins = 64;
+    nenc = 0;
 
     r->frame.len = 0;
     /* the cursor is drawn by the terminal in its own colour, which may be the colour of a light

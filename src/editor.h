@@ -27,7 +27,7 @@
 #define SIDEBAR_W 28
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
-       PK_CLIPS };
+       PK_CLIPS, PK_ENCODINGS };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -145,6 +145,7 @@ typedef struct Editor {
     size_t nxc, xc_cap;
     int undo_hold;          /* inside cur_each: one undo group for all cursors */
     int picker_kind;        /* PK_* */
+    int enc_save;           /* PK_ENCODINGS: save in the encoding chosen (else reopen in it) */
     unsigned pend;          /* PEND_*: changed since they were last saved */
     char *proj;             /* the .xted whose global settings were applied at start, or NULL */
     SaveDest *dests;        /* PK_SAVECFG: what each item of the list means */
@@ -319,6 +320,10 @@ void editor_cmd_file_end(Editor *e);
 void editor_cmd_select_home(Editor *e);
 void editor_cmd_select_end(Editor *e);
 /* The clipboard history (PK_CLIPS): the entries of the kill ring, newest first. */
+/* The list of the encodings (PK_ENCODINGS): reopen the file reading it in the one chosen, or
+ * save it in it (also a click on the encoding in the status bar). */
+void editor_cmd_reopen_encoding(Editor *e);
+void editor_cmd_save_encoding(Editor *e);
 void editor_cmd_clip_history(Editor *e);
 void editor_cmd_clip_clear(Editor *e);
 void editor_cmd_theme(Editor *e);

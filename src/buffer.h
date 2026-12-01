@@ -17,8 +17,10 @@ typedef struct {
 
 /* The encoding of a file: the text is UTF-8 in the buffer whatever it is, and goes back to the
  * file in it. UTF-16 and the UTF-8 with a BOM are known by their BOM (Windows writes them:
- * desktop.ini, .reg files, the Notepad). */
-enum { ENC_UTF8 = 0, ENC_UTF8_BOM, ENC_UTF16LE, ENC_UTF16BE };
+ * desktop.ini, .reg files, the Notepad); a file that is not valid UTF-8 is Windows-1252 (old
+ * Windows files: .bat, .ps1), which has every byte, so it goes back to the file as it was. */
+enum { ENC_UTF8 = 0, ENC_UTF8_BOM, ENC_UTF16LE, ENC_UTF16BE, ENC_CP1252, ENC_LATIN1, ENC_COUNT };
+#define ENC_AUTO (-1)
 
 /* Text of one file. There is always at least one (possibly empty) line.
  * All edits go through buf_insert/delete/split/join (directly or through the
@@ -44,11 +46,20 @@ typedef struct {
 void buf_init(Buffer *b);
 /* The name of an encoding, as the status bar shows it. */
 const char *buf_enc_name(int enc);
+/* The encoding of a charset of .editorconfig (utf-8, utf-8-bom, utf-16le, utf-16be, latin1), or
+ * ENC_AUTO for another name. */
+int buf_enc_parse(const char *name);
+/* Can the encoding of the buffer write all its text? If not, 0 and where the first character
+ * that it cannot write is. */
+int buf_enc_check(const Buffer *b, size_t *y, size_t *x);
 void buf_free(Buffer *b);
 
 /* Returns 0 on success (also for a nonexistent path: the buffer is then
  * empty and flagged is_new), -1 with a message in err. */
 int buf_load(Buffer *b, const char *path, char *err, size_t errlen);
+/* Like buf_load in encoding enc (ENC_AUTO: from the bytes). Without force a BOM wins over enc;
+ * with force the bytes are read in enc whatever they are. A new file gets enc. */
+int buf_load_as(Buffer *b, const char *path, int enc, int force, char *err, size_t errlen);
 /* Like buf_load, from an open descriptor: the buffer gets no name. */
 int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen);
 /* Atomic save (temp file + rename), keeping mode and, if possible, owner.

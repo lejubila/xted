@@ -53,6 +53,7 @@ typedef struct Doc {
     char *title;            /* name shown instead of a file name (scratch documents) */
     int scratch;            /* not a file: never saved, kept out of sessions and exit checks */
     int disk_known;         /* mtime/size/ino describe the file as we read or wrote it */
+    int enc_force;          /* ENC_*: the encoding chosen to read the file in; ENC_AUTO: none */
     struct timespec mtime;
     off_t size;
     ino_t ino;
@@ -67,7 +68,8 @@ void doc_free(Doc *d);
 void doc_set_syntax(Doc *d, Syntax *syn);
 
 /* Loads a file into a new document (0 on success, -1 with err). A nonexistent
- * path gives an empty new document. */
+ * path gives an empty new document. The encoding: enc_force, else the BOM, else the charset of
+ * .editorconfig, else what the bytes look like. */
 int doc_load(Doc *d, const char *path, char *err, size_t errlen);
 /* Loads from an open descriptor (stdin); the document has no name. */
 int doc_load_fd(Doc *d, int fd, char *err, size_t errlen);

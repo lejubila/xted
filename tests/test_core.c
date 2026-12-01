@@ -259,7 +259,11 @@ static const char *start_file(const char *rel)
     return p;
 }
 
-/* UTF-16 and UTF-8 with a BOM: UTF-8 in the buffer, back in the file's encoding when saved. */
+static void put_file(const char *dir, const char *name, const char *text);
+static void kkey(Editor *e, uint32_t code, int mods);
+
+/* UTF-16, UTF-8 with a BOM, Windows-1252 and Latin-1: UTF-8 in the buffer, back in the file's
+ * encoding when saved. */
 static void test_encodings(void)
 {
     char dir[64], path[128], err[128], *out;
@@ -309,7 +313,112 @@ static void test_encodings(void)
     CHECK(buf_load(&b, path, err, sizeof err) == 0 && b.enc == ENC_UTF8 && b.has_nul);
     buf_free(&b);
     CHECK(strcmp(buf_enc_name(ENC_UTF16LE), "UTF-16 LE") == 0 && strcmp(buf_enc_name(ENC_UTF8), "UTF-8") == 0);
+
+    /* not UTF-8: Windows-1252, every byte back as it was (also the five it leaves out) */
+    {
+        static const char w[] = "caff\xE8 \x80 \x93x\x81\n";
+        static const char u8[] = "caff\xC3\xA8 \xEF\xBF\xBD\n";     /* a real U+FFFD is UTF-8 */
+        size_t y = 9, x = 9;
+
+        roundtrip(path, w, sizeof w - 1, 0, 1);
+        write_file(path, w, sizeof w - 1);
+        buf_init(&b);
+        CHECK(buf_load(&b, path, err, sizeof err) == 0 && b.enc == ENC_CP1252);
+        CHECK(line_is(&b, 0, "caff\xC3\xA8 \xE2\x82\xAC \xE2\x80\x9Cx\xC2\x81"));
+        CHECK(buf_enc_check(&b, &y, &x) && y == 9);
+        buf_insert(&b, 0, 0, "\xC3\xBC\xC5\xA0", 4);                 /* ü Š: both in 1252 */
+        CHECK(buf_enc_check(&b, &y, &x));
+        CHECK(buf_save(&b, NULL, err, sizeof err) == (long)(sizeof w - 1) + 2);
+        out = read_file(path, &n);
+        CHECK(n == sizeof w + 1 && memcmp(out, "\xFC\x8A" "caff\xE8", 7) == 0);
+        free(out);
+        buf_insert(&b, 0, 2, "\xF0\x9F\x99\x82", 4);                 /* an emoji is not */
+        CHECK(!buf_enc_check(&b, &y, &x) && y == 0 && x == 2);
+        buf_free(&b);
+
+        /* in Latin-1 the € is not there; forced, the bytes are read as Latin-1 */
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_LATIN1, 1, err, sizeof err) == 0 && b.enc == ENC_LATIN1);
+        CHECK(line_is(&b, 0, "\xC3\xBC\xC2\x8A" "caff\xC3\xA8 \xC2\x80 \xC2\x93x\xC2\x81"));
+        buf_insert(&b, 0, 0, "\xE2\x82\xAC", 3);
+        CHECK(!buf_enc_check(&b, &y, &x) && x == 0);
+        buf_free(&b);
+
+        /* forced UTF-8: the bytes as they are; a valid UTF-8 is never Windows-1252 */
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_UTF8, 1, err, sizeof err) == 0 && b.enc == ENC_UTF8);
+        CHECK(b.lines[0].len == sizeof w);
+        buf_free(&b);
+        write_file(path, u8, sizeof u8 - 1);
+        buf_init(&b);
+        CHECK(buf_load(&b, path, err, sizeof err) == 0 && b.enc == ENC_UTF8);
+        buf_free(&b);
+
+        /* a BOM wins over the encoding asked, unless forced; a new file takes it */
+        write_file(path, bom8, sizeof bom8 - 1);
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_LATIN1, 0, err, sizeof err) == 0 && b.enc == ENC_UTF8_BOM);
+        buf_free(&b);
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_CP1252, 1, err, sizeof err) == 0 && b.enc == ENC_CP1252 &&
+              line_is(&b, 0, "\xC3\xAF\xC2\xBB\xC2\xBF" "ciao"));
+        buf_free(&b);
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_UTF8, 1, err, sizeof err) == 0 && b.enc == ENC_UTF8 &&
+              line_is(&b, 0, "ciao"));
+        buf_free(&b);
+        snprintf(path, sizeof path, "%s/new", dir);
+        buf_init(&b);
+        CHECK(buf_load_as(&b, path, ENC_UTF16BE, 0, err, sizeof err) == 0 && b.is_new &&
+              b.enc == ENC_UTF16BE);
+        buf_free(&b);
+        CHECK(buf_enc_parse("Latin1") == ENC_LATIN1 && buf_enc_parse("utf-8-bom") == ENC_UTF8_BOM &&
+              buf_enc_parse("utf-16be") == ENC_UTF16BE && buf_enc_parse("koi8-r") == ENC_AUTO);
+    }
     rm_rf(dir);
+
+    /* charset of .editorconfig, and the two lists of the encodings */
+    {
+        Editor e;
+        Doc *d;
+        static const char lat[] = "perch\xE9\n";
+
+        CHECK(make_dir(dir, sizeof dir) != NULL);
+        put_file(dir, ".editorconfig", "root = true\n[*.bat]\ncharset = latin1\n");
+        put_file(dir, "a.bat", "x\n");
+        snprintf(path, sizeof path, "%s/a.bat", dir);
+        write_file(path, lat, sizeof lat - 1);
+        editor_init(&e);
+        d = editor_open_doc(&e, path, err, sizeof err);
+        CHECK(d && d->buf.enc == ENC_LATIN1 && line_is(&d->buf, 0, "perch\xC3\xA9"));
+        /* reopened as UTF-8: the byte as it is */
+        editor_cmd_reopen_encoding(&e);
+        CHECK(e.picker.on && e.picker_kind == PK_ENCODINGS && e.picker.sel == ENC_LATIN1);
+        e.picker.sel = ENC_UTF8;
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(!e.picker.on && d->buf.enc == ENC_UTF8 && d->buf.lines[0].len == 6);
+        /* saved as UTF-16 LE: written in it at once */
+        editor_cmd_reopen_encoding(&e);
+        e.picker.sel = ENC_CP1252;
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(d->buf.enc == ENC_CP1252 && line_is(&d->buf, 0, "perch\xC3\xA9"));
+        editor_cmd_save_encoding(&e);
+        e.picker.sel = ENC_UTF16LE;
+        kkey(&e, KEY_ENTER, 0);
+        out = read_file(path, &n);
+        CHECK(d->buf.enc == ENC_UTF16LE && n == 16 && memcmp(out, "\xFF\xFEp\0", 4) == 0 &&
+              memcmp(out + 12, "\xE9\0\n\0", 4) == 0);
+        free(out);
+        /* a character Latin-1 cannot write: refused, the encoding stays */
+        buf_insert(&d->buf, 0, 0, "\xE2\x82\xAC", 3);
+        editor_cmd_save_encoding(&e);
+        e.picker.sel = ENC_LATIN1;
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(d->buf.enc == ENC_UTF16LE && d->buf.modified);
+        CHECK(strstr(e.msg, "line 1, column 1") != NULL);
+        editor_free(&e);
+        rm_rf(dir);
+    }
 }
 
 static void test_undo(void)

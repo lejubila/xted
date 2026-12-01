@@ -40,7 +40,11 @@ TypeScript, Go, Rust, Java e C#), gli snippet, il multi-cursore, il folding e il
 Non richiede alcun language server.
 .PP
 Il testo è UTF-8; i file in UTF-16 (LE, BE) o in UTF-8 con BOM, riconosciuti dal BOM, si aprono
-come testo e si salvano nella loro codifica, che la barra di stato mostra.
+come testo e si salvano nella loro codifica, che la barra di stato mostra. Un file che non è
+UTF-8 valido si legge come Windows-1252 e torna sul disco byte per byte.
+«Riapri con la codifica» rilegge il file in un'altra codifica (anche ISO-8859-1);
+«Salva con la codifica», anche con un clic sulla codifica nella barra di stato, lo converte e lo
+salva. Se la codifica non può scrivere un carattere, il salvataggio chiede se salvare in UTF-8.
 .SH OPZIONI
 .TP
 .IR file [: riga [: colonna ]]
@@ -558,9 +562,11 @@ si legge dalla cartella del file verso l'alto:
 .BR indent_style ,
 .BR indent_size ,
 .BR tab_width ,
-.B trim_trailing_whitespace
+.BR trim_trailing_whitespace ,
+.B insert_final_newline
 e
-.BR insert_final_newline .
+.B charset
+(per un file senza BOM).
 .SS Salvare le impostazioni
 .B Salva le impostazioni...\&
 nella palette chiede dove scrivere ciò che è stato cambiato con i comandi: il file utente, il

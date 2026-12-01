@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -80,34 +81,130 @@ void buf_init(Buffer *b)
 
 const char *buf_enc_name(int enc)
 {
-    return enc == ENC_UTF8_BOM ? "UTF-8 BOM" : enc == ENC_UTF16LE ? "UTF-16 LE"
-         : enc == ENC_UTF16BE ? "UTF-16 BE" : "UTF-8";
+    static const char *const names[ENC_COUNT] = {
+        "UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE", "Windows-1252", "ISO-8859-1",
+    };
+
+    return enc >= 0 && enc < ENC_COUNT ? names[enc] : "UTF-8";
 }
 
-/* The text of a file with a BOM, as UTF-8 without it: *data and *len replaced, the encoding
- * returned. A UTF-16 that is not valid (an odd length, half a surrogate pair) is left as it is,
- * as UTF-8: shown and saved back byte for byte. */
-static int decode_bom(char **data, size_t *len)
+int buf_enc_parse(const char *name)
+{
+    static const char *const names[ENC_COUNT] = {
+        "utf-8", "utf-8-bom", "utf-16le", "utf-16be", "windows-1252", "latin1",
+    };
+    int i;
+
+    for (i = 0; i < ENC_COUNT; i++)
+        if (strcasecmp(name, names[i]) == 0)
+            return i;
+    return ENC_AUTO;
+}
+
+/* Windows-1252 from 0x80 to 0x9F; the five bytes it leaves out are the C1 control of the same
+ * value, as in Latin-1, so that every byte comes and goes unchanged. */
+static const uint16_t cp1252[32] = {
+    0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+    0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+};
+
+/* The byte of cp in a single-byte encoding, or -1 if it has none. */
+static int single_byte(int enc, uint32_t cp)
+{
+    int i;
+
+    if (cp < 0x80 || (cp >= 0xA0 && cp <= 0xFF))
+        return (int)cp;
+    if (enc == ENC_LATIN1)
+        return cp <= 0xFF ? (int)cp : -1;
+    for (i = 0; i < 32; i++)
+        if (cp1252[i] == cp)
+            return 0x80 + i;
+    return -1;
+}
+
+static int is_single(int enc)
+{
+    return enc == ENC_CP1252 || enc == ENC_LATIN1;
+}
+
+int buf_enc_check(const Buffer *b, size_t *y, size_t *x)
+{
+    size_t i, j;
+
+    if (!is_single(b->enc))
+        return 1;
+    for (i = 0; i < b->nlines; i++) {
+        const Line *l = &b->lines[i];
+
+        for (j = 0; j < l->len;) {
+            uint32_t c;
+            int n = utf8_decode(l->s + j, l->len - j, &c);
+
+            if (single_byte(b->enc, c) < 0) {
+                *y = i;
+                *x = j;
+                return 0;
+            }
+            j += (size_t)n;
+        }
+    }
+    return 1;
+}
+
+static int bom_of(const unsigned char *s, size_t n, size_t *skip)
+{
+    if (n >= 3 && s[0] == 0xEF && s[1] == 0xBB && s[2] == 0xBF) {
+        *skip = 3;
+        return ENC_UTF8_BOM;
+    }
+    if (n >= 2 && ((s[0] == 0xFF && s[1] == 0xFE) || (s[0] == 0xFE && s[1] == 0xFF))) {
+        *skip = 2;
+        return s[0] == 0xFE ? ENC_UTF16BE : ENC_UTF16LE;
+    }
+    *skip = 0;
+    return ENC_AUTO;
+}
+
+static int utf8_valid(const unsigned char *s, size_t n)
+{
+    size_t i = 0;
+
+    while (i < n) {
+        uint32_t c;
+        int k;
+
+        if (s[i] < 0x80) {
+            i++;
+            continue;
+        }
+        k = utf8_decode((const char *)s + i, n - i, &c);
+        if (c == 0xFFFD && !(n - i >= 3 && s[i] == 0xEF && s[i + 1] == 0xBF && s[i + 2] == 0xBD))
+            return 0;
+        i += (size_t)k;
+    }
+    return 1;
+}
+
+/* data[skip, len) as UTF-16 replaced by its UTF-8; -1 (data untouched) if it is not valid: an odd
+ * length, half a surrogate pair. */
+static int utf16_decode(char **data, size_t *len, size_t skip, int be)
 {
     const unsigned char *s = (const unsigned char *)*data;
     size_t n = *len, i;
-    int be;
     SBuf o = SBUF_INIT;
 
-    if (n >= 3 && s[0] == 0xEF && s[1] == 0xBB && s[2] == 0xBF) {
-        memmove(*data, *data + 3, n - 3);
-        *len = n - 3;
-        return ENC_UTF8_BOM;
-    }
-    if (n < 2 || !((s[0] == 0xFF && s[1] == 0xFE) || (s[0] == 0xFE && s[1] == 0xFF)) || n % 2)
-        return ENC_UTF8;
-    be = s[0] == 0xFE;
-    for (i = 2; i < n; i += 2) {
+    if ((n - skip) % 2)
+        return -1;
+    for (i = skip; i < n; i += 2) {
         uint32_t c = be ? (uint32_t)(s[i] << 8 | s[i + 1]) : (uint32_t)(s[i + 1] << 8 | s[i]);
         char u[4];
 
         if (c >= 0xD800 && c <= 0xDBFF && i + 3 < n) {
-            uint32_t lo = be ? (uint32_t)(s[i + 2] << 8 | s[i + 3]) : (uint32_t)(s[i + 3] << 8 | s[i + 2]);
+            uint32_t lo = be ? (uint32_t)(s[i + 2] << 8 | s[i + 3])
+                             : (uint32_t)(s[i + 3] << 8 | s[i + 2]);
 
             if (lo < 0xDC00 || lo > 0xDFFF)
                 goto bad;
@@ -121,18 +218,68 @@ static int decode_bom(char **data, size_t *len)
     free(*data);
     *len = o.len;
     *data = o.p ? o.p : xstrdup("");
-    return be ? ENC_UTF16BE : ENC_UTF16LE;
+    return 0;
 bad:
     sbuf_free(&o);
-    return ENC_UTF8;
+    return -1;
 }
 
-/* What buf_save writes, in the encoding of the file: s[0, n) (whole lines) appended to out. */
+static void single_decode(char **data, size_t *len, int enc)
+{
+    const unsigned char *s = (const unsigned char *)*data;
+    size_t n = *len, i;
+    SBuf o = SBUF_INIT;
+
+    for (i = 0; i < n; i++) {
+        uint32_t c = s[i];
+        char u[4];
+
+        if (enc == ENC_CP1252 && c >= 0x80 && c < 0xA0)
+            c = cp1252[c - 0x80];
+        sbuf_add(&o, u, (size_t)utf8_encode(c, u));
+    }
+    free(*data);
+    *len = o.len;
+    *data = o.p ? o.p : xstrdup("");
+}
+
+/* The text of a file as UTF-8, *data and *len replaced; returns its encoding (see buf_load_as).
+ * A UTF-16 that is not valid is left as it is, as UTF-8: shown and saved back byte for byte. */
+static int decode(char **data, size_t *len, int want, int force)
+{
+    size_t skip;
+    int bom = bom_of((const unsigned char *)*data, *len, &skip), enc;
+
+    if (force) {
+        enc = want;
+        if (!(bom == enc || (bom == ENC_UTF8_BOM && enc == ENC_UTF8)))
+            skip = 0;
+    } else if (bom != ENC_AUTO) {
+        enc = bom;
+    } else if (want != ENC_AUTO) {
+        enc = want;
+    } else {
+        enc = utf8_valid((const unsigned char *)*data, *len) ? ENC_UTF8 : ENC_CP1252;
+    }
+    if (enc == ENC_UTF16LE || enc == ENC_UTF16BE) {
+        if (utf16_decode(data, len, skip, enc == ENC_UTF16BE) < 0)
+            return ENC_UTF8;
+    } else if (is_single(enc)) {
+        single_decode(data, len, enc);
+    } else if (skip) {
+        memmove(*data, *data + skip, *len - skip);
+        *len -= skip;
+    }
+    return enc;
+}
+
+/* What buf_save writes, in the encoding of the file: s[0, n) (whole lines) appended to out. A
+ * character the encoding has not (buf_enc_check tells it first) is written as '?'. */
 static void encode(int enc, const char *s, size_t n, SBuf *out)
 {
     size_t i = 0;
 
-    if (enc != ENC_UTF16LE && enc != ENC_UTF16BE) {
+    if (enc != ENC_UTF16LE && enc != ENC_UTF16BE && !is_single(enc)) {
         sbuf_add(out, s, n);
         return;
     }
@@ -142,6 +289,13 @@ static void encode(int enc, const char *s, size_t n, SBuf *out)
         int k, nw = 1;
 
         i += (size_t)utf8_decode(s + i, n - i, &c);
+        if (is_single(enc)) {
+            int b = single_byte(enc, c);
+            char ch = (char)(b < 0 ? '?' : b);
+
+            sbuf_add(out, &ch, 1);
+            continue;
+        }
         if (c >= 0x10000) {
             w[0] = 0xD800 + ((c - 0x10000) >> 10);
             w[1] = 0xDC00 + ((c - 0x10000) & 0x3FF);
@@ -197,7 +351,7 @@ static int read_all(int fd, size_t hint, char **out, size_t *outlen)
 }
 
 /* Replaces the contents with the bytes read from fd, which stays open. */
-int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen)
+static int load_fd(Buffer *b, int fd, int enc, int force, char *err, size_t errlen)
 {
     struct stat st;
     char *data;
@@ -215,7 +369,7 @@ int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen)
 
     lines_clear(b);
     undo_free(&b->undo);
-    b->enc = decode_bom(&data, &len);
+    b->enc = decode(&data, &len, enc, force);
     b->has_nul = len > 0 && memchr(data, 0, len) != NULL;
     first_nl = memchr(data, '\n', len);
     b->crlf = first_nl && first_nl > data && first_nl[-1] == '\r';
@@ -252,7 +406,17 @@ int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen)
     return 0;
 }
 
+int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen)
+{
+    return load_fd(b, fd, ENC_AUTO, 0, err, errlen);
+}
+
 int buf_load(Buffer *b, const char *path, char *err, size_t errlen)
+{
+    return buf_load_as(b, path, ENC_AUTO, 0, err, errlen);
+}
+
+int buf_load_as(Buffer *b, const char *path, int enc, int force, char *err, size_t errlen)
 {
     int fd, r;
     struct stat st;
@@ -263,6 +427,7 @@ int buf_load(Buffer *b, const char *path, char *err, size_t errlen)
             free(b->path);
             b->path = xstrdup(path);
             b->is_new = 1;
+            b->enc = enc == ENC_AUTO ? ENC_UTF8 : enc;
             return 0;
         }
         snprintf(err, errlen, "%s", strerror(errno));
@@ -279,7 +444,7 @@ int buf_load(Buffer *b, const char *path, char *err, size_t errlen)
         close(fd);
         return -1;
     }
-    r = buf_load_fd(b, fd, err, errlen);
+    r = load_fd(b, fd, enc, force, err, errlen);
     close(fd);
     if (r < 0)
         return -1;
@@ -353,7 +518,7 @@ long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
     }
 
     /* the BOM of the file's encoding first */
-    if (b->enc != ENC_UTF8) {
+    if (b->enc >= ENC_UTF8_BOM && b->enc <= ENC_UTF16BE) {
         static const char *const bom[] = { "", "\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF" };
         size_t bl = b->enc == ENC_UTF8_BOM ? 3 : 2;
 
@@ -375,7 +540,7 @@ long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
             const char *w = out.p;
             size_t wl = out.len;
 
-            if (b->enc == ENC_UTF16LE || b->enc == ENC_UTF16BE) {
+            if (b->enc >= ENC_UTF16LE) {
                 enc_out.len = 0;
                 encode(b->enc, out.p, out.len, &enc_out);
                 w = enc_out.p;

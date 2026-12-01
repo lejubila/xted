@@ -8,6 +8,7 @@ typedef struct {
     int tab_width;          /* tab_width */
     int trim;               /* trim_trailing_whitespace */
     int final_nl;           /* insert_final_newline */
+    char charset[16];       /* charset as written ("utf-8", "latin1", ...), "" if not set */
 } EcProps;
 
 /* Reads the .editorconfig files from the directory of path upward (up to one with root = true)

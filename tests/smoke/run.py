@@ -477,6 +477,42 @@ def word_delete_and_case():
 
 
 @scenario
+def encodings():
+    b = Box()
+    with open(b.path("a.bat"), "wb") as f:
+        f.write(b"echo perch\xe8\r\n")
+    r = b.run(["a.bat"])
+    text = lambda: "\n".join(r.screen().lines())
+    raw = lambda: open(b.path("a.bat"), "rb").read()
+    status = lambda: r.screen().lines()[-2]
+    check("a file that is not UTF-8 opens as Windows-1252",
+          "echo perchè" in text() and "Windows-1252" in status(), text())
+    y = len(r.screen().lines()) - 1
+    x = status().index("Windows-1252") + 3
+    r.type("\x1b[<0;%d;%dM" % (x, y), 0.05, "\x1b[<0;%d;%dm" % (x, y), 0.3)
+    check("a click on the encoding lists the encodings", "Save with encoding" in text() and
+          "UTF-16 LE" in text(), text())
+    r.type("16 le", ENTER)
+    check("the one chosen is written at once", raw() == "echo perchè\r\n".encode("utf-16")
+          and "UTF-16 LE" in status(), repr(raw()))
+    r.type("\x1bx", "Reopen with", ENTER, "1252", ENTER)
+    check("reopened in another encoding, the bytes are read in it",
+          "Windows-1252" in status() and "perch" not in text(), text())
+    r.type("\x1bx", "Reopen with", ENTER, "16 le", ENTER, "\x1bx", "Save with", ENTER, "1252",
+           ENTER)
+    check("saved back in Windows-1252", raw() == b"echo perch\xe8\r\n", repr(raw()))
+    r.type("\x1b[H", "Ω", ctrl("s"))
+    check("a character it cannot write: asks to save in UTF-8",
+          "Line 1: a character not in Windows-1252. Save in UTF-8? (y = yes, n = no)" in text(),
+          text())
+    r.type("y")
+    check("yes: saved in UTF-8", raw() == "Ωecho perchè\r\n".encode() and "UTF-8" in status(),
+          repr(raw()))
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

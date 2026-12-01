@@ -57,6 +57,10 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Salvataggio**: salva, salva con nome, salva tutti; scrittura atomica (file temporaneo e
   `rename`) che conserva i permessi.
 - **Protezione**: conferma prima di chiudere file non salvati; avviso se il file cambia su disco.
+- **Codifiche**: UTF-8, UTF-8 con BOM, UTF-16 LE e BE (dal BOM), Windows-1252 (un file che non è
+  UTF-8 valido) e ISO-8859-1 (da `charset`); il file si salva nella sua codifica. «Riapri con la
+  codifica…» e «Salva con la codifica…» (anche con un clic sulla codifica nella barra di stato);
+  se la codifica non può scrivere un carattere, il salvataggio propone UTF-8.
 - **Buffer senza nome conservati** tra le sessioni (come Notepad++), scritti pochi secondi dopo
   ogni modifica.
 - **Recupero dopo un crash** dei file con nome (file di swap) *(da fare)*.
@@ -143,7 +147,7 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Precedenza**: comando dell'utente, `.xted` del progetto, configurazione dell'utente,
   `.editorconfig`, stile del file, predefiniti.
 - **`.editorconfig`**: `indent_style`, `indent_size`, `tab_width`, `trim_trailing_whitespace`,
-  `insert_final_newline`; `end_of_line` e `charset` *(da fare)*.
+  `insert_final_newline`, `charset`; `end_of_line` *(da fare)*.
 
 ### Aiuti alla scrittura
 

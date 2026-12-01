@@ -1840,6 +1840,26 @@ void editor_cmd_format(Editor *e)
 
 static int save_doc_as(Editor *e, Doc *d, int force_prompt);
 
+/* Before saving d: if its encoding cannot write some character, asks to save it in UTF-8.
+ * -1 if the save is cancelled. */
+static int enc_ready(Editor *e, Doc *d)
+{
+    size_t y, x;
+    char q[400];
+
+    if (buf_enc_check(&d->buf, &y, &x))
+        return 0;
+    snprintf(q, sizeof q, tr("Line %zu: a character not in %s. Save in UTF-8? (y = yes, n = no)"),
+             y + 1, buf_enc_name(d->buf.enc));
+    if (ask(e, q, "sn") != 's') {
+        editor_set_msg(e, MSG_TTL_MS, tr("Save cancelled"));
+        return -1;
+    }
+    d->buf.enc = ENC_UTF8;
+    d->enc_force = ENC_AUTO;
+    return 0;
+}
+
 void editor_cmd_save_no_format(Editor *e)
 {
     buf_undo_close(e->buf);
@@ -1887,6 +1907,8 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     if (!target && !e->skip_format)
         fr = format_doc(e, d, d->buf.path, fname, sizeof fname, fmsg, sizeof fmsg);
     was_new = d->buf.is_new;
+    if (enc_ready(e, d) < 0)
+        return -1;
     n = doc_save(d, target, err, sizeof err);
     if (n < 0) {
         editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
@@ -1901,7 +1923,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     apply_cfg(e, d);
     if (target && !e->skip_format) {
         fr = format_doc(e, d, d->buf.path, fname, sizeof fname, fmsg, sizeof fmsg);
-        if (fr == 1 && (n = doc_save(d, NULL, err, sizeof err)) < 0) {
+        if (fr == 1 && (enc_ready(e, d) < 0 || (n = doc_save(d, NULL, err, sizeof err)) < 0)) {
             editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
             return -1;
         }
@@ -1958,7 +1980,16 @@ static void cmd_save_all(Editor *e)
             continue;
         if (d->buf.path) {
             char err[256];
+            size_t y, x;
 
+            /* a character its encoding cannot write: asked like a single save */
+            if (!buf_enc_check(&d->buf, &y, &x)) {
+                show_doc(e, d);
+                if (save_doc_as(e, d, 0) < 0)
+                    return;
+                saved++;
+                continue;
+            }
             if (doc_save(d, NULL, err, sizeof err) < 0) {
                 editor_set_msg(e, MSG_TTL_MS, tr("Error on «%s»: %s"), doc_base_name(d), err);
                 return;
@@ -2432,6 +2463,85 @@ void editor_cmd_clip_history(Editor *e)
     clips_fill(e, NULL, 0);
 }
 
+static void enc_list(Editor *e, int save)
+{
+    int i;
+
+    picker_open(&e->picker, save ? tr("Save with encoding") : tr("Reopen with encoding"));
+    e->picker_kind = PK_ENCODINGS;
+    e->enc_save = save;
+    for (i = 0; i < ENC_COUNT; i++)
+        picker_add(&e->picker, buf_enc_name(i));
+    picker_filter(&e->picker);
+    if ((size_t)e->buf->enc < e->picker.nshown)
+        e->picker.sel = (size_t)e->buf->enc;
+}
+
+void editor_cmd_reopen_encoding(Editor *e)
+{
+    if (e->doc->scratch || !e->buf->path || e->buf->is_new) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("There is no file on disk to read again"));
+        return;
+    }
+    enc_list(e, 0);
+}
+
+void editor_cmd_save_encoding(Editor *e)
+{
+    if (e->doc->scratch) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("This buffer is not saved"));
+        return;
+    }
+    enc_list(e, 1);
+}
+
+/* The encoding chosen in the list: the file read again in it, or saved in it. */
+static void enc_choose(Editor *e, int enc)
+{
+    Doc *d = e->doc;
+    char err[256];
+    size_t y, x;
+
+    if (!e->enc_save) {
+        int old = d->enc_force;
+
+        if (d->buf.modified &&
+            ask(e, tr("The changes not saved will be lost. Read the file again? (y = yes, n = no)"),
+                "sn") != 's')
+            return;
+        buf_undo_close(e->buf);
+        d->enc_force = enc;
+        if (doc_reload(d, err, sizeof err) < 0) {
+            d->enc_force = old;
+            editor_set_msg(e, MSG_TTL_MS, tr("Reload failed: %s"), err);
+            return;
+        }
+        view_clamp(&d->buf, &e->layout.active->view);
+        load_win(e, e->layout.active);
+        git_refresh_doc(e, d);
+        editor_set_msg(e, MSG_TTL_MS, tr("Read again as %s"), buf_enc_name(d->buf.enc));
+        return;
+    }
+    {
+        int old = d->buf.enc, old_force = d->enc_force;
+
+        d->buf.enc = enc;
+        if (!buf_enc_check(&d->buf, &y, &x)) {
+            d->buf.enc = old;
+            editor_set_msg(e, MSG_TTL_MS, tr("%s cannot write a character of line %zu, column %zu"),
+                           buf_enc_name(enc), y + 1,
+                           utf8_cols(d->buf.lines[y].s, d->buf.lines[y].len, x, d->tabw) + 1);
+            return;
+        }
+        d->enc_force = enc;
+        buf_undo_close(e->buf);
+        if (save_doc_as(e, d, 0) < 0) {
+            d->buf.enc = old;
+            d->enc_force = old_force;
+        }
+    }
+}
+
 void editor_cmd_clip_clear(Editor *e)
 {
     clip_free(&e->clip);
@@ -2500,6 +2610,10 @@ static void picker_accept(Editor *e)
     }
     if (kind == PK_CLIPS) {
         edit_paste_entry(e, (size_t)idx);
+        return;
+    }
+    if (kind == PK_ENCODINGS) {
+        enc_choose(e, (int)idx);
         return;
     }
     if (kind == PK_BUFFERS) {

@@ -40,7 +40,11 @@ JavaScript, TypeScript, Go, Rust, Java and C#), snippets, multiple cursors, fold
 It needs no language server.
 .PP
 The text is UTF-8; files in UTF-16 (LE, BE) or in UTF-8 with a BOM, known by their BOM, are
-opened as text and saved back in their encoding, which the status bar shows.
+opened as text and saved back in their encoding, which the status bar shows. A file that is not
+valid UTF-8 is read as Windows-1252, and goes back to the disk byte for byte.
+\(lqReopen with encoding\(rq reads the file again in another encoding (also ISO-8859-1);
+\(lqSave with encoding\(rq, also a click on the encoding in the status bar, converts it and saves
+it. When the encoding cannot write a character, saving asks whether to save in UTF-8.
 .SH OPTIONS
 .TP
 .IR file [: line [: column ]]
@@ -551,9 +555,11 @@ is read from the folder of the file upwards:
 .BR indent_style ,
 .BR indent_size ,
 .BR tab_width ,
-.B trim_trailing_whitespace
+.BR trim_trailing_whitespace ,
+.B insert_final_newline
 and
-.BR insert_final_newline .
+.B charset
+(for a file without a BOM).
 .SS Saving the settings
 .B Save settings...\&
 in the palette asks where to write what was changed with commands: the user's file, the

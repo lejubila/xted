@@ -1,6 +1,7 @@
 #include "sys.h"
 #include "doc.h"
 #include "md.h"
+#include "editorconfig.h"
 #include "i18n.h"
 #include "util.h"
 
@@ -20,6 +21,7 @@ Doc *doc_new(void)
     d->autosuggest = 1;
     d->autopair = 1;
     d->suggest_min = 2;
+    d->enc_force = ENC_AUTO;
     return d;
 }
 
@@ -66,7 +68,15 @@ void doc_accept_disk(Doc *d)
 
 int doc_load(Doc *d, const char *path, char *err, size_t errlen)
 {
-    if (buf_load(&d->buf, path, err, errlen) < 0)
+    int enc = d->enc_force;
+
+    if (enc == ENC_AUTO) {
+        EcProps ec;
+
+        if (editorconfig_lookup(path, &ec) > 0 && ec.charset[0])
+            enc = buf_enc_parse(ec.charset);
+    }
+    if (buf_load_as(&d->buf, path, enc, d->enc_force != ENC_AUTO, err, errlen) < 0)
         return -1;
     record_disk(d);
     doc_set_syntax(d, syn_detect(&d->buf));

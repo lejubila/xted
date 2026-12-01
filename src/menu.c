@@ -15,7 +15,7 @@
  * is in one of them (tests/test_core.c checks it), but F10 itself. */
 static const char *const m_file[] = {
     "new_file", "open", "quick_open", "recent_files", "-", "save", "save_as", "save_all",
-    "save_no_format", "-", "close_buffer", "-", "quit", NULL
+    "save_no_format", "save_encoding", "reopen_encoding", "-", "close_buffer", "-", "quit", NULL
 };
 static const char *const m_edit[] = {
     "undo", "redo", "-", "cut", "copy", "paste", "paste_older",

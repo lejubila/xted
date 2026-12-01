@@ -334,9 +334,17 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   per righe dello schermo, Home e Fine restano sulla riga intera; il testo non cambia. È attivo
   per Markdown e per i file senza linguaggio, spento per il codice; `wrap =` nella sezione del
   linguaggio lo cambia, il comando vale per il documento e «Salva le impostazioni…» lo scrive.
-- **Codifica**: il testo è UTF-8; i file UTF-16 (LE e BE) e UTF-8 con BOM, riconosciuti dal BOM
-  (su Windows: `desktop.ini`, i file `.reg`, il Blocco note), si aprono come testo e si salvano
-  nella loro codifica, con il BOM; la barra di stato la mostra. Un UTF-16 non valido resta com'è.
+- **Codifica**: il testo è UTF-8; si aprono come testo e si salvano nella loro codifica, che la
+  barra di stato mostra:
+  - i file UTF-16 (LE e BE) e UTF-8 con BOM, riconosciuti dal BOM (su Windows: `desktop.ini`, i
+    file `.reg`, il Blocco note); un UTF-16 non valido resta com'è;
+  - i file che non sono UTF-8 valido, come Windows-1252 (i `.bat` e i `.ps1` vecchi, i testi
+    di Windows in italiano): ogni byte torna nel file com'era;
+  - ISO-8859-1 (Latin-1), quando lo dice `charset` di `.editorconfig` o lo si sceglie.
+  «Riapri con la codifica…» rilegge il file in un'altra codifica, quando il rilevamento sbaglia;
+  «Salva con la codifica…» (anche con un clic sulla codifica nella barra di stato) lo converte e
+  lo salva. Se la codifica non può scrivere un carattere (un'emoji in Windows-1252), il
+  salvataggio chiede se salvare in UTF-8.
 - **UTF-8 completo**, con larghezza corretta dei caratteri larghi (CJK, emoji).
 - **Sessione** per cartella (file aperti e cursore), in `$XDG_STATE_HOME/xted/sessions/`.
 
@@ -417,7 +425,8 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Indentazione per file**: rileva se il file usa tabulatori o N spazi; si può cambiare con
   la palette («Indentazione: tabulatore / 2 / 4 / 8 spazi») e convertire.
 - **EditorConfig**: legge `.editorconfig` (`indent_style`, `indent_size`, `tab_width`,
-  `trim_trailing_whitespace`, `insert_final_newline`).
+  `trim_trailing_whitespace`, `insert_final_newline`, `charset`: `utf-8`, `utf-8-bom`, `latin1`,
+  `utf-16le`, `utf-16be`, che vale se il file non ha un BOM).
 
 ### Ricerca
 

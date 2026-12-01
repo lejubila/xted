@@ -403,8 +403,15 @@ static void press_left(Editor *e, const MouseEv *ev, const MouseHit *h)
         if (h->win != e->layout.active)
             editor_focus(e, h->win);
         e->sidebar_focus = 0;
-        if (h->node)
+        if (render_status_enc(h->win, ev->x)) {
+            Key k;
+
+            k.code = KEY_CMD;
+            k.mods = command_by_id("save_encoding");
+            editor_key(e, k);
+        } else if (h->node) {
             start_border(e, ev, h->node);
+        }
         break;
     case MH_BORDER:
         start_border(e, ev, h->node);

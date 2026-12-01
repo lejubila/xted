@@ -212,6 +212,8 @@ static void apply_prop(EcProps *o, const char *key, const char *val)
     } else if (strcmp(key, "insert_final_newline") == 0) {
         if (to_bool(val) >= 0)
             o->final_nl = to_bool(val);
+    } else if (strcmp(key, "charset") == 0) {
+        snprintf(o->charset, sizeof o->charset, "%s", strcmp(val, "unset") == 0 ? "" : val);
     }
 }
 
@@ -278,6 +280,7 @@ int editorconfig_lookup(const char *path, EcProps *out)
     int n = 0, i;
 
     out->expand = out->size = out->tab_width = out->trim = out->final_nl = -1;
+    out->charset[0] = '\0';
     if (!path || !path[0])
         return 0;
     if (!sys_realpath(path, abs)) {

@@ -482,6 +482,14 @@ Wrap long lines	A capo delle righe lunghe
 Long lines wrapped	Righe lunghe a capo
 Long lines not wrapped	Righe lunghe senza a capo
 Save without formatting	Salva senza formattare
+Save with encoding	Salva con la codifica
+Reopen with encoding	Riapri con la codifica
+Line %zu: a character not in %s. Save in UTF-8? (y = yes, n = no)	Riga %zu: un carattere che %s non ha. Salvo in UTF-8? (s = sì, n = no)
+There is no file on disk to read again	Non c'è un file su disco da rileggere
+This buffer is not saved	Questo buffer non si salva
+The changes not saved will be lost. Read the file again? (y = yes, n = no)	Le modifiche non salvate andranno perse. Rileggere il file? (s = sì, n = no)
+Read again as %s	Riletto come %s
+%s cannot write a character of line %zu, column %zu	%s non può scrivere un carattere della riga %zu, colonna %zu
 Format document	Formatta il documento
 %s (from %s)	%s (da %s)
 %s is not installed	%s non è installato

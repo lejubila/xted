@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 struct Editor;
+struct Win;
 
 /* Remembers what each screen row currently shows, so that a frame only
  * rewrites the rows that changed. */
@@ -23,6 +24,8 @@ int render_tree_cut(const struct Editor *e, size_t i);
 /* Draws the editor state with a single write(); no-op if nothing changed. */
 void render_frame(Render *r, const struct Editor *e);
 
+/* Is column x of the status bar of w the encoding (a click on it chooses another)? */
+int render_status_enc(const struct Win *w, int x);
 /* The key a click at (x, y) on the message row's buttons stands for. Returns 0 if none. */
 int render_hint_key(int x, int y, Key *k);
 /* The button at (x, y) is held down (drawn in reverse) when on, none when off. */
