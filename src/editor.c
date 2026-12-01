@@ -9,6 +9,7 @@
 #include "commands.h"
 #include "ipc.h"
 #include "unsaved.h"
+#include "themeedit.h"
 #include "config.h"
 #include "editorconfig.h"
 #include "indent.h"
@@ -276,11 +277,12 @@ static void relayout(Editor *e)
 {
     int mb = menu_bar_shown(e), y0 = mb + tabbar_visible(e), x0 = 0;
     int h = e->rows - y0 - EDITOR_BOTTOM(e);
-    int sb = e->sidebar_on ? e->sidebar_cols : 0;
+    int sb = e->sidebar_on ? e->sidebar_cols : 0, rp;
 
     if (sb > e->cols / 2)
         sb = e->cols / 2;
     x0 = sb > 0 ? sb + 1 : 0;
+    rp = e->ted ? TED_W + 1 : 0;            /* the theme editor on the right, and its rule */
     e->text_x = x0;
     e->text_y = y0;
     e->menu_y = mb ? 0 : -1;
@@ -288,7 +290,7 @@ static void relayout(Editor *e)
     e->sidebar_w = sb;
     if (h < 2)
         h = 2;
-    layout_compute(&e->layout, x0, y0, e->cols - x0 > 0 ? e->cols - x0 : 1, h);
+    layout_compute(&e->layout, x0, y0, e->cols - x0 - rp > 0 ? e->cols - x0 - rp : 1, h);
 }
 
 void editor_init(Editor *e)
@@ -320,6 +322,7 @@ void editor_free(Editor *e)
     size_t i;
 
     layout_free(&e->layout);
+    editor_ted_free(e);
     recover_release_all();              /* the copies stay: a quit has removed them already */
     free(e->rec_keys);
     free(e->unsaved_idx);
@@ -813,6 +816,7 @@ static void prepare_frame(Editor *e)
     size_t n, i;
 
     theme_preview(e);       /* the wheel of the mouse moves in the list without a key */
+    editor_ted_frame(e);    /* a colour being typed in the theme editor */
     relayout(e);
     if (e->tree_ready)
         tree_fit(&e->tree, (size_t)(e->rows - e->text_y - EDITOR_BOTTOM(e)));
@@ -2109,6 +2113,11 @@ static void remove_doc(Editor *e, Doc *d)
     rec_detach(d, 1);                       /* saved, or its changes discarded */
     doc_free(d);
     load_win(e, e->layout.active);
+}
+
+void editor_close_doc(Editor *e, Doc *d)
+{
+    remove_doc(e, d);
 }
 
 /* Offers to save d. Returns 0 if the user cancelled. */
@@ -4213,6 +4222,11 @@ static void handle_key_now(Editor *e, Key k)
         mouse_event(e, &ev);
         return;
     }
+    /* the theme editor keeps the keys while it is open */
+    if (e->ted && k.code != KEY_FOCUS_IN && k.code != KEY_FOCUS_OUT) {
+        editor_ted_key(e, k);
+        return;
+    }
     if (e->menu.open >= 0) {
         menu_key(e, k);
         return;
@@ -5425,7 +5439,7 @@ void editor_cmd_help(Editor *e)
 }
 
 /* A read-only page of its own (Ctrl+W closes it): the one called title, made again with text. */
-static void info_page(Editor *e, const char *title, const char *text)
+Doc *editor_info_page(Editor *e, const char *title, const char *text)
 {
     Doc *d = NULL;
     size_t i, y = 0, x = 0;
@@ -5454,6 +5468,7 @@ static void info_page(Editor *e, const char *title, const char *text)
     e->rowoff = 0;
     e->rowsub = 0;
     render_invalidate(e->render);
+    return d;
 }
 
 void editor_cmd_about(Editor *e)
@@ -5467,7 +5482,7 @@ void editor_cmd_about(Editor *e)
               XTED_LICENSE);
     sbuf_adds(&t, tr("\nCtrl+W closes this page, F1 shows the help.\n"));
     sbuf_add(&t, "", 1);
-    info_page(e, "[About]", t.p);
+    editor_info_page(e, "[About]", t.p);
     sbuf_free(&t);
 }
 

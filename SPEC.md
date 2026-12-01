@@ -135,6 +135,14 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   evidenziato. Altri temi in `~/.config/xted/themes/`; uno con il nome di un incorporato ne prende
   il posto. In ogni tema gli operatori hanno un colore diverso dal testo, e un tema con uno
   sfondo colora tutto lo schermo (barre, elenchi, browser), senza lasciare i colori del terminale.
+- **Editor dei temi** («Modifica tema…»): un pannello a destra con i colori del tema in uso;
+  frecce su e giù scelgono la voce, sinistra e destra regolano tonalità, saturazione o luminosità
+  (Tab sceglie quale, Shift fa passi più grandi), Invio scrive `#rrggbb`, Canc riporta la voce
+  com'era, Ctrl+Z annulla, Spazio sullo sfondo usa quello del terminale. Il resto dello schermo
+  mostra subito il tema cambiato, il pannello resta col tema di partenza; due pagine di esempio
+  (codice PHP e, in un pannello sotto, Markdown) mostrano le classi di sintassi. Ctrl+S lo salva con un nome
+  in `~/.config/xted/themes/` e lo mette in uso; barre, tab e selezione restano calcolate da testo
+  e sfondo.
 
 ### Indentazione
 

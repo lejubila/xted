@@ -11,6 +11,7 @@
 #include "git.h"
 #include "term.h"
 #include "theme.h"
+#include "themeedit.h"
 #include "utf8.h"
 #include "version.h"
 #include "util.h"
@@ -27,7 +28,8 @@ struct Render {
     int ncols;
     int cur_r, cur_c;
     int need_clear;
-    const Theme *cur_theme;     /* the theme the cursor colour was set for */
+    const Theme *cur_theme;     /* the theme the cursor colour was set for, and its colour */
+    Rgb cur_fg;
     int cur_depth;
     int cur_shape;              /* 0: the terminal's own cursor, 1: underlined (overwrite mode) */
     SBuf frame, row;
@@ -1282,6 +1284,16 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         }
         return hint_key(h, n, max, KEY_ESC, N_("cancel"));
     }
+    if (e->ted) {
+        n = hint_key(h, n, max, KEY_LEFT, "");
+        n = hint_key(h, n, max, KEY_RIGHT, N_("adjust"));
+        n = hint_key(h, n, max, KEY_TAB, N_("H/S/L"));
+        n = hint_key(h, n, max, KEY_ENTER, N_("#hex"));
+        n = hint_key(h, n, max, KEY_DEL, N_("reset"));
+        n = hint_add(h, n, max, "save", N_("save"));
+        n = hint_add(h, n, max, "undo", N_("undo"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
     if (e->resize_mode) {
         n = hint_key(h, n, max, KEY_LEFT, "");
         n = hint_key(h, n, max, KEY_RIGHT, "");
@@ -2024,10 +2036,13 @@ static const RowMap *rowmap_of(const Win *w)
 }
 
 /* A screen row inside the pane area: sidebar, panes and the separators between them. */
+static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r);
+
+/* pe: the editor with the theme the theme editor started from, for its panel */
 static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, int y,
-                     const PopupGeom *pg)
+                     const PopupGeom *pg, const Editor *pe)
 {
-    int x = 0;
+    int x = 0, end = e->cols - (e->ted ? TED_W + 1 : 0);
 
     if (e->sidebar_w > 0) {
         sidebar_row(o, e, y - e->text_y);
@@ -2037,7 +2052,7 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
             x++;
         }
     }
-    while (x < e->cols) {
+    while (x < end) {
         const Win *w = win_at(wins, nwins, x, y);
 
         if (!w) {
@@ -2075,6 +2090,121 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
                        e);
         x += w->w;
     }
+    if (e->ted) {
+        separator(o, pe);
+        ted_row(o, pe, e->ted, y - e->text_y);
+    }
+}
+
+/* ---- the theme editor ----------------------------------------------------------------------- */
+
+/* Whether the colour of entry i is a background (the sample shows it so) or a text colour. */
+static int ted_is_back(size_t i)
+{
+    const char *k = theme_key(i)->key;
+
+    return strcmp(k, "background") == 0 || strcmp(k, "match") == 0 || strcmp(k, "popup") == 0 ||
+           strcmp(k, "popup_sel") == 0;
+}
+
+/* Row r of the theme editor's panel, drawn with the theme it started from (pe): the colours
+ * shown in it, the swatches and the sample, are those of the theme being changed. */
+static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r)
+{
+    int x0, y0, h, listh, u = pe->glyphs != GLYPHS_ASCII;
+    size_t used = 0, W = TED_W, i;
+    char buf[200];
+
+    ted_geom(pe, &x0, &y0, &h, &listh);
+    if (r == 0) {
+        bar(o, pe, BAR_ON);
+        snprintf(buf, sizeof buf, " %s: %s", tr("Theme"), t->name);
+        used = fit_cols(o, buf, strlen(buf), W);
+    } else if (r <= listh) {
+        i = t->top + (size_t)(r - 1);
+        row_on(o, pe, i == t->sel);
+        if (i < theme_nkeys()) {
+            const Rgb *c = theme_slot((Theme *)&t->work, i);
+            int none = i == 1 && !t->work.has_bg;
+            const char *lab = tr(theme_key(i)->label);
+            size_t lw = W - 15;
+
+            sbuf_adds(o, " ");
+            sbuf_adds(o, ted_changed(t, i) ? (u ? "\xe2\x80\xa2" : "*") : " ");
+            sbuf_adds(o, " ");
+            used = 3 + fit_cols(o, lab, strlen(lab), lw);
+            spaces(o, 3 + lw - used);
+            sbuf_adds(o, " ");
+            if (none || pe->color_depth == COLOR_NONE) {
+                sbuf_adds(o, "--");
+            } else {
+                theme_bg(o, pe->color_depth, *c);
+                sbuf_adds(o, "  ");
+                row_on(o, pe, i == t->sel);
+            }
+            snprintf(buf, sizeof buf, " %-7s ", none ? "none" : "");
+            if (!none)
+                snprintf(buf, sizeof buf, " #%02x%02x%02x ", c->r, c->g, c->b);
+            sbuf_adds(o, buf);
+            used = W;
+        }
+    } else if (r == listh + 1) {
+        base_on(o, pe, pe->theme->bg);
+        for (used = 0; used < W; used++)
+            sbuf_adds(o, u ? "\xe2\x94\x80" : "-");
+    } else if (r == listh + 2) {
+        static const char *const nm[3] = { N_("H"), N_("S"), N_("L") };
+        int v[3], k;
+
+        v[0] = (t->h + 5) / 10;
+        v[1] = (t->s + 5) / 10;
+        v[2] = (t->l + 5) / 10;
+        base_on(o, pe, pe->theme->bg);
+        for (k = 0; k < 3; k++) {
+            size_t cw = k < 2 ? W / 3 : W - 2 * (W / 3), n;
+
+            if (k == t->chan)
+                bar(o, pe, BAR_ON);
+            snprintf(buf, sizeof buf, " %s %d%s", tr(nm[k]), v[k], k == 0 ? (u ? "\xc2\xb0" : "")
+                                                                          : "%");
+            n = fit_cols(o, buf, strlen(buf), cw);
+            spaces(o, cw - n);
+            if (k == t->chan) {
+                sbuf_adds(o, "\x1b[0m");
+                base_on(o, pe, pe->theme->bg);
+            }
+        }
+        used = W;
+    } else if (r == listh + 3) {
+        const Rgb *c = theme_slot((Theme *)&t->work, t->sel);
+        const char *s = tr("Sample text");
+
+        base_on(o, pe, pe->theme->bg);
+        sbuf_adds(o, " ");
+        if (pe->color_depth != COLOR_NONE) {
+            if (ted_is_back(t->sel)) {
+                theme_bg(o, pe->color_depth, t->sel == 1 && !t->work.has_bg ? pe->theme->bg : *c);
+                theme_fg(o, pe->color_depth, t->work.fg);
+            } else {
+                theme_bg(o, pe->color_depth, t->work.has_bg ? t->work.bg : pe->theme->bg);
+                theme_fg(o, pe->color_depth, *c);
+            }
+        }
+        snprintf(buf, sizeof buf, " %s ", s);
+        used = 1 + fit_cols(o, buf, strlen(buf), W - 2);
+        sbuf_adds(o, "\x1b[0m");
+        base_on(o, pe, pe->theme->bg);
+    } else if (r == listh + 4) {
+        const char *s = t->sel == 1 ? tr("Space: the terminal's background") : "";
+
+        base_on(o, pe, pe->theme->bg);
+        sbuf_adds(o, " ");
+        used = 1 + fit_cols(o, s, strlen(s), W - 1);
+    } else {
+        base_on(o, pe, pe->theme->bg);
+    }
+    spaces(o, used < W ? W - used : 0);
+    sbuf_adds(o, "\x1b[0m");
 }
 
 /* ---- the menu bar ------------------------------------------------------------------ */
@@ -2231,9 +2361,17 @@ void render_frame(Render *r, const Editor *e)
     Win *wins[64];
     size_t nwins;
     const Win *aw = e->layout.active;
+    static Editor ped;
+    const Editor *pe = e;
 
     if (e->rows < 3 || e->cols < 1)
         return;
+    if (e->ted) {
+        /* the panel of the theme editor keeps the theme it started from */
+        ped = *e;
+        ped.theme = &e->ted->orig;
+        pe = &ped;
+    }
     if (e->rows != r->nrows || e->cols != r->ncols) {
         drop_rows(r);
         r->prev = xmalloc((size_t)e->rows * sizeof *r->prev);
@@ -2253,13 +2391,16 @@ void render_frame(Render *r, const Editor *e)
     r->frame.len = 0;
     /* the cursor is drawn by the terminal in its own colour, which may be the colour of a light
      * theme's background: set it to the text colour of the theme (OSC 12), reset on exit */
-    if (r->cur_theme != e->theme || r->cur_depth != e->color_depth) {
+    if (r->cur_theme != e->theme || r->cur_depth != e->color_depth ||
+        r->cur_fg.r != e->theme->fg.r || r->cur_fg.g != e->theme->fg.g ||
+        r->cur_fg.b != e->theme->fg.b) {
         if (themed(e))
             sbuf_addf(&r->frame, "\x1b]12;#%02x%02x%02x\x07", e->theme->fg.r, e->theme->fg.g,
                       e->theme->fg.b);
         else
             sbuf_adds(&r->frame, "\x1b]112\x07");
         r->cur_theme = e->theme;
+        r->cur_fg = e->theme->fg;
         r->cur_depth = e->color_depth;
     }
     if (r->need_clear) {
@@ -2293,7 +2434,7 @@ void render_frame(Render *r, const Editor *e)
         else if (y == e->tab_y)
             tab_row(row, e);
         else
-            pane_row(row, e, wins, nwins, y, &pg);
+            pane_row(row, e, wins, nwins, y, &pg, pe);
         if (drop && y >= md.y && y < md.y + md.h)
             menu_drop_row(row, e, &md, y - md.y);
 
@@ -2325,6 +2466,12 @@ void render_frame(Render *r, const Editor *e)
     } else if (e->prompt_on && pcol >= 0) {
         cr = e->rows;
         cc = pcol + 1;
+    } else if (e->ted) {
+        int x0, y0, h, listh;
+
+        ted_geom(e, &x0, &y0, &h, &listh);
+        cr = y0 + 2 + (int)(e->ted->sel - e->ted->top);
+        cc = x0 + 2;
     } else {
         size_t row = 0, col = 0;
 

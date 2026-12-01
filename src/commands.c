@@ -161,6 +161,7 @@ const Command commands[] = {
     { "indent_spaces_8", N_("Indentation: 8 spaces"), "", editor_cmd_indent_spaces8, 0, 0, G_SETTINGS, ST_SP8 },
     { "indent_detect", N_("Detect indentation style"), "", editor_cmd_indent_detect, 0, 0, G_SETTINGS, ST_NONE },
     { "theme", N_("Change theme"), "alt+t", editor_cmd_theme, 0, 0, G_SETTINGS, ST_THEME },
+    { "theme_edit", N_("Edit theme"), "", editor_cmd_theme_edit, 0, 0, G_SETTINGS, ST_NONE },
     { "colors", N_("Colors"), "", editor_cmd_colors, 0, 0, G_SETTINGS, ST_COLORS },
     { "glyphs", N_("Glyphs"), "", editor_cmd_glyphs, 0, 0, G_SETTINGS, ST_GLYPHS },
     { "keybar", N_("Key bar"), "", editor_cmd_keybar, 0, 0, G_SETTINGS, ST_KEYBAR },

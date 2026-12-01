@@ -433,6 +433,10 @@ void mouse_event(Editor *e, const MouseEv *ev)
 
     if (!e->mouse_on || e->prompt_on || e->find.mode != FIND_OFF)
         return;
+    if (e->ted) {
+        editor_ted_mouse(e, ev);            /* the theme editor keeps the clicks while open */
+        return;
+    }
     if (menu_mouse(e, ev))
         return;
     if (ev->kind == MOUSE_RELEASE) {

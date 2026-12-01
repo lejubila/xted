@@ -36,6 +36,7 @@
 #include "syntax.h"
 #include "tags.h"
 #include "theme.h"
+#include "themeedit.h"
 #include "util.h"
 #include "utf8.h"
 #include "wrap.h"
@@ -579,6 +580,119 @@ static void test_recover(void)
         CHECK(!e.picker.on && recover_read(key, &ri, NULL, NULL) < 0);
         editor_free(&e);
     }
+    rm_rf(dir);
+}
+
+/* The theme editor: a copy of the theme on the screen, the panel with the one it started from,
+ * the steps back, saving under a name; a theme file written and read back, HSL. */
+static void test_theme_edit(void)
+{
+    char dir[64], path[160], err[160], *out;
+    size_t i, n;
+    SBuf s = SBUF_INIT;
+    Theme t = *theme_get(0);
+    Editor e;
+    ThemeEdit *te;
+    Doc *first;
+    int h, sat, l, k;
+
+    /* HSL and back: the same colour, within a unit */
+    {
+        static const Rgb cs[] = { { 0, 0, 0 }, { 255, 255, 255 }, { 212, 212, 212 },
+                                  { 106, 153, 85 }, { 4, 57, 94 }, { 240, 113, 120 } };
+
+        for (k = 0; k < (int)(sizeof cs / sizeof cs[0]); k++) {
+            Rgb c;
+
+            theme_rgb_hsl(cs[k], &h, &sat, &l);
+            c = theme_hsl_rgb(h, sat, l);
+            CHECK(abs(c.r - cs[k].r) <= 1 && abs(c.g - cs[k].g) <= 1 && abs(c.b - cs[k].b) <= 1);
+        }
+        theme_rgb_hsl(cs[4], &h, &sat, &l);
+        CHECK(h / 10 == 204 && l / 10 == 19);       /* 204.7 degrees, 19.2% */
+    }
+    /* written and read back: every colour the same */
+    t.has_bg = 1;
+    t.bg.r = 1;
+    theme_write(&t, "roundtrip", &s);
+    CHECK(theme_add_user(s.p, s.len, err, sizeof err) == 0);
+    {
+        const Theme *b = theme_get((size_t)theme_by_name("roundtrip"));
+
+        for (i = 0; i < theme_nkeys(); i++)
+            CHECK(memcmp(theme_slot((Theme *)b, i), theme_slot(&t, i), sizeof(Rgb)) == 0);
+        CHECK(b->has_bg && b->cls[SC_NORMAL].r == t.fg.r);
+    }
+    sbuf_free(&s);
+    theme_clear_user();
+    CHECK(theme_name_kind("dark") == 2 && theme_name_kind("nothing") == 0);
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    editor_init(&e);
+    e.cfgdir = xstrdup(dir);
+    e.rows = 30;
+    e.cols = 110;
+    first = e.doc;
+    editor_cmd_theme_edit(&e);
+    te = e.ted;
+    CHECK(te && e.theme == &te->work && strcmp(te->name, "dark-mine") == 0);
+    /* the sample pages: code above, Markdown in a pane below */
+    CHECK(te->preview && te->preview->syn && strcmp(syn_name(te->preview->syn), "PHP") == 0);
+    CHECK(e.doc == te->preview_md && strcmp(syn_name(e.doc->syn), "Markdown") == 0);
+    CHECK(layout_count(&e.layout) == 2);
+    /* the panes leave its columns */
+    editor_reload_view(&e);
+    CHECK(e.layout.active->w == 110 - TED_W - 1);
+    /* the comments a little further on the hue: changed on the screen, not in the panel */
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(te->sel == 2 && strcmp(theme_key(te->sel)->key, "comment") == 0);
+    kkey(&e, KEY_RIGHT, 0);
+    kkey(&e, KEY_RIGHT, MOD_SHIFT);
+    CHECK(memcmp(&te->work.cls[SC_COMMENT], &te->orig.cls[SC_COMMENT], sizeof(Rgb)) != 0);
+    CHECK(memcmp(&te->orig.cls[SC_COMMENT], &theme_get(0)->cls[SC_COMMENT], sizeof(Rgb)) == 0);
+    CHECK(ted_changed(te, 2) && !ted_changed(te, 3));
+    /* the steps of a run go back as one */
+    kkey(&e, CTRL('z'), 0);
+    CHECK(!ted_changed(te, 2));
+    /* lightness down, then Del: as it was */
+    kkey(&e, KEY_TAB, 0);
+    kkey(&e, KEY_TAB, 0);
+    CHECK(te->chan == TED_LIGHT);
+    kkey(&e, KEY_LEFT, MOD_SHIFT);
+    CHECK(ted_changed(te, 2));
+    kkey(&e, KEY_DEL, 0);
+    CHECK(!ted_changed(te, 2));
+    /* the text colour: the normal class with it; the background: the theme's own, or not */
+    kkey(&e, KEY_HOME, 0);
+    kkey(&e, KEY_RIGHT, 0);
+    CHECK(memcmp(&te->work.cls[SC_NORMAL], &te->work.fg, sizeof(Rgb)) == 0 && ted_changed(te, 0));
+    kkey(&e, KEY_DOWN, 0);
+    CHECK(!te->work.has_bg);
+    kkey(&e, KEY_RIGHT, 0);
+    CHECK(te->work.has_bg);
+    kkey(&e, ' ', 0);
+    CHECK(!te->work.has_bg);
+    /* saved: a file of the user's themes, read back, the theme in use */
+    CHECK(editor_ted_save(&e, "a/b", err, sizeof err) < 0);
+    CHECK(editor_ted_save(&e, "mio", err, sizeof err) == 0);
+    snprintf(path, sizeof path, "%s/themes/mio", dir);
+    out = read_file(path, &n);
+    CHECK(out && strstr(out, "name mio\n") && strstr(out, "background none\n"));
+    free(out);
+    CHECK(theme_by_name("mio") >= 0 && e.theme_idx == (size_t)theme_by_name("mio"));
+    CHECK(e.pend & PEND_THEME);
+    /* saved: Esc closes with no question; the document of before is back */
+    kkey(&e, KEY_ESC, 0);
+    CHECK(!e.ted && e.theme == theme_get(e.theme_idx) && strcmp(e.theme->name, "mio") == 0);
+    CHECK(e.doc == first && layout_count(&e.layout) == 1 && e.ndocs == 1);
+    editor_reload_view(&e);
+    CHECK(e.layout.active->w == 110);
+    /* a theme of the user keeps its name when it is changed again */
+    editor_cmd_theme_edit(&e);
+    CHECK(e.ted && strcmp(e.ted->name, "mio") == 0);
+    editor_free(&e);
+    theme_clear_user();
     rm_rf(dir);
 }
 
@@ -9084,6 +9198,7 @@ int main(void)
     test_files();
     test_encodings();
     test_recover();
+    test_theme_edit();
     test_undo();
     test_undo_saved();
     test_ranges();

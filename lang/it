@@ -548,3 +548,50 @@ The copy stays, for the next time	La copia resta, per la prossima volta
 No files to recover	Nessun file da recuperare
 Crash recovery copies on	Copie per il recupero attive
 Crash recovery copies off	Copie per il recupero spente
+Edit theme	Modifica tema
+Text	Testo
+Background	Sfondo
+Comments	Commenti
+Strings	Stringhe
+Keywords	Parole chiave
+Types	Tipi
+Constants	Costanti
+Numbers	Numeri
+Preprocessor	Preprocessore
+Functions	Funzioni
+Operators	Operatori
+Variables	Variabili
+Headings	Titoli
+Emphasis	Enfasi
+Inline code	Codice nel testo
+Links	Link
+Search matches	Risultati della ricerca
+Lists	Elenchi
+Lists: chosen row	Elenchi: riga scelta
+Git: added	Git: aggiunte
+Git: changed	Git: modifiche
+Git: removed	Git: tolte
+Colour (#rrggbb): 	Colore (#rrggbb): 
+Theme preview	Anteprima del tema
+Text with *emphasis*, **bold**, `inline code` and a [link](https://example.org).	Testo con *enfasi*, **grassetto**, `codice` e un [link](https://example.org).
+[Theme preview]	[Anteprima del tema]
+The window is too small for the theme editor	La finestra è troppo piccola per l'editor dei temi
+%s-mine	%s-mio
+not a name for a file	non è un nome valido per un file
+no configuration folder	nessuna cartella di configurazione
+cannot write it	non si può scrivere
+Theme name: 	Nome del tema: 
+The theme «%s» exists. Overwrite? (y = yes, n = no)	Il tema «%s» esiste già. Sovrascriverlo? (s = sì, n = no)
+«%s» is a theme of xted: yours takes its place. Go on? (y = yes, n = no)	«%s» è un tema di xted: il tuo prende il suo posto. Continuare? (s = sì, n = no)
+The theme was not saved: %s	Il tema non è stato salvato: %s
+Theme «%s» saved, and in use	Tema «%s» salvato e in uso
+The changes to the theme are not saved. Close? (y = yes, n = no)	Le modifiche al tema non sono salvate. Chiudere? (s = sì, n = no)
+H	T
+S	S
+L	L
+Sample text	Testo di esempio
+Space: the terminal's background	Spazio: lo sfondo del terminale
+adjust	regola
+H/S/L	T/S/L
+#hex	#rrggbb
+reset	ripristina

@@ -203,6 +203,7 @@ typedef struct Editor {
     int keydepth;           /* handle_key inside handle_key (a click that is a key) */
     Recent recent_list;     /* PK_RECENT: the file of each item */
     long long unsaved_at;   /* when they are looked at again (ms) */
+    struct ThemeEdit *ted;  /* the theme editor, while it is open (themeedit.h) */
     char *rec_keys;         /* PK_RECOVER: the key of each item, RECOVER_KEY bytes each */
     int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
@@ -264,6 +265,11 @@ int editor_split(Editor *e, int vertical);
 void editor_key(Editor *e, Key k);
 /* Shows an open document in the active pane. */
 void editor_activate(Editor *e, Doc *d);
+/* A read-only page of its own (a scratch document, Ctrl+W closes it) called title, with text,
+ * shown in the active pane. */
+Doc *editor_info_page(Editor *e, const char *title, const char *text);
+/* Drops d with no question; the panes that showed it show another document. */
+void editor_close_doc(Editor *e, Doc *d);
 /* Moves the cursor of the active pane to a 1-based line and column. */
 void editor_goto(Editor *e, size_t line, size_t col);
 /* Splits the active pane giving the original pct percent; the new pane becomes active. */
@@ -386,6 +392,15 @@ void editor_recover_start(Editor *e);
 void editor_recover_offer(Editor *e);
 void editor_cmd_recover_files(Editor *e);
 void editor_cmd_toggle_recover(Editor *e);
+/* The theme editor (themeedit.c): opened by the command; while open it takes the keys and the
+ * clicks (editor_ted_key, editor_ted_mouse), editor_ted_frame shows a colour being typed;
+ * editor_ted_save writes the theme as name in the user's themes and puts it in use. */
+void editor_cmd_theme_edit(Editor *e);
+int editor_ted_key(Editor *e, Key k);
+void editor_ted_mouse(Editor *e, const MouseEv *ev);
+void editor_ted_frame(Editor *e);
+int editor_ted_save(Editor *e, const char *name, char *err, size_t errlen);
+void editor_ted_free(Editor *e);
 void editor_cmd_toggle_invisibles(Editor *e);
 void editor_cmd_toggle_git(Editor *e);
 void editor_cmd_toggle_scope(Editor *e);

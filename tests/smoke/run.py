@@ -566,6 +566,42 @@ def crash_recovery():
 
 
 @scenario
+def theme_editor():
+    b = Box()
+    b.write("a.txt", "uno\n")
+    b.write(".cfg/xted/config", "theme = light\n")
+    r = b.run(["a.txt"], rows=30, cols=110, env={"COLORTERM": "truecolor"})
+    text = lambda: "\n".join(r.screen().lines())
+    r.type("\x1bx", "Edit theme", ENTER)
+    check("the panel on the right, and a page of sample text",
+          "Theme: light-mine" in text() and "Comments" in text() and "[Theme preview]" in text(),
+          text())
+    red = (255, 0, 0)
+    r.type(DOWN, ENTER, "\x7f" * 7, "#ff0000")
+    s = r.screen()
+    check("a colour typed is shown at once on the rest of the screen, not on the panel",
+          s.back[5][2] == red and s.back[5][100] != red, str((s.back[5][2], s.back[5][100])))
+    r.type(ENTER)
+    check("Enter keeps it", "#ff0000" in text() and r.screen().back[5][2] == red, text())
+    r.type(ctrl("z"))
+    check("Ctrl+Z: the colour of before", r.screen().back[5][2] != red, text())
+    r.type(ctrl("s"))
+    check("Ctrl+S asks for a name", "Theme name: light-mine" in text(), text())
+    r.type(ENTER)
+    path = os.path.join(b.cfg, "xted", "themes", "light-mine")
+    check("saved among the user's themes, and in use",
+          os.path.exists(path) and "name light-mine" in open(path).read() and
+          "saved" in text(), text())
+    r.type(DOWN, RIGHT, RIGHT, ESC)
+    check("Esc with changes not saved asks", "are not saved. Close?" in text(), text())
+    r.type("y")
+    check("closed: the panel and the sample page go",
+          "Theme:" not in text() and "[Theme preview]" not in text(), text())
+    quit_(r)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

@@ -34,6 +34,26 @@ int theme_add_user(const char *text, size_t n, char *err, size_t errlen);
 size_t theme_load_dir(const char *dir, void (*report)(const char *msg, void *ctx), void *ctx);
 void theme_clear_user(void);
 
+/* The colours a theme file sets, in its order: the key of the file, a name for the user (to be
+ * translated) and where the colour is in a Theme. "foreground" also sets the normal class. */
+typedef struct {
+    const char *key;
+    const char *label;
+    size_t off;
+} ThemeKey;
+
+size_t theme_nkeys(void);
+const ThemeKey *theme_key(size_t i);
+Rgb *theme_slot(Theme *t, size_t i);
+/* t as a theme file called name (what theme_add_user reads). */
+void theme_write(const Theme *t, const char *name, SBuf *out);
+/* 1 when the user's themes have one called name, 2 when it is one of xted's own, else 0. */
+int theme_name_kind(const char *name);
+
+/* Hue in tenths of a degree (0..3599), saturation and lightness in tenths of a percent. */
+void theme_rgb_hsl(Rgb c, int *h, int *s, int *l);
+Rgb theme_hsl_rgb(int h, int s, int l);
+
 /* From NO_COLOR, COLORTERM and TERM. */
 int theme_detect_depth(void);
 /* Appends an SGR sequence setting the foreground / background. */

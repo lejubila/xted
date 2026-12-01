@@ -1003,6 +1003,21 @@ inglese nel codice. La traduzione sta in file esterni, non nel binario: oggi c'�
 subito, `Invio` lo tiene, `Esc` torna a quello di prima. La scelta vale per la sessione: per
 conservarla c'è «Salva le impostazioni…», o la chiave `theme` del file di configurazione.
 
+**Editor dei temi**: «Modifica tema…» (menu Vista e palette) apre a destra un pannello con i
+colori del tema in uso, e accanto due pagine di esempio: codice PHP (che ha quasi tutte le
+classi di sintassi) e, in un pannello sotto, Markdown. Ogni cambiamento si vede subito sul resto dello schermo; il pannello resta invece con i
+colori del tema di partenza, così rimane leggibile anche dopo un colore sbagliato.
+
+- `↑` `↓` scelgono la voce; `←` `→` regolano tonalità, saturazione o luminosità (`Tab` sceglie
+  quale, con `Shift` il passo è più grande); `Invio` scrive il colore come `#rrggbb`, e lo si
+  vede mentre lo si scrive.
+- `Canc` riporta la voce al colore di partenza, `Ctrl+Z` annulla l'ultima modifica, `Spazio`
+  sullo sfondo usa quello del terminale.
+- `Ctrl+S` chiede il nome e salva il tema in `~/.config/xted/themes/NOME`, mettendolo in uso
+  (un tema incorporato si salva come `NOME-mio`; un nome di xted chiede conferma, perché il tuo
+  ne prenderebbe il posto). `Esc` chiude, chiedendo se ci sono modifiche non salvate.
+- Barre, tab, selezione e riga di stato non hanno colori propri: vengono da testo e sfondo.
+
 | Tema | Aspetto |
 |---|---|
 | `dark` | scuro, sullo sfondo del terminale (il predefinito) |

@@ -2,6 +2,7 @@
 #include "i18n.h"
 
 #include <ctype.h>
+#include <stddef.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -602,4 +603,125 @@ size_t theme_load_dir(const char *dir, void (*report)(const char *msg, void *ctx
     }
     free(names);
     return added;
+}
+
+/* ---- the keys of a theme file, writing one, HSL -------------------------------------------- */
+
+#define SLOT(f) offsetof(Theme, f)
+#define CLS(c) (offsetof(Theme, cls) + (size_t)(c) * sizeof(Rgb))
+
+static const ThemeKey keys[] = {
+    { "foreground", N_("Text"), SLOT(fg) },
+    { "background", N_("Background"), SLOT(bg) },
+    { "comment", N_("Comments"), CLS(SC_COMMENT) },
+    { "string", N_("Strings"), CLS(SC_STRING) },
+    { "keyword", N_("Keywords"), CLS(SC_KEYWORD) },
+    { "type", N_("Types"), CLS(SC_TYPE) },
+    { "constant", N_("Constants"), CLS(SC_CONSTANT) },
+    { "number", N_("Numbers"), CLS(SC_NUMBER) },
+    { "preproc", N_("Preprocessor"), CLS(SC_PREPROC) },
+    { "function", N_("Functions"), CLS(SC_FUNCTION) },
+    { "operator", N_("Operators"), CLS(SC_OPERATOR) },
+    { "variable", N_("Variables"), CLS(SC_VARIABLE) },
+    { "heading", N_("Headings"), CLS(SC_HEADING) },
+    { "emphasis", N_("Emphasis"), CLS(SC_EMPHASIS) },
+    { "code", N_("Inline code"), CLS(SC_CODE) },
+    { "link", N_("Links"), CLS(SC_LINK) },
+    { "match", N_("Search matches"), SLOT(match) },
+    { "popup", N_("Lists"), SLOT(popup) },
+    { "popup_sel", N_("Lists: chosen row"), SLOT(popup_sel) },
+    { "git_add", N_("Git: added"), SLOT(git_add) },
+    { "git_mod", N_("Git: changed"), SLOT(git_mod) },
+    { "git_del", N_("Git: removed"), SLOT(git_del) },
+};
+
+size_t theme_nkeys(void)
+{
+    return sizeof keys / sizeof keys[0];
+}
+
+const ThemeKey *theme_key(size_t i)
+{
+    return &keys[i];
+}
+
+Rgb *theme_slot(Theme *t, size_t i)
+{
+    return (Rgb *)((char *)t + keys[i].off);
+}
+
+void theme_write(const Theme *t, const char *name, SBuf *out)
+{
+    size_t i;
+
+    sbuf_addf(out, "# xted theme\nname %s\n", name);
+    for (i = 0; i < theme_nkeys(); i++) {
+        const Rgb *c = theme_slot((Theme *)t, i);
+
+        if (i == 1 && !t->has_bg)
+            sbuf_adds(out, "background none\n");
+        else
+            sbuf_addf(out, "%s #%02x%02x%02x\n", keys[i].key, c->r, c->g, c->b);
+    }
+}
+
+int theme_name_kind(const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < nutheme; i++)
+        if (same_name(utheme[i].name, name))
+            return 1;
+    for (i = 0; i < NBUILTIN; i++)
+        if (same_name(themes[i].name, name))
+            return 2;
+    return 0;
+}
+
+void theme_rgb_hsl(Rgb c, int *h, int *s, int *l)
+{
+    int r = c.r, g = c.g, b = c.b;
+    int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    int mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    int d = mx - mn;
+    long hh;
+
+    *l = (mx + mn) * 1000 / 510;
+    if (d == 0) {
+        *h = *s = 0;
+        return;
+    }
+    /* saturation: d over what the lightness allows */
+    *s = (int)((long)d * 1000 / (mx + mn <= 255 ? mx + mn : 510 - mx - mn));
+    if (mx == r)
+        hh = (long)(g - b) * 600 / d;
+    else if (mx == g)
+        hh = (long)(b - r) * 600 / d + 1200;
+    else
+        hh = (long)(r - g) * 600 / d + 2400;
+    *h = (int)((hh % 3600 + 3600) % 3600);
+}
+
+/* One channel of HSL to RGB: p, q and the hue t in tenths of a degree, 0..1000 values. */
+static long hue_part(long p, long q, long t)
+{
+    t = (t % 3600 + 3600) % 3600;
+    if (t < 600)
+        return p + (q - p) * t / 600;
+    if (t < 1800)
+        return q;
+    if (t < 2400)
+        return p + (q - p) * (2400 - t) / 600;
+    return p;
+}
+
+Rgb theme_hsl_rgb(int h, int s, int l)
+{
+    long q = l < 500 ? (long)l * (1000 + s) / 1000 : l + s - (long)l * s / 1000, p = 2L * l - q;
+    Rgb c;
+
+    c.r = (unsigned char)((hue_part(p, q, h + 1200) * 255 + 500) / 1000);
+    c.g = (unsigned char)((hue_part(p, q, h) * 255 + 500) / 1000);
+    c.b = (unsigned char)((hue_part(p, q, h - 1200) * 255 + 500) / 1000);
+    return c;
 }

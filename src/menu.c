@@ -38,7 +38,7 @@ static const char *const m_view[] = {
     "buffers", "next_buffer", "prev_buffer", "-", "split_v", "split_h", "close_win", "next_win",
     "prev_win", "resize_mode", "equalize_wins", "-", "toggle_tree", "-", "fold", "fold_all",
     "unfold_all", "-", "toggle_numbers", "toggle_invisibles", "toggle_wrap", "toggle_scope", "-",
-    "theme", "redraw", NULL
+    "theme", "theme_edit", "redraw", NULL
 };
 static const char *const m_tools[] = {
     "run", "run_again", "run_stop", "next_error", "prev_error", "-", "git_blame", "git_diff",
