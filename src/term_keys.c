@@ -20,6 +20,7 @@
 unsigned char term_inbuf[TERM_INBUF];
 size_t term_inpos, term_inlen;
 int term_in_eof;
+int term_bs_ctrl = 1;
 static SBuf paste_buf;
 static MouseEv last_mouse;
 
@@ -293,10 +294,14 @@ void term_read_key(Key *k)
             k->code = KEY_EOF;
         return;
     }
-    if (c == 27)
+    if (c == 27) {
         parse_escape(k);
-    else if (c < 0x80)
+    } else if (c == 8 && term_bs_ctrl) {
+        k->code = KEY_BACKSPACE;
+        k->mods = MOD_CTRL;
+    } else if (c < 0x80) {
         k->code = (uint32_t)c;
-    else
+    } else {
         k->code = read_utf8(c);
+    }
 }

@@ -454,6 +454,29 @@ def clipboard_history():
 
 
 @scenario
+def word_delete_and_case():
+    b = Box()
+    b.write("a.txt", "uno due tre\nperché città\n")
+    r = b.run(["a.txt"])
+    text = lambda: "\n".join(r.screen().lines())
+    row = lambda start: next((l for l in r.screen().lines() if l.startswith(start)), None)
+    r.type(END, "\x08")                      # Ctrl+Backspace, as the terminal sends it
+    check("Ctrl+Backspace deletes the word before the cursor",
+          row("uno") == "uno due" and "Col 9" in text(), text())
+    r.type("\x1b[H", "\x1b[3;5~")             # Home, Ctrl+Del
+    check("Ctrl+Del deletes the word after it", row(" due") == " due" and "Col 1" in text(),
+          text())
+    r.type(DOWN, "\x1bU")                    # Alt+Shift+U on the word at the cursor
+    check("Alt+Shift+U makes the word upper case", row("PERCH") == "PERCHÉ città", text())
+    r.type("\x1b[H", "\x1b[1;2F", "\x1bL")    # the whole line, Alt+Shift+L
+    check("Alt+Shift+L makes the selection lower case", row("perch") == "perché città", text())
+    r.type("\x1bx", "Capitalize", ENTER)
+    check("the palette capitalizes the words", row("Perch") == "Perché Città", text())
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

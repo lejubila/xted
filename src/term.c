@@ -92,6 +92,7 @@ int term_init(void)
         fcntl(wake_pipe[i], F_SETFL, fcntl(wake_pipe[i], F_GETFL) | O_NONBLOCK);
     }
 
+    term_bs_ctrl = orig_tio.c_cc[VERASE] != 8;
     raw = orig_tio;
     raw.c_iflag &= (tcflag_t)~(BRKINT | ICRNL | INPCK | ISTRIP | IXON | INLCR | IGNCR);
     raw.c_oflag &= (tcflag_t)~OPOST;

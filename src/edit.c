@@ -183,6 +183,76 @@ void edit_select_word(Editor *e)
     e->cx = end;
 }
 
+/* Kind of the character at l[i] for deleting by words: 0 blank, 1 word, 2 other symbol. */
+static int word_kind(const Line *l, size_t i)
+{
+    if (is_blank(l->s[i]))
+        return 0;
+    return word_at(l, i) ? 1 : 2;
+}
+
+/* Changes the case of bytes [x0, x1) of line y: 0 upper, 1 lower, 2 title. */
+static void case_line(Editor *e, size_t y, size_t x0, size_t x1, int mode)
+{
+    const Line *l = &e->buf->lines[y];
+    char *t = xmalloc(x1 - x0 + 4);
+    size_t i = x0, n = 0;
+    int in_word = x0 > 0 && word_at(l, utf8_prev(l->s, x0));
+
+    while (i < x1) {
+        uint32_t cp;
+        int len = utf8_decode(l->s + i, l->len - i, &cp);
+        int w = cp_is_word(cp);
+
+        if (cp == 0xFFFD) {
+            /* an invalid byte stays as it is */
+            memcpy(t + n, l->s + i, (size_t)len);
+            n += (size_t)len;
+        } else {
+            if (mode == 0 || (mode == 2 && w && !in_word))
+                cp = cp_upper(cp);
+            else
+                cp = cp_lower(cp);
+            n += (size_t)utf8_encode(cp, t + n);
+        }
+        in_word = w;
+        i += (size_t)len;
+    }
+    if (n == x1 - x0 && memcmp(t, l->s + x0, n) != 0) {
+        buf_delete(e->buf, y, x0, n);
+        buf_insert(e->buf, y, x0, t, n);
+    }
+    free(t);
+}
+
+static void change_case(Editor *e, int mode)
+{
+    size_t y0, x0, y1, x1, y;
+
+    if (edit_sel_active(e)) {
+        edit_sel_range(e, &y0, &x0, &y1, &x1);
+    } else {
+        const Line *l = cur_line(e);
+
+        x0 = x1 = e->cx;
+        if (!(x0 < l->len && word_at(l, x0)) && !(x0 > 0 && word_at(l, utf8_prev(l->s, x0))))
+            return;
+        while (x0 > 0 && word_at(l, utf8_prev(l->s, x0)))
+            x0 = utf8_prev(l->s, x0);
+        while (x1 < l->len && word_at(l, x1))
+            x1 = utf8_next(l->s, l->len, x1);
+        y0 = y1 = e->cy;
+    }
+    begin(e);
+    for (y = y0; y <= y1; y++)
+        case_line(e, y, y == y0 ? x0 : 0, y == y1 ? x1 : e->buf->lines[y].len, mode);
+    finish(e);
+}
+
+void edit_upper_case(Editor *e) { change_case(e, 0); }
+void edit_lower_case(Editor *e) { change_case(e, 1); }
+void edit_title_case(Editor *e) { change_case(e, 2); }
+
 /* Deletes the selection, if any; returns whether there was one. */
 static int delete_selection(Editor *e)
 {
@@ -517,6 +587,55 @@ void edit_delete(Editor *e)
         }
     }
     done(e);
+}
+
+void edit_delete_word_left(Editor *e)
+{
+    begin(e);
+    if (!delete_selection(e)) {
+        const Line *l = cur_line(e);
+        size_t i = e->cx;
+
+        if (i > 0) {
+            int k;
+
+            while (i > 0 && word_kind(l, utf8_prev(l->s, i)) == 0)
+                i = utf8_prev(l->s, i);
+            k = i > 0 ? word_kind(l, utf8_prev(l->s, i)) : 0;
+            while (i > 0 && word_kind(l, utf8_prev(l->s, i)) == k && k)
+                i = utf8_prev(l->s, i);
+            buf_delete(e->buf, e->cy, i, e->cx - i);
+            e->cx = i;
+        } else if (e->cy > 0) {
+            e->cy--;
+            e->cx = cur_line(e)->len;
+            buf_join(e->buf, e->cy);
+        }
+    }
+    finish(e);
+}
+
+void edit_delete_word_right(Editor *e)
+{
+    begin(e);
+    if (!delete_selection(e)) {
+        const Line *l = cur_line(e);
+        size_t i = e->cx;
+
+        if (i < l->len) {
+            int k;
+
+            while (i < l->len && word_kind(l, i) == 0)
+                i = utf8_next(l->s, l->len, i);
+            k = i < l->len ? word_kind(l, i) : 0;
+            while (i < l->len && word_kind(l, i) == k && k)
+                i = utf8_next(l->s, l->len, i);
+            buf_delete(e->buf, e->cy, e->cx, i - e->cx);
+        } else if (e->cy + 1 < e->buf->nlines) {
+            buf_join(e->buf, e->cy);
+        }
+    }
+    finish(e);
 }
 
 void edit_tab(Editor *e)

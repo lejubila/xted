@@ -236,6 +236,17 @@ kept in memory only.
 .BR Ctrl+K ", " Ctrl+J
 Delete lines, join lines.
 .TP
+.BR Ctrl+Backspace ", " Ctrl+Del
+Delete the word before or after the cursor (or the selection); at the edge of a line, join the
+lines.
+.B Alt+Backspace
+works as Ctrl+Backspace in the terminals that send the same byte for Backspace and
+Ctrl+Backspace.
+.TP
+.BR Alt+Shift+U ", " Alt+Shift+L
+Upper case, lower case: the selection or the word at the cursor.
+\(lqCapitalize words\(rq in the Edit menu and the palette gives each word an upper case initial.
+.TP
 .BR Alt+Up ", " Alt+Down
 Move the line up or down.
 .B Alt+Y

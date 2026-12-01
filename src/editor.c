@@ -3224,6 +3224,26 @@ static void run_key(Editor *e, void *a, size_t idx)
         e->want_col = editor_cursor_col(e);
 }
 
+static void cmd_one(Editor *e, void *a, size_t idx)
+{
+    (void)idx;
+    ((const Command *)a)->fn(e);
+}
+
+/* Commands of edit.c that are repeated at every cursor */
+static int per_cursor(const char *id)
+{
+    static const char *const ids[] = {
+        "delete_word_left", "delete_word_right", "upper_case", "lower_case", "title_case",
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof ids / sizeof ids[0]; i++)
+        if (strcmp(id, ids[i]) == 0)
+            return 1;
+    return 0;
+}
+
 static void cut_one(Editor *e, void *a, size_t idx)
 {
     (void)a;
@@ -3287,12 +3307,18 @@ static int handle_multi(Editor *e, Key k)
 {
     int alt = (k.mods & MOD_ALT) != 0, ctrl = (k.mods & MOD_CTRL) != 0;
     int shift = (k.mods & MOD_SHIFT) != 0;
-    int cmd = keymap_find(&e->km, k);
+    int cmd = k.code == KEY_CMD ? (k.mods >= 0 && (size_t)k.mods < ncommands ? k.mods : -1)
+                                : keymap_find(&e->km, k);
     const char *id = cmd >= 0 ? commands[cmd].id : "";
     KeyCtx c;
 
     if (strncmp(id, "cursor_", 7) == 0)
         return 0;
+    if (per_cursor(id)) {
+        cur_each(e, cmd_one, (void *)&commands[cmd]);
+        buf_undo_close(e->buf);
+        return 1;
+    }
     if (strcmp(id, "copy") == 0 || strcmp(id, "cut") == 0) {
         size_t n;
         char *t = cur_selected_text(e, &n);

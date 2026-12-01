@@ -920,6 +920,73 @@ static void test_edit_cmds(void)
     CHECK(!e.picker.on);
     editor_free(&e);
 
+    /* deleting a word: blanks before it go with it, symbols are a word of their own, at the
+     * edge of a line the lines are joined; one undo step each */
+    ed_load(&e, "foo->bar  baz\nnext");
+    e.cx = 13;
+    edit_delete_word_left(&e);
+    CHECK(buf_is(e.buf, "foo->bar  \nnext") && e.cx == 10);
+    edit_delete_word_left(&e);
+    CHECK(buf_is(e.buf, "foo->\nnext") && e.cx == 5);
+    edit_delete_word_left(&e);
+    CHECK(buf_is(e.buf, "foo\nnext") && e.cx == 3);
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "foo->\nnext"));
+    edit_delete_word_right(&e);
+    CHECK(buf_is(e.buf, "foo->next"));
+    e.cx = 0;
+    edit_delete_word_right(&e);
+    CHECK(buf_is(e.buf, "->next") && e.cx == 0);
+    ed_sel(&e, 0, 0, 0, 2);
+    kkey(&e, KEY_BACKSPACE, MOD_CTRL);
+    CHECK(buf_is(e.buf, "next"));
+    e.cy = 0;
+    e.cx = 0;
+    kkey(&e, KEY_BACKSPACE, MOD_ALT);
+    CHECK(buf_is(e.buf, "next"));
+    e.cx = 4;
+    kkey(&e, KEY_DEL, MOD_CTRL);
+    CHECK(buf_is(e.buf, "next"));
+    kkey(&e, KEY_BACKSPACE, MOD_ALT);
+    CHECK(buf_is(e.buf, ""));
+    editor_free(&e);
+
+    /* upper and lower case, of the selection or of the word at the cursor */
+    ed_load(&e, "perché ÿ città\nnome_utente x");
+    e.cx = 2;
+    kkey(&e, 'u', MOD_ALT | MOD_SHIFT);
+    CHECK(buf_is(e.buf, "PERCHÉ ÿ città\nnome_utente x") && e.cx == 2 && !e.sel_on);
+    ed_sel(&e, 0, 0, 1, 4);
+    edit_upper_case(&e);
+    CHECK(buf_is(e.buf, "PERCHÉ Ÿ CITTÀ\nNOME_utente x") && e.sel_on && e.cy == 1 && e.cx == 4);
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "PERCHÉ ÿ città\nnome_utente x"));
+    ed_sel(&e, 0, 0, 1, 13);
+    kkey(&e, 'l', MOD_ALT | MOD_SHIFT);
+    CHECK(buf_is(e.buf, "perché ÿ città\nnome_utente x"));
+    edit_title_case(&e);
+    CHECK(buf_is(e.buf, "Perché Ÿ Città\nNome_utente X"));
+    e.sel_on = 0;
+    e.cy = 0;
+    e.cx = 6;                           /* just after a word */
+    edit_lower_case(&e);
+    CHECK(buf_is(e.buf, "perché Ÿ Città\nNome_utente X"));
+    editor_free(&e);
+    CHECK(cp_upper(0x3C2) == 0x3A3 && cp_lower(0x3A3) == 0x3C3 && cp_upper(0x17E) == 0x17D &&
+          cp_lower(0x139) == 0x13A && cp_upper(0x131) == 0x131 && cp_lower(0x401) == 0x451 &&
+          cp_upper(0xDF) == 0xDF && cp_lower(0xD7) == 0xD7);
+
+    /* with more cursors each one gets it */
+    ed_load(&e, "ab cd\nef gh");
+    kkey(&e, KEY_END, 0);
+    kkey(&e, KEY_CMD, command_by_id("cursor_below"));
+    kkey(&e, KEY_BACKSPACE, MOD_CTRL);
+    CHECK(buf_is(e.buf, "ab \nef "));
+    kkey(&e, KEY_LEFT, 0);
+    kkey(&e, KEY_CMD, command_by_id("upper_case"));
+    CHECK(buf_is(e.buf, "AB \nEF "));
+    editor_free(&e);
+
     /* bracketed paste: no autoindent, \r\n normalised, controls dropped */
     ed_load(&e, "\tq");
     e.cx = 2;

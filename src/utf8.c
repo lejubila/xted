@@ -137,6 +137,65 @@ int cp_is_word(uint32_t cp)
            (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z');
 }
 
+/* In Latin Extended-A the upper case is the even code point of a pair, except in the runs
+ * U+0139-U+0148 and U+0179-U+017E, where it is the odd one; U+0130, U+0131, U+0138, U+0149 and
+ * U+017F have no pair of the same size. */
+static int latin_a_pair(uint32_t cp)
+{
+    return cp >= 0x100 && cp <= 0x17E && cp != 0x130 && cp != 0x131 && cp != 0x138 &&
+           cp != 0x149 && cp != 0x178;
+}
+
+static int latin_a_odd_upper(uint32_t cp)
+{
+    return (cp >= 0x139 && cp <= 0x148) || (cp >= 0x179 && cp <= 0x17E);
+}
+
+uint32_t cp_upper(uint32_t cp)
+{
+    if (cp >= 'a' && cp <= 'z')
+        return cp - 32;
+    if (cp >= 0xE0 && cp <= 0xFE && cp != 0xF7)
+        return cp - 32;
+    if (cp == 0xFF)
+        return 0x178;
+    if (latin_a_pair(cp)) {
+        int odd_up = latin_a_odd_upper(cp);
+
+        /* the lower case is the second code point of its pair */
+        return (cp & 1) == (uint32_t)!odd_up ? cp - 1 : cp;
+    }
+    if (cp >= 0x3B1 && cp <= 0x3C9)
+        return cp == 0x3C2 ? 0x3A3 : cp - 32;
+    if (cp >= 0x430 && cp <= 0x44F)
+        return cp - 32;
+    if (cp >= 0x450 && cp <= 0x45F)
+        return cp - 80;
+    return cp;
+}
+
+uint32_t cp_lower(uint32_t cp)
+{
+    if (cp >= 'A' && cp <= 'Z')
+        return cp + 32;
+    if (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7)
+        return cp + 32;
+    if (cp == 0x178)
+        return 0xFF;
+    if (latin_a_pair(cp)) {
+        int odd_up = latin_a_odd_upper(cp);
+
+        return (cp & 1) == (uint32_t)odd_up ? cp + 1 : cp;
+    }
+    if (cp >= 0x391 && cp <= 0x3A9 && cp != 0x3A2)
+        return cp + 32;
+    if (cp >= 0x410 && cp <= 0x42F)
+        return cp + 32;
+    if (cp >= 0x400 && cp <= 0x40F)
+        return cp + 80;
+    return cp;
+}
+
 int cp_width(uint32_t cp)
 {
     if (cp < 0x300)

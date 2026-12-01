@@ -111,6 +111,11 @@ Indentation: tab	Indentazione: tabulatore
 Indentation: tab (width %d)	Indentazione: tabulatore (larghezza %d)
 Invalid format: use 12, 12:5 or :5	Formato non valido: usa 12, 12:5 o :5
 Join lines	Unisci righe
+Delete previous word	Cancella la parola precedente
+Delete next word	Cancella la parola successiva
+Upper case	Maiuscole
+Lower case	Minuscole
+Capitalize words	Iniziali maiuscole
 Language	Lingua
 Language: %s	Lingua: %s
 List buffers	Elenco buffer

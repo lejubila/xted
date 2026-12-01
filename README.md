@@ -367,6 +367,13 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   un'altra applicazione. Lo storico resta in memoria: non viene scritto su disco.
 - **Undo/redo** illimitato, con raggruppamento delle modifiche consecutive.
 - **Righe**: duplica, elimina, unisci, sposta su e giù (`Alt+frecce`).
+- **Parole**: `Ctrl+Backspace` e `Ctrl+Canc` cancellano la parola prima e dopo il cursore (gli
+  spazi davanti vanno con lei, i simboli come `->` sono una parola a sé, al bordo della riga le
+  righe si uniscono); `Alt+Backspace` fa lo stesso dove il terminale manda lo stesso byte per
+  Backspace e Ctrl+Backspace.
+- **Maiuscole e minuscole**: `Alt+Shift+U` e `Alt+Shift+L` sulla selezione o sulla parola sotto il
+  cursore; «Iniziali maiuscole» (menu Modifica, palette) mette l'iniziale maiuscola a ogni parola.
+  Valgono le lettere latine, greche e cirilliche.
 - **Indentazione**: Tab e Shift+Tab su una selezione indentano o tolgono un livello;
   autoindent e smart indent (più indentazione dopo `{`, `:` in Python, `(`; meno alla
   chiusura).
@@ -715,6 +722,8 @@ annulla, `Invio` conferma.
 | `Alt+Shift+V` | Storico degli appunti |
 | `Ctrl+K` | Elimina righe |
 | `Ctrl+J` | Unisci righe |
+| `Ctrl+Backspace` · `Ctrl+Canc` | Cancella la parola precedente · successiva |
+| `Alt+Shift+U` · `Alt+Shift+L` | Maiuscole · minuscole |
 | `Alt+Su` · `Alt+Giù` | Sposta la riga in su · in giù |
 | `Alt+Y` | Duplica la riga sotto |
 | `Alt+/` | Commenta/decommenta |

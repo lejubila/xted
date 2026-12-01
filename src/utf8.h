@@ -13,6 +13,10 @@ int utf8_encode(uint32_t cp, char *out);
 int cp_is_combining(uint32_t cp);
 /* Part of a word: ASCII letters, digits, '_' and any non-ASCII character. */
 int cp_is_word(uint32_t cp);
+/* Upper and lower case of Latin (ASCII, Latin-1, Latin Extended-A), Greek and Cyrillic letters;
+ * other code points are returned as they are. The result has as many UTF-8 bytes as cp. */
+uint32_t cp_upper(uint32_t cp);
+uint32_t cp_lower(uint32_t cp);
 /* Terminal cells of a printable code point: 0, 1 or 2. */
 int cp_width(uint32_t cp);
 /* Cells a code point occupies when drawn at display column col

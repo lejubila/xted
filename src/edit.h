@@ -23,6 +23,15 @@ void edit_sel_collapse(Editor *e, int to_end);
 void edit_select_all(Editor *e);
 void edit_select_line(Editor *e);
 void edit_select_word(Editor *e);
+/* Deletes the selection or, without one, the word (or the run of blanks before it, or of other
+ * symbols) before / after the cursor; at the edge of a line joins it to the next one. */
+void edit_delete_word_left(Editor *e);
+void edit_delete_word_right(Editor *e);
+/* Upper case, lower case and an upper case initial for each word, of the selection or, without
+ * one, of the word at the cursor. The cursor and the selection stay where they are. */
+void edit_upper_case(Editor *e);
+void edit_lower_case(Editor *e);
+void edit_title_case(Editor *e);
 
 /* ---- typing; a selection is replaced ---- */
 

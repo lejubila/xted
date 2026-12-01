@@ -87,8 +87,10 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   e `%t`): `auto` sceglie il formattatore dai file di configurazione del progetto; se manca o
   fallisce il file si salva com'è; «Formatta il documento» (Alt+Shift+F), «Salva senza
   formattare».
-- **Da fare**: maiuscole/minuscole della selezione, cancellazione della parola precedente e
-  successiva, inserimento di un carattere per codice Unicode.
+- **Parole e maiuscole**: cancellazione della parola precedente e successiva (Ctrl+Backspace,
+  Ctrl+Canc); maiuscole, minuscole (Alt+Shift+U, Alt+Shift+L) e iniziali maiuscole della
+  selezione o della parola sotto il cursore.
+- **Da fare**: inserimento di un carattere per codice Unicode.
 
 ## Programmazione
 

@@ -166,6 +166,7 @@ static const struct {
     { "alt+right", "next_win" }, { "ctrl+tab", "next_win" }, { "ctrl+shift+tab", "prev_win" },
     { "ctrl+pgdn", "next_buffer" }, { "ctrl+pgup", "prev_buffer" },
     { "alt+n", "find_next" }, { "alt+p", "find_prev" },
+    { "alt+backspace", "delete_word_left" },
 };
 
 int command_by_id(const char *id)
