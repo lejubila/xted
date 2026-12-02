@@ -15,7 +15,7 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vt import Run, ESC, UP, DOWN, RIGHT, END, ENTER, ctrl, alt  # noqa: E402
+from vt import Run, ESC, UP, DOWN, RIGHT, HOME, END, ENTER, ctrl, alt  # noqa: E402
 
 EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].isidentifier() else "./xted")
 ONLY = [a for a in sys.argv[1:] if a.isidentifier()]
@@ -384,7 +384,8 @@ def file_start_end():
 def select_to_line_edges():
     b = Box()
     b.write("a.txt", "    uno due\nfine\n")
-    b.write(".cfg/xted/config", "[keys]\nalt+shift+e = select_end\n")
+    b.write(".cfg/xted/config", "[keys]\nalt+shift+e = select_end\nalt+shift+a = line_start\n"
+            "alt+shift+k = line_end\n")
     r = b.run(["a.txt"])
     r.type(END, "\x1b[1;2H", "X")          # Shift+Home: to the first non-blank
     check("Shift+Home selects to the start of the text of the line",
@@ -395,6 +396,11 @@ def select_to_line_edges():
     r.type(DOWN, "\x1b[H", "\x1bE", "Z")     # the key of [keys]
     check("select_end takes another key in [keys]", r.screen().lines()[1] == "Z",
           r.screen().lines()[1])
+    r.type(UP, "\x1bA", "<", "\x1bK", ">")   # line_start and line_end on other keys
+    check("line_start and line_end take other keys in [keys]", r.screen().lines()[0] == "<Y>",
+          r.screen().lines()[0])
+    r.type(alt("x"), "End of line", ENTER, "!")
+    check("the palette has End of line", r.screen().lines()[0] == "<Y>!", r.screen().lines()[0])
     quit_(r, discard=True)
     b.close()
 
@@ -726,6 +732,42 @@ def shortcuts():
     check("or that it does nothing", "Ctrl+Shift+F9: no command" in text(), text())
     r.type(ESC, ESC)
     quit_(r)
+    b.close()
+
+
+@scenario
+def macros():
+    b = Box()
+    b.write("a.txt", "mario\nanna\nluca\ngino\n")
+    r = b.run(["a.txt"], rows=24, cols=100)
+    text = lambda: "\n".join(r.screen().lines())
+    lines = lambda: r.screen().lines()
+    f9, sf9 = "\x1b[20~", "\x1b[20;2~"
+    r.type(f9)
+    check("F9 records: the status bar says so", "[REC]" in text(), text())
+    r.type(HOME, "- ", END, ";", DOWN, f9)
+    check("F9 again stops", "[REC]" not in text() and "Macro recorded: 6 keys" in text(), text())
+    r.type(sf9)
+    check("Shift+F9 plays it on the next line", lines()[:3] == ["- mario;", "- anna;", "luca"],
+          text())
+    r.type("\x1bx", "Play macro several times", ENTER, "2", ENTER)
+    check("played again as many times as asked",
+          lines()[:4] == ["- mario;", "- anna;", "- luca;", "- gino;"] and
+          "Macro played 2 times" in text(), text())
+    r.type(ctrl("z"))
+    check("one Ctrl+Z takes all those back", lines()[2:4] == ["luca", "gino"], text())
+    r.type("\x1bx", "Save macro", ENTER, "dash", ENTER)
+    check("saved with a name", "Macro «dash» saved" in text(), text())
+    quit_(r, discard=True)
+    saved = open(os.path.join(b.cfg, "xted", "macros", "dash.macro")).read()
+    check("the file of the macro is text", "type - \nend\ntype ;\ndown\n" in saved, saved)
+    b.write("b.txt", "x\n")
+    r = b.run(["b.txt"], rows=24, cols=100)
+    r.type("\x1bx", "Macros\u2026", ENTER)
+    check("Macros lists those saved", "dash" in text() and "Enter play" in text(), text())
+    r.type(ENTER)
+    check("Enter plays it", lines()[0] == "- x;", text())
+    quit_(r, discard=True)
     b.close()
 
 

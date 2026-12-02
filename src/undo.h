@@ -39,6 +39,9 @@ void undo_free(Undo *u);
  * commands that change nothing leave no empty group and keep the redo list. */
 void undo_begin(Undo *u, size_t cy, size_t cx);
 void undo_close(Undo *u);
+/* Makes the groups from the group from on (those applied, when there is nothing to redo) one
+ * group, undone at once; the group is closed. */
+void undo_merge(Undo *u, size_t from);
 void undo_cursor(Undo *u, size_t cy, size_t cx);
 /* Records an operation that has just been applied; adjacent typing and
  * adjacent deletions are merged into one operation. */

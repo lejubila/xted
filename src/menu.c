@@ -30,8 +30,8 @@ static const char *const m_select[] = {
     "cursor_next", "cursor_all", NULL
 };
 static const char *const m_search[] = {
-    "find", "replace", "find_files", "find_next", "find_prev", "-", "goto_line", "file_start",
-    "file_end", "symbols",
+    "find", "replace", "find_files", "find_next", "find_prev", "-", "goto_line", "line_start",
+    "line_end", "file_start", "file_end", "symbols",
     "goto_tag", "match", "-", "jump_back", "jump_forward", NULL
 };
 static const char *const m_view[] = {
@@ -43,6 +43,10 @@ static const char *const m_view[] = {
 static const char *const m_tools[] = {
     "run", "run_again", "run_stop", "next_error", "prev_error", "-", "git_blame", "git_diff",
     "git_refresh", "-", "json_check", "json_format", "json_compact", "-", "palette", NULL
+};
+static const char *const m_macro[] = {
+    "macro_record", "macro_play", "macro_repeat", "macro_lines", "-", "macro_save", "macro_list",
+    NULL
 };
 static const char *const m_md[] = {
     "md_preview", "-", "md_bold", "md_italic", "md_code", "md_link", "md_list", "-", "md_h1",
@@ -57,7 +61,7 @@ static const char *const m_options[] = {
 };
 static const char *const m_help[] = { "help", "about", NULL };
 
-enum { M_MARKDOWN = 6 };                /* shown only for a Markdown document */
+enum { M_MARKDOWN = 7 };                /* shown only for a Markdown document */
 
 static const struct {
     const char *title;
@@ -69,6 +73,7 @@ static const struct {
     { N_("Search"), m_search },
     { N_("View"), m_view },
     { N_("Tools"), m_tools },
+    { N_("Macro"), m_macro },
     { N_("Markdown"), m_md },
     { N_("Options"), m_options },
     { N_("Help"), m_help },

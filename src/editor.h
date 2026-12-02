@@ -6,6 +6,7 @@
 #include "files.h"
 #include "keymap.h"
 #include "layout.h"
+#include "macro.h"
 #include "picker.h"
 #include "recent.h"
 #include "clip.h"
@@ -28,7 +29,7 @@
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
        PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
-       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL };
+       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS };
 
 /* The editor of the shortcuts (keyedit.c): waiting for the key that replaces or joins those of a
  * command, for the answer to a question about it, or showing what each key pressed does. */
@@ -215,6 +216,11 @@ typedef struct Editor {
     int kmode;              /* KM_*: what the next key is for */
     int kcmd, kadd;         /* the command whose keys change; the key joins them (else replaces) */
     Key knew;               /* KM_CONFIRM: the key waiting for the answer */
+    Macro mrec, mlast;      /* the keys being recorded; the macro played by Shift+F9 */
+    int mrec_on;            /* recording */
+    size_t mmark;           /* mrec: where the key with nothing open last started */
+    const Macro *mplay;     /* being played: next_key takes its keys, from mpi */
+    size_t mpi;
     int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
@@ -335,6 +341,8 @@ void editor_cmd_match(Editor *e);
 void editor_cmd_file_start(Editor *e);
 void editor_cmd_file_end(Editor *e);
 /* Shift+Home, Shift+End as commands, for the same reason; Home is the smart one. */
+void editor_cmd_line_start(Editor *e);
+void editor_cmd_line_end(Editor *e);
 void editor_cmd_select_home(Editor *e);
 void editor_cmd_select_end(Editor *e);
 /* The clipboard history (PK_CLIPS): the entries of the kill ring, newest first. */
@@ -422,6 +430,28 @@ void editor_cmd_keys(Editor *e);
 int editor_keys_list_key(Editor *e, Key k);
 /* After the query of the list changed: a key typed brings its command first. */
 void editor_keys_typed(Editor *e);
+/* Keyboard macros (macrocmd.c). */
+void editor_cmd_macro_record(Editor *e);
+void editor_cmd_macro_play(Editor *e);
+void editor_cmd_macro_repeat(Editor *e);
+void editor_cmd_macro_lines(Editor *e);
+void editor_cmd_macro_save(Editor *e);
+void editor_cmd_macro_list(Editor *e);
+/* Plays the last macro times times (0: as long as it takes the cursor to a later line), as one
+ * undo step. Returns the runs. */
+size_t editor_macro_play_times(Editor *e, size_t times);
+/* The next key of the macro being played, in *k: 1, else 0 (from the terminal). */
+int editor_macro_next(Editor *e, Key *k);
+/* A key that came from the terminal: recorded while recording. */
+void editor_macro_note(Editor *e, Key k);
+/* Before a key is handled at the top: where a key with nothing open starts. */
+void editor_macro_mark(Editor *e);
+/* Enter on item idx of PK_MACROS; Canc there. */
+void editor_macro_pick(Editor *e, size_t idx);
+int editor_macro_list_key(Editor *e, Key k);
+/* The next key, from a macro being played or the terminal (drawing the screen while waiting).
+ * Returns -1 at the end of the input. */
+int editor_next_key(Editor *e, Key *k);
 /* A key while e->kmode is on (capture, question, test): 1 if it was used. */
 int editor_keys_mode(Editor *e, Key k);
 int editor_ted_key(Editor *e, Key k);

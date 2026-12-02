@@ -11,7 +11,7 @@
 #   tools/release.sh --no-win   Linux only (no MinGW at hand)
 set -eu
 
-LIMIT=786432                        # 768 KB: SPEC.md
+LIMIT=1048576                       # 1 MB: SPEC.md
 LINUX_ARCHS="aarch64 armv7 armv6"   # besides x86_64
 
 cd "$(dirname "$0")/.."

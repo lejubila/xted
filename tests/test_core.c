@@ -1365,6 +1365,17 @@ static void test_edit_cmds(void)
     kkey(&e, KEY_LEFT, 0);
     kkey(&e, KEY_CMD, command_by_id("upper_case"));
     CHECK(buf_is(e.buf, "AB \nEF "));
+    /* Home and End are commands that can take other keys: still at every cursor */
+    CHECK(keymap_find(&e.km, (Key){ KEY_HOME, 0 }) == command_by_id("line_start"));
+    kkey(&e, KEY_HOME, 0);
+    kkey(&e, '-', 0);
+    CHECK(buf_is(e.buf, "-AB \n-EF "));
+    kkey(&e, KEY_END, 0);
+    kkey(&e, '.', 0);
+    CHECK(buf_is(e.buf, "-AB .\n-EF ."));
+    kkey(&e, KEY_HOME, MOD_SHIFT);
+    kkey(&e, KEY_DEL, 0);
+    CHECK(buf_is(e.buf, "\n"));
     editor_free(&e);
 
     /* bracketed paste: no autoindent, \r\n normalised, controls dropped */
@@ -5174,6 +5185,123 @@ static void test_keys_edit(void)
     CHECK(e.picker.nshown > 0 && e.pal[e.picker.shown[0]] == (size_t)command_by_id("theme"));
     editor_free(&e);
     rm_rf(dir);
+}
+
+/* A key as editor_run gives it: noted for a recording, then handled. */
+static void mkey(Editor *e, uint32_t code, int mods)
+{
+    Key k;
+
+    k.code = code;
+    k.mods = mods;
+    editor_macro_note(e, k);
+    editor_macro_mark(e);
+    editor_key(e, k);
+}
+
+static void mtype(Editor *e, const char *s)
+{
+    while (*s)
+        mkey(e, (unsigned char)*s++, 0);
+}
+
+/* Keyboard macros: recorded, played, again and again, on each line, as one undo step; the text
+ * of a .macro file. */
+static void test_macros(void)
+{
+    Editor e;
+    Macro m, back;
+    char *txt, err[160];
+    const char *src;
+    size_t n, line;
+    Key k;
+
+    /* the text of a file, read back the same */
+    memset(&m, 0, sizeof m);
+    memset(&back, 0, sizeof back);
+    memset(&k, 0, sizeof k);
+    k.code = 'a';
+    macro_add(&m, k, NULL, 0);
+    k.code = 0xe8;                                      /* è */
+    macro_add(&m, k, NULL, 0);
+    k.code = KEY_LEFT;
+    k.mods = MOD_CTRL | MOD_SHIFT;
+    macro_add(&m, k, NULL, 0);
+    k.code = KEY_PASTE;
+    k.mods = 0;
+    macro_add(&m, k, "x\ny\\z", 5);
+    k.code = KEY_CMD;
+    k.mods = command_by_id("save");
+    macro_add(&m, k, NULL, 0);
+    k.code = 8;                                         /* ^H: no name that reads it back */
+    k.mods = 0;
+    macro_add(&m, k, NULL, 0);
+    k.code = CTRL('s');
+    macro_add(&m, k, NULL, 0);
+    macro_format(&m, &txt, &n);
+    CHECK(strstr(txt, "type a\xc3\xa8\n") && strstr(txt, "\nctrl+shift+left\n") &&
+          strstr(txt, "\npaste x\\ny\\\\z\n") && strstr(txt, "\ncmd save\n") &&
+          strstr(txt, "\nraw 8 0\n") && strstr(txt, "\nctrl+s\n"));
+    CHECK(macro_parse(&back, txt, n, &line, err, sizeof err) == 0 && back.n == m.n);
+    for (n = 0; n < m.n && n < back.n; n++)
+        CHECK(back.v[n].key.code == key_norm(m.v[n].key).code &&
+              back.v[n].key.mods == key_norm(m.v[n].key).mods);
+    CHECK(back.n == 7 && back.v[3].text && strcmp(back.v[3].text, "x\ny\\z") == 0);
+    free(txt);
+    CHECK(macro_parse(&back, "type x\ncmd nothing\n", 18, &line, err, sizeof err) < 0 &&
+          line == 2);
+    CHECK(macro_parse(&back, "# c\r\n\r\nalt+q\r\n", 14, &line, err, sizeof err) == 0 &&
+          back.n == 1 && back.v[0].key.code == 'q');
+    macro_free(&m);
+    macro_free(&back);
+
+    /* recorded: F9 starts and stops, and is not in it */
+    ed_load(&e, "mario\nanna\nluca\nend");
+    mkey(&e, KEY_F9, 0);
+    CHECK(e.mrec_on);
+    mkey(&e, KEY_HOME, 0);
+    mtype(&e, "- ");
+    mkey(&e, KEY_END, 0);
+    mtype(&e, ";");
+    mkey(&e, KEY_DOWN, 0);
+    mkey(&e, KEY_F9, MOD_SHIFT);                        /* no playing while recording */
+    CHECK(e.mrec_on && strstr(e.msg, "stop it first"));
+    mkey(&e, KEY_F9, 0);
+    CHECK(!e.mrec_on && e.mlast.n == 6 && buf_is(e.buf, "- mario;\nanna\nluca\nend"));
+    /* played: the next line, one undo step */
+    mkey(&e, KEY_F9, MOD_SHIFT);
+    CHECK(buf_is(e.buf, "- mario;\n- anna;\nluca\nend") && e.cy == 2);
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "- mario;\nanna\nluca\nend"));
+    e.cy = 1;
+    e.cx = 0;
+    /* again and again, as long as the cursor goes forward: one undo step for all */
+    CHECK(editor_macro_play_times(&e, 0) == 3);
+    CHECK(buf_is(e.buf, "- mario;\n- anna;\n- luca;\n- end;"));
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "- mario;\nanna\nluca\nend") && e.buf->modified);
+    e.cy = 1;
+    e.cx = 0;
+    CHECK(editor_macro_play_times(&e, 2) == 2 && buf_is(e.buf, "- mario;\n- anna;\n- luca;\nend"));
+    editor_free(&e);
+
+    /* on each line of the selection, also when the macro makes lines */
+    ed_load(&e, "a\nb\nc\nd");
+    src = "end\nenter\ntype x\n";
+    CHECK(macro_parse(&e.mlast, src, strlen(src), &line, err, sizeof err) == 0);
+    ed_sel(&e, 0, 0, 2, 1);
+    editor_cmd_macro_lines(&e);
+    CHECK(buf_is(e.buf, "a\nx\nb\nx\nc\nx\nd") && strstr(e.msg, "3 lines"));
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "a\nb\nc\nd"));
+    editor_free(&e);
+    /* a prompt inside the macro takes its keys from it too */
+    ed_load(&e, "1\n2\n3\n4");
+    src = "ctrl+g\ntype 3\nenter\ntype !\n";
+    CHECK(macro_parse(&e.mlast, src, strlen(src), &line, err, sizeof err) == 0);
+    editor_cmd_macro_play(&e);
+    CHECK(buf_is(e.buf, "1\n2\n!3\n4") && e.mplay == NULL);
+    editor_free(&e);
 }
 
 static void test_keymap(void)
@@ -9612,6 +9740,7 @@ int main(void)
     test_commands();
     test_keymap();
     test_keys_edit();
+    test_macros();
     test_config();
     test_config_apply();
     test_user_themes_syntax();

@@ -188,6 +188,12 @@ vanno alla precedente.
 .B Ctrl+G
 Va a una riga (e colonna).
 .TP
+.BR Home ", " Fine
+Inizio (il primo carattere non vuoto, poi la colonna 0) e fine della riga. Sono anche comandi
+.RB ( line_start ", " line_end )
+del menu Cerca, a cui dare altri tasti in
+.BR [keys] .
+.TP
 .BR Ctrl+Home ", " Ctrl+Fine
 Inizio e fine del file (con Maiusc selezionano). Sono anche comandi
 .RB ( file_start ", " file_end )
@@ -282,6 +288,15 @@ aggiungono un cursore sopra o sotto.
 .TP
 .B Alt+Z
 Piega o espande il blocco.
+.TP
+.BR F9 ", " Shift+F9
+Registra una macro da tastiera (F9 di nuovo la ferma; la barra di stato mostra [REC]) e la
+riproduce dal cursore. Ne fanno parte i tasti scritti nei prompt e nelle domande, non il mouse.
+\(lqRiproduci la macro più volte\&...\(rq chiede quante volte (0: finché porta il cursore a una
+riga successiva), \(lqRiproduci la macro su ogni riga selezionata\(rq la avvia da ogni riga
+della selezione; un solo Ctrl+Z annulla un'intera riproduzione.
+\(lqSalva la macro\&...\(rq la conserva con un nome e \(lqMacro\&...\(rq elenca quelle conservate
+(Invio esegue, Canc cancella); tutto nel menu Macro.
 .TP
 .B Snippet
 Uno snippet è proposto dai suggerimenti quando se ne scrive il nome; Tab passa al campo
@@ -431,6 +446,16 @@ Altri linguaggi, un file ciascuno, nel formato descritto all'inizio di
 .TP
 .B themes/
 Altri temi colore, un file ciascuno.
+.TP
+.B macros/
+Le macro da tastiera conservate con un nome,
+.IB nome .macro :
+testo, un passo per riga
+.RB ( "type " testo,
+.BR "paste " "testo con \\n,"
+.BR "cmd " id,
+o un tasto come in
+.BR [keys] ).
 .TP
 .B snippets/
 Gli snippet dell'utente:

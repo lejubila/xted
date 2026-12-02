@@ -13,9 +13,9 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Linguaggio**: C99 con la sola libc POSIX.
 - **Zero dipendenze**: niente ncurses né librerie esterne; il terminale si controlla con termios
   e sequenze ANSI/VT100 scritte a mano.
-- **Un unico binario** sotto **768 KB** (statico con musl su Linux; `xted.exe` su Windows, con
+- **Un unico binario** sotto **1 MB** (statico con musl su Linux; `xted.exe` su Windows, con
   le API Win32 al posto di quelle POSIX e senza espressioni regolari). `tools/release.sh`
-  controlla il limite di tutti. Fino alla 0.14 il limite era 640 KB, fino alla 0.16 704 KB.
+  controlla il limite di tutti. Fino alla 0.14 il limite era 640 KB, fino alla 0.16 704 KB, poi 768 KB fino alle macro.
 - **Architetture** delle release: Linux x86_64, aarch64, armv7 e armv6 (i Raspberry Pi; gli ARM
   compilati con `zig cc`), Windows x86_64 e ARM64.
 - **Avvio** sotto 50 ms.
@@ -189,6 +189,12 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
     `$` in Shell, …) si propongono le variabili dei file `.env*` dalla cartella del file alla
     radice, col nome del file e senza il valore.
   - Le scansioni del progetto hanno un limite di tempo e proseguono mentre l'utente non scrive.
+- **Macro da tastiera**: F9 registra e ferma (`[REC]` nella barra di stato), Shift+F9 riproduce;
+  i tasti dei prompt e delle domande sono registrati e riprodotti, il mouse no. «Riproduci la
+  macro più volte…» (N, o 0 finché il cursore va a una riga successiva), «Riproduci la macro su
+  ogni riga selezionata»; una riproduzione si annulla con un solo Ctrl+Z. Macro con nome in
+  `<config>/macros/<nome>.macro` (testo: `type`, `paste`, `cmd`, tasti come in `[keys]`),
+  «Salva la macro…» e «Macro…» (Invio esegue, Canc cancella). Menu Macro.
 - **Snippet** con segnaposti navigabili; lo stesso segnaposto ripetuto (mirror) segue ciò che si
   scrive nel primo.
   - Snippet dell'utente in `<config>/snippets/` (`Linguaggio.snippets`, `all.snippets`, formato

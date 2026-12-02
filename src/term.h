@@ -66,6 +66,8 @@ void term_watch_server(intptr_t h);
 void term_read_key(Key *k);
 /* Text of the last KEY_PASTE; valid until the next one. Never NULL. */
 const char *term_paste_text(size_t *n);
+/* Sets that text (a paste played back from a macro). */
+void term_paste_set(const char *s, size_t n);
 /* Reports clicks, drags and the wheel (xterm SGR protocol) as KEY_MOUSE; off by default. */
 void term_mouse(int on);
 /* The event of the last KEY_MOUSE. */

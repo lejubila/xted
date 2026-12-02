@@ -187,6 +187,12 @@ go to the previous one.
 .B Ctrl+G
 Go to a line (and column).
 .TP
+.BR Home ", " End
+Start (the first non-blank, then column 0) and end of the line. Also commands
+.RB ( line_start ", " line_end )
+of the Search menu, to be given other keys in
+.BR [keys] .
+.TP
 .BR Ctrl+Home ", " Ctrl+End
 Start and end of the file (with Shift they select). Also commands
 .RB ( file_start ", " file_end )
@@ -279,6 +285,15 @@ add a cursor above or below.
 .TP
 .B Alt+Z
 Fold or unfold the block.
+.TP
+.BR F9 ", " Shift+F9
+Record a keyboard macro (F9 again stops; the status bar shows [REC]) and play it back from the
+cursor. The keys typed in prompts and questions are part of it, the mouse is not.
+\(lqPlay macro several times\&...\(rq asks how many times (0: as long as it takes the cursor
+to a later line), \(lqPlay macro on each selected line\(rq starts it at each line of the
+selection; one Ctrl+Z undoes a whole playback.
+\(lqSave macro\&...\(rq keeps it under a name and \(lqMacros\&...\(rq lists those kept (Enter
+plays, Del deletes); all in the Macro menu.
 .TP
 .B Snippets
 A snippet is offered by the suggestions when its name is typed; Tab goes to its next field and
@@ -427,6 +442,16 @@ More languages, one file each, in the format described at the top of
 .TP
 .B themes/
 More color themes, one file each.
+.TP
+.B macros/
+The keyboard macros kept with a name,
+.IB name .macro :
+text, one step a line
+.RB ( "type " text,
+.BR "paste " "text with \\n,"
+.BR "cmd " id,
+or a key as in
+.BR [keys] ).
 .TP
 .B snippets/
 The user's snippets:

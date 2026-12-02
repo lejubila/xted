@@ -43,6 +43,37 @@ void undo_close(Undo *u)
     u->has_group = 0;
 }
 
+void undo_merge(Undo *u, size_t from)
+{
+    UndoGroup *g;
+    size_t i, k, old = u->cur;
+
+    undo_close(u);
+    if (old != u->ngroups || old <= from + 1)
+        return;
+    g = &u->groups[from];
+    for (i = from + 1; i < old; i++) {
+        UndoGroup *h = &u->groups[i];
+
+        for (k = 0; k < h->nops; k++) {
+            if (g->nops == g->cap) {
+                g->cap = g->cap ? g->cap * 2 : 8;
+                g->ops = xrealloc(g->ops, g->cap * sizeof *g->ops);
+            }
+            g->ops[g->nops++] = h->ops[k];
+        }
+        g->cy_after = h->cy_after;
+        g->cx_after = h->cx_after;
+        free(h->ops);
+    }
+    u->cur = u->ngroups = from + 1;
+    /* saved in the middle: no state of now is that one any more */
+    if (u->saved_at == old)
+        u->saved_at = u->cur;
+    else if (u->saved_at > from && u->saved_at < old)
+        u->saved_at = SIZE_MAX;
+}
+
 void undo_cursor(Undo *u, size_t cy, size_t cx)
 {
     if (u->has_group) {

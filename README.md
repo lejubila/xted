@@ -2,7 +2,7 @@
 
 Editor di testo da terminale per Linux, scritto in **C99** con la sola libc POSIX.
 Un unico binario, senza ncurses né altre librerie: il terminale è controllato a mano con
-termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 768 KB.
+termios e sequenze ANSI. Parte in meno di 50 ms e il binario statico resta sotto 1 MB.
 
 Il nome è `xted` (X = Unix/Linux, T = text/terminal, ED = editor); `make install` crea anche
 il collegamento breve `xt`.
@@ -22,6 +22,7 @@ definizioni, tutto interno: non serve alcun language server.
 - [Configurazione](#configurazione)
 - [Temi e linguaggi dell'utente](#temi-e-linguaggi-dellutente)
 - [Snippet](#snippet)
+- [Macro](#macro)
 - [Sviluppo](#sviluppo)
 - [Stato del progetto](#stato-del-progetto)
 - [Licenza](#licenza)
@@ -452,9 +453,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Vai alla riga** (`Ctrl+G`) e alla colonna.
 - **Inizio e fine del file** (`Ctrl+Home`, `Ctrl+Fine`; con `Maiusc` selezionano): sono anche
   comandi del menu Cerca e della palette, rimappabili in `[keys]` (`file_start`, `file_end`) per
-  un terminale che non distingue `Ctrl+Home` da `Home`, come PuTTY. Allo stesso modo «Seleziona
-  fino a inizio riga» e «Seleziona fino a fine riga» (`Shift+Home`, `Shift+Fine`; `select_home`,
-  `select_end`) sono nel menu Selezione.
+  un terminale che non distingue `Ctrl+Home` da `Home`, come PuTTY. Lo stesso vale per «Inizio
+  della riga» e «Fine della riga» (`Home`, `Fine`; `line_start`, `line_end`), anche loro nel menu
+  Cerca, e per «Seleziona fino a inizio riga» e «Seleziona fino a fine riga» (`Shift+Home`,
+  `Shift+Fine`; `select_home`, `select_end`), nel menu Selezione. Con più cursori valgono per
+  ognuno.
 - **Cronologia dei salti**: `Alt+Shift+Sinistra` torna al punto da cui si è saltato e
   `Alt+Shift+Destra` va di nuovo avanti, come in un browser. Sono salti Ctrl+T, F12, Ctrl+G,
   Ctrl+Home e Ctrl+Fine, una ricerca che finisce altrove, F3, i risultati di «Cerca nei file»,
@@ -733,6 +736,7 @@ scritta subito in `[keys]` della configurazione dell'utente, solo dove differisc
 | `F3` · `Alt+N` | Occorrenza successiva |
 | `Shift+F3` · `Alt+P` | Occorrenza precedente |
 | `Ctrl+G` | Vai alla riga |
+| `Home` · `Fine` | Inizio (primo carattere non vuoto, poi colonna 0) e fine della riga |
 | `Ctrl+Home` · `Ctrl+Fine` | Inizio e fine del file |
 | `Ctrl+T` | Vai al simbolo |
 | `F12` · `Ctrl+clic` | Vai alla definizione |
@@ -763,6 +767,7 @@ annulla, `Invio` conferma.
 | `Alt+K` | Filtra la selezione con un comando |
 | `Alt+Shift+F` | Formatta il documento (chiave `format`) |
 | `Tab` · `Shift+Tab` | Indenta · deindenta |
+| `F9` · `Shift+F9` | Registra/ferma una macro · riproducila |
 
 ### Cursori e blocchi
 
@@ -1112,6 +1117,40 @@ Gli snippet di un **progetto** stanno nella sua cartella (quella con `.xted`, `.
 `composer.json` o `package.json`): `.xted-snippets/` con gli stessi file, e i `*.code-snippets` di
 `.vscode/`. Vincono su quelli dell'utente, che vincono su quelli incorporati.
 
+## Macro
+
+Una macro ripete una sequenza di tasti. `F9` comincia a registrare (la barra di stato mostra
+`[REC]`), `F9` di nuovo smette; `Shift+F9` la riproduce dal punto in cui è il cursore. Si
+registra tutto ciò che arriva come tasto, anche dentro le domande e i prompt (cerca, vai alla
+riga, palette) e il testo incollato; il mouse no. Registrata su una riga e finita all'inizio
+della seguente, si ripete riga dopo riga:
+
+- **«Riproduci la macro più volte…»** chiede quante volte; `0` la ripete finché porta il cursore
+  a una riga successiva (fino alla fine del file).
+- **«Riproduci la macro su ogni riga selezionata»** la esegue dall'inizio di ciascuna riga della
+  selezione, dall'alto, anche se la macro aggiunge o toglie righe.
+- Un solo `Ctrl+Z` annulla tutto ciò che una riproduzione ha fatto, anche ripetuta.
+- **«Salva la macro…»** la conserva con un nome in `macros/` della cartella di configurazione;
+  **«Macro…»** le elenca: `Invio` ne esegue una (che diventa quella di `Shift+F9`), `Canc` la
+  cancella.
+
+Tutti i comandi sono nel menu **Macro** e nella palette. Il file `.macro` è testo, una riga per
+azione, e si può scrivere a mano:
+
+```
+# xted macro
+home
+type - 
+end
+type ;
+paste testo\nsu due righe
+cmd save
+down
+```
+
+`type` è il testo scritto, `paste` un incolla (`\n`, `\t`, `\\`), `cmd` un comando per id;
+ogni altra riga è un tasto scritto come in `[keys]`.
+
 ## Sviluppo
 
 Struttura dei sorgenti (`src/`):
@@ -1123,6 +1162,7 @@ Struttura dei sorgenti (`src/`):
 | `render` | disegno differenziale, un solo `write()` per frame |
 | `editor`, `edit`, `cursors`, `fold` | stato, ciclo degli eventi, comandi di modifica, multi-cursore |
 | `syntax`, `langs`, `theme` | evidenziazione, definizioni dei linguaggi, temi |
+| `macro`, `macrocmd` | macro da tastiera: dati e file `.macro`, registrazione e riproduzione |
 | `complete`, `symbols`, `stdsym`, `snippet`, `snipedit` | autosuggest, indice dei simboli, libreria standard compressa, snippet e i loro comandi |
 | `search`, `find` | ricerca e sostituzione (regex POSIX) |
 | `picker`, `fuzzy`, `files`, `commands`, `keymap` | liste filtrabili, ricerca fuzzy, comandi e scorciatoie |

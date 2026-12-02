@@ -976,6 +976,8 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         sbuf_addf(&right, tr(" Scanning %c "), "|/-\\"[scan & 3]);
     else if (scan >= 0)
         sbuf_addf(&right, " %c ", "|/-\\"[scan & 3]);
+    if (active && e->mrec_on)
+        sbuf_adds(&right, " [REC] ");
     hint_on = active && e->hint[0] && cols >= 48;
     if (!hint_on && active && e->scope[0] && cols >= 48) {
         /* the scope wins over the details at the right when both do not fit */
@@ -1309,6 +1311,11 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     }
     if (e->kmode == KM_SET || e->kmode == KM_ADD || e->kmode == KM_TEST)
         return hint_key(h, n, max, KEY_ESC, e->kmode == KM_TEST ? N_("done") : N_("cancel"));
+    if (e->picker.on && e->picker_kind == PK_MACROS) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("play"));
+        n = hint_key(h, n, max, KEY_DEL, N_("delete"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
     if (e->picker.on && e->picker_kind == PK_KEYS) {
         n = hint_key(h, n, max, KEY_ENTER, N_("change"));
         n = hint_key(h, n, max, KEY_INS, N_("add"));

@@ -146,6 +146,12 @@ static void read_paste(void)
     }
 }
 
+void term_paste_set(const char *s, size_t n)
+{
+    paste_buf.len = 0;
+    sbuf_add(&paste_buf, s, n);
+}
+
 const char *term_paste_text(size_t *n)
 {
     *n = paste_buf.len;

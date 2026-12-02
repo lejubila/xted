@@ -347,6 +347,8 @@ void editor_free(Editor *e)
     cur_clear(e);
     run_kill(e);
     keymap_free(&e->km);
+    macro_free(&e->mrec);
+    macro_free(&e->mlast);
     config_free(&e->cfg);
     free(e->cfgdir);
     e->theme = theme_get(0);
@@ -951,6 +953,8 @@ static void open_remote(Editor *e)
 
 static int next_key(Editor *e, Key *k)
 {
+    if (editor_macro_next(e, k))
+        return 0;
     for (;;) {
         open_remote(e);
         if (!term_has_input()) {
@@ -1022,9 +1026,16 @@ static int next_key(Editor *e, Key *k)
                     k->code = KEY_NONE;
             }
         }
-        if (k->code != KEY_NONE)
+        if (k->code != KEY_NONE) {
+            editor_macro_note(e, *k);
             return 0;
+        }
     }
+}
+
+int editor_next_key(Editor *e, Key *k)
+{
+    return next_key(e, k);
 }
 
 /* ---- prompts ----------------------------------------------------------- */
@@ -2610,6 +2621,11 @@ static void picker_accept(Editor *e)
     long idx = picker_chosen(&e->picker);
     int kind = e->picker_kind;
 
+    if (kind == PK_MACROS) {
+        if (idx >= 0)
+            editor_macro_pick(e, (size_t)idx);
+        return;
+    }
     if (kind == PK_COMMANDS && idx >= 0) {
         int c = (int)e->pal[idx];
 
@@ -2695,6 +2711,8 @@ static void handle_picker(Editor *e, Key k)
     Picker *p = &e->picker;
 
     if ((e->picker_kind == PK_KEYS || e->picker_kind == PK_KEYDEL) && editor_keys_list_key(e, k))
+        return;
+    if (editor_macro_list_key(e, k))
         return;
     if (k.code == KEY_ESC || k.code == CTRL('p') || k.code == CTRL('e') ||
         k.code == CTRL('q')) {
@@ -3392,11 +3410,12 @@ static void cmd_one(Editor *e, void *a, size_t idx)
     ((const Command *)a)->fn(e);
 }
 
-/* Commands of edit.c that are repeated at every cursor */
+/* Commands that are repeated at every cursor */
 static int per_cursor(const char *id)
 {
     static const char *const ids[] = {
         "delete_word_left", "delete_word_right", "upper_case", "lower_case", "title_case",
+        "line_start", "line_end", "select_home", "select_end",
     };
     size_t i;
 
@@ -4395,6 +4414,18 @@ static void file_edge(Editor *e, int end)
 
 void editor_cmd_file_start(Editor *e) { file_edge(e, 0); }
 void editor_cmd_file_end(Editor *e) { file_edge(e, 1); }
+
+void editor_cmd_line_start(Editor *e)
+{
+    sel_begin(e, 0);
+    move_home(e);
+}
+
+void editor_cmd_line_end(Editor *e)
+{
+    sel_begin(e, 0);
+    e->cx = cur_line(e)->len;
+}
 
 void editor_cmd_select_home(Editor *e)
 {
@@ -6074,6 +6105,7 @@ void editor_run(Editor *e)
         editor_recover_offer(e);
         if (next_key(e, &k) < 0)
             break;
+        editor_macro_mark(e);
         handle_key(e, k);
     }
 }

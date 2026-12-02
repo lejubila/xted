@@ -97,6 +97,8 @@ Git markers on	Indicatori Git attivi
 Git markers refreshed	Indicatori Git aggiornati
 Go to definition	Vai alla definizione
 Go to line	Vai alla riga
+Start of line	Inizio della riga
+End of line	Fine della riga
 Start of file	Inizio del file
 End of file	Fine del file
 Go to line[:column]: 	Vai a riga[:colonna]: 
@@ -672,3 +674,32 @@ Press a key to see what it does (Esc to finish)	Premi un tasto per vedere cosa f
 change	cambia
 add	aggiungi
 default	predefiniti
+Record macro	Registra la macro
+Play macro	Riproduci la macro
+Play macro several times…	Riproduci la macro più volte…
+Play macro on each selected line	Riproduci la macro su ogni riga selezionata
+Save macro…	Salva la macro…
+Macros…	Macro…
+Macro	Macro
+The mouse is not recorded in a macro	Il mouse non viene registrato in una macro
+A macro cannot record a macro	Una macro non può registrare una macro
+Recording a macro: F9 stops	Registrazione della macro: F9 la ferma
+Empty macro: the last one is kept	Macro vuota: resta quella di prima
+Macro recorded: %zu keys (Shift+F9 plays it)	Macro registrata: %zu tasti (Shift+F9 la riproduce)
+Recording: stop it first (F9)	Registrazione in corso: prima fermala (F9)
+A macro cannot play a macro	Una macro non può riprodurre una macro
+No macro: F9 records one	Nessuna macro: F9 ne registra una
+Play the macro how many times (0: to the end)? 	Quante volte riprodurre la macro (0: fino alla fine)? 
+Not a number of times	Non è un numero di volte
+Macro played %zu times	Macro riprodotta %zu volte
+Select the lines first	Prima seleziona le righe
+Macro played on %zu lines	Macro riprodotta su %zu righe
+Name of the macro: 	Nome della macro: 
+A name without / \\ : and not starting with .	Un nome senza / \\ : e che non inizi con .
+The macro exists: replace it? (y/n)	La macro esiste: sostituirla? (s/n)
+Macro «%s» saved	Macro «%s» salvata
+No macro saved: Save macro… keeps the last one	Nessuna macro salvata: «Salva la macro…» conserva l'ultima
+Macro «%s» (Shift+F9 plays it again)	Macro «%s» (Shift+F9 la riproduce di nuovo)
+Delete the macro? (y/n)	Cancellare la macro? (s/n)
+cannot delete %s: %s	non posso cancellare %s: %s
+play	esegui
