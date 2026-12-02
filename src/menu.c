@@ -52,7 +52,8 @@ static const char *const m_options[] = {
     "toggle_mouse", "toggle_autosuggest", "toggle_autopair", "toggle_overwrite", "toggle_git",
     "toggle_clipboard", "toggle_menubar", "toggle_recover", "-", "indent_tabs", "indent_spaces_2",
     "indent_spaces_4", "indent_spaces_8", "indent_detect", "indent_to_spaces", "indent_to_tabs",
-    "-", "colors", "glyphs", "keybar", "language", "-", "save_settings", NULL
+    "-", "colors", "glyphs", "keybar", "keyboard_shortcuts", "language", "-", "save_settings",
+    NULL
 };
 static const char *const m_help[] = { "help", "about", NULL };
 

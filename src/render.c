@@ -1307,6 +1307,15 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_DOWN, "");
         return hint_key(h, n, max, KEY_ESC, N_("close"));
     }
+    if (e->kmode == KM_SET || e->kmode == KM_ADD || e->kmode == KM_TEST)
+        return hint_key(h, n, max, KEY_ESC, e->kmode == KM_TEST ? N_("done") : N_("cancel"));
+    if (e->picker.on && e->picker_kind == PK_KEYS) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("change"));
+        n = hint_key(h, n, max, KEY_INS, N_("add"));
+        n = hint_key(h, n, max, KEY_DEL, N_("remove"));
+        n = hint_key(h, n, max, CTRL('r'), N_("default"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
     if (e->picker.on) {
         n = hint_key(h, n, max, KEY_ENTER, N_("choose"));
         n = hint_key(h, n, max, KEY_UP, "");
@@ -1933,7 +1942,7 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 sbuf_adds(o, "\x1b[1m");
                 used += fit_cols(o, it + 1, strlen(it + 1), cols - used);
                 sbuf_adds(o, "\x1b[22m");
-            } else if (e->picker_kind == PK_COMMANDS) {
+            } else if (e->picker_kind == PK_COMMANDS || e->picker_kind == PK_KEYS) {
                 palette_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_SAVECFG) {
                 savecfg_row(o, e, it, rev, &used);

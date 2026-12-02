@@ -173,6 +173,8 @@ const Command commands[] = {
     { "glyphs", N_("Glyphs"), "", editor_cmd_glyphs, 0, 0, G_SETTINGS, ST_GLYPHS },
     { "keybar", N_("Key bar"), "", editor_cmd_keybar, 0, 0, G_SETTINGS, ST_KEYBAR },
     { "language", N_("Language"), "", editor_cmd_language, 0, 0, G_SETTINGS, ST_LANG },
+    { "keyboard_shortcuts", N_("Keyboard shortcuts…"), "", editor_cmd_keys, 0, 0, G_SETTINGS,
+      ST_NONE },
     { "save_settings", N_("Save settings…"), "", editor_cmd_save_settings, 0, 0, G_SETTINGS, ST_NONE },
 };
 

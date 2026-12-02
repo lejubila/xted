@@ -694,6 +694,42 @@ def snippets():
 
 
 @scenario
+def shortcuts():
+    b = Box()
+    b.write("a.txt", "uno\n")
+    r = b.run(["a.txt"], rows=24, cols=100)
+    text = lambda: "\n".join(r.screen().lines())
+    cf9 = "\x1b[20;5~"                     # Ctrl+F9
+    r.type("\x1bx", "Keyboard shortcuts", ENTER)
+    check("the list of the shortcuts, with the test of a key first",
+          "Test a key" in text() and "Ctrl+S" in text() and "Ins add" in text(), text())
+    r.type("Line numbers", ENTER)
+    check("Enter waits for the new key", "Press the new key for «Line numbers»" in text(),
+          text())
+    r.type(cf9)
+    check("the key pressed is the command's", "«Line numbers»: Ctrl+F9" in text() and
+          "changed" in text(), text())
+    r.type(ESC, cf9)
+    check("and it works", r.screen().lines()[0].strip().startswith("1"), text())
+    quit_(r)
+    saved = open(os.path.join(b.cfg, "xted", "config")).read()
+    check("written in [keys] of the configuration",
+          "[keys]" in saved and "ctrl+f9 = toggle_numbers" in saved and
+          "alt+g = none" in saved, saved)
+    r = b.run(["a.txt"], rows=24, cols=100)
+    r.type(cf9)
+    check("still there when xted starts again", r.screen().lines()[0].strip().startswith("1"),
+          text())
+    r.type("\x1bx", "Keyboard shortcuts", ENTER, ENTER, cf9)
+    check("the test of a key says what it does", "Ctrl+F9: Line numbers" in text(), text())
+    r.type("\x1b[20;6~")
+    check("or that it does nothing", "Ctrl+Shift+F9: no command" in text(), text())
+    r.type(ESC, ESC)
+    quit_(r)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

@@ -652,3 +652,23 @@ Start of a snippet	Inizio di uno snippet
 End of a snippet	Fine di uno snippet
 Hides a built-in snippet	Nasconde uno snippet incorporato
 a choice ${1|a,b|} must end with |}	una scelta ${1|a,b|} deve finire con |}
+Keyboard shortcuts…	Scorciatoie da tastiera…
+Shortcuts	Scorciatoie
+changed	modificato
+Test a key…	Prova un tasto…
+no key	nessun tasto
+no command	nessun comando
+«%s»: %s	«%s»: %s
+«%s» writes itself: use it with Ctrl or Alt (Esc to cancel)	«%s» si scrive nel testo: usalo con Ctrl o Alt (Esc annulla)
+«%s» cannot be written in the configuration (Esc to cancel)	«%s» non si può scrivere nella configurazione (Esc annulla)
+%s is the key of «%s»: give it to «%s»? (y/n)	%s è il tasto di «%s»: darlo a «%s»? (s/n)
+%s moves or edits in the text: use it for «%s»? (y/n)	%s sposta o modifica nel testo: usarlo per «%s»? (s/n)
+%s: %s (another key, or Esc to finish)	%s: %s (un altro tasto, o Esc per finire)
+Press the key to add to «%s» (Esc to cancel)	Premi il tasto da aggiungere a «%s» (Esc annulla)
+Press the new key for «%s» (Esc to cancel)	Premi il nuovo tasto per «%s» (Esc annulla)
+«%s» has no key	«%s» non ha tasti
+Remove the key	Togli il tasto
+Press a key to see what it does (Esc to finish)	Premi un tasto per vedere cosa fa (Esc per finire)
+change	cambia
+add	aggiungi
+default	predefiniti

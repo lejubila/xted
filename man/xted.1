@@ -492,7 +492,17 @@ Keys before the first section apply to all languages; a section
 .RI [ Language ]
 changes them for that language;
 .B [keys]
-holds the shortcuts.
+holds the shortcuts, one
+.IB key " = " command
+per line
+.RB ( none
+takes a default key away).
+\(lqKeyboard shortcuts\&...\(rq (Options menu and palette) writes them: it lists the commands
+with their keys, searched by name or by key; Enter waits for the new key, Ins adds one, Del
+takes one away, Ctrl+R gives back the default ones, and a key of another command or one that
+moves or edits in the text is asked about first.
+Its first item, \(lqTest a key\&...\(rq, says how each key pressed arrives and what it does.
+Each change is written at once, only where it differs from the defaults.
 .TP
 .B theme
 .B dark

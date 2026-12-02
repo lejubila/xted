@@ -144,6 +144,12 @@ void key_format(Key k, int pretty, char *out, size_t n)
         snprintf(key, sizeof key, "f%u", (unsigned)(code - KEY_F1 + 1));
     if (!key[0] && code >= 0x20 && code < 0x7F)
         snprintf(key, sizeof key, "%c", (int)code);
+    /* a letter of another alphabet (alt+è), as key_parse reads it: two or three bytes */
+    if (!key[0] && code >= 0xA0 && code < 0x800)
+        snprintf(key, sizeof key, "%c%c", (int)(0xC0 | code >> 6), (int)(0x80 | (code & 0x3F)));
+    else if (!key[0] && code >= 0x800 && code < 0x10000 && (code < 0xD800 || code > 0xDFFF))
+        snprintf(key, sizeof key, "%c%c%c", (int)(0xE0 | code >> 12),
+                 (int)(0x80 | ((code >> 6) & 0x3F)), (int)(0x80 | (code & 0x3F)));
     if (!key[0])
         snprintf(key, sizeof key, "?");
     if (ctrl)
@@ -252,14 +258,19 @@ void keymap_label(const Keymap *m, int cmd, char *out, size_t n)
     }
 }
 
-int keymap_first(const Keymap *m, int cmd, Key *out)
+int keymap_nth(const Keymap *m, int cmd, size_t nth, Key *out)
 {
     size_t i;
 
     for (i = 0; i < m->n; i++)
-        if (m->b[i].cmd == cmd) {
+        if (m->b[i].cmd == cmd && nth-- == 0) {
             *out = m->b[i].key;
             return 1;
         }
     return 0;
+}
+
+int keymap_first(const Keymap *m, int cmd, Key *out)
+{
+    return keymap_nth(m, cmd, 0, out);
 }

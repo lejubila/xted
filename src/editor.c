@@ -2694,6 +2694,8 @@ static void handle_picker(Editor *e, Key k)
 {
     Picker *p = &e->picker;
 
+    if ((e->picker_kind == PK_KEYS || e->picker_kind == PK_KEYDEL) && editor_keys_list_key(e, k))
+        return;
     if (k.code == KEY_ESC || k.code == CTRL('p') || k.code == CTRL('e') ||
         k.code == CTRL('q')) {
         if (e->picker_kind == PK_COMMANDS && picker_chosen(p) >= 0)
@@ -2717,8 +2719,10 @@ static void handle_picker(Editor *e, Key k)
         picker_move(p, PICKER_ROWS);
     } else if (k.code == KEY_BACKSPACE || k.code == 8) {
         picker_backspace(p);
+        editor_keys_typed(e);
     } else if (is_printable(k.code) && !(k.mods & (MOD_ALT | MOD_CTRL))) {
         picker_type(p, k.code);
+        editor_keys_typed(e);
     }
     theme_preview(e);
 }
@@ -4244,6 +4248,9 @@ static void handle_key_now(Editor *e, Key k)
         mouse_event(e, &ev);
         return;
     }
+    /* the editor of the shortcuts waits for a key (to give, to answer, to test) */
+    if (editor_keys_mode(e, k))
+        return;
     /* the theme editor keeps the keys while it is open */
     if (e->ted && k.code != KEY_FOCUS_IN && k.code != KEY_FOCUS_OUT) {
         editor_ted_key(e, k);

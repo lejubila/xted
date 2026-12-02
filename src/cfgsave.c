@@ -184,6 +184,18 @@ static void set_in_range(Lines *L, size_t from, size_t *to, const char *key, con
     free(line);
 }
 
+/* A new [section] at the end of the file: its (empty) lines. */
+static void add_section(Lines *L, const char *section, size_t *from, size_t *to)
+{
+    char head[300];
+
+    if (L->n > 0 && *blanks(L->v[L->n - 1]))
+        lines_insert(L, L->n, "");
+    snprintf(head, sizeof head, "[%s]", section);
+    lines_insert(L, L->n, head);
+    *from = *to = L->n;
+}
+
 int cfgsave_write(const char *file, const char *section, const CfgPair *p, size_t n, char *err,
                   size_t errn)
 {
@@ -195,14 +207,56 @@ int cfgsave_write(const char *file, const char *section, const CfgPair *p, size_
         snprintf(err, errn, tr("cannot read %s: %s"), file, strerror(errno));
         return -1;
     }
-    if (!find_section(&L, section, &from, &to)) {
-        char head[300];
+    if (!find_section(&L, section, &from, &to))
+        add_section(&L, section, &from, &to);
+    for (i = 0; i < n; i++)
+        set_in_range(&L, from, &to, p[i].key, p[i].value);
+    r = write_lines(file, &L, err, errn);
+    lines_free(&L);
+    return r;
+}
 
-        if (L.n > 0 && *blanks(L.v[L.n - 1]))
-            lines_insert(&L, L.n, "");
-        snprintf(head, sizeof head, "[%s]", section);
-        lines_insert(&L, L.n, head);
-        from = to = L.n;
+int cfgsave_replace(const char *file, const char *section, int (*drop)(const char *key, void *ctx),
+                    void *ctx, const CfgPair *p, size_t n, char *err, size_t errn)
+{
+    Lines L;
+    size_t from, to, i;
+    int r;
+
+    if (read_lines(file, &L) < 0) {
+        snprintf(err, errn, tr("cannot read %s: %s"), file, strerror(errno));
+        return -1;
+    }
+    if (find_section(&L, section, &from, &to)) {
+        for (i = from; i < to;) {
+            const char *s = blanks(L.v[i]), *eq = strchr(s, '=');
+            char *key;
+            size_t k;
+            int gone;
+
+            if (*s == '#' || !eq) {
+                i++;
+                continue;
+            }
+            for (k = (size_t)(eq - s); k > 0 && (s[k - 1] == ' ' || s[k - 1] == '\t'); k--)
+                ;
+            key = xstrndup(s, k);
+            gone = drop(key, ctx);
+            free(key);
+            if (!gone) {
+                i++;
+                continue;
+            }
+            free(L.v[i]);
+            memmove(L.v + i, L.v + i + 1, (L.n - i - 1) * sizeof *L.v);
+            L.n--;
+            to--;
+        }
+    } else if (n == 0) {
+        lines_free(&L);
+        return 0;
+    } else {
+        add_section(&L, section, &from, &to);
     }
     for (i = 0; i < n; i++)
         set_in_range(&L, from, &to, p[i].key, p[i].value);

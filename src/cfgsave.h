@@ -18,6 +18,12 @@ typedef struct {
 int cfgsave_write(const char *file, const char *section, const CfgPair *p, size_t n, char *err,
                   size_t errn);
 
+/* As cfgsave_write, after taking away from the section the "key = value" lines whose key drop
+ * says yes to (comments and the other lines stay). Nothing is written if the section is missing
+ * and there is no pair. */
+int cfgsave_replace(const char *file, const char *section, int (*drop)(const char *key, void *ctx),
+                    void *ctx, const CfgPair *p, size_t n, char *err, size_t errn);
+
 /* Sets those of the pairs that .editorconfig can say (expand_tab, indent_width, tab_width) for the
  * file docpath: in the section of the nearest .editorconfig that matches it (the last one, if
  * several do), else in a new [*.ext] section; with no .editorconfig at all one is created in the

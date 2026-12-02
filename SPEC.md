@@ -268,6 +268,11 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 
 - **`~/.config/xted/config`** (su Windows `%APPDATA%\xted\config`): righe `chiave = valore`, con
   sezioni per linguaggio e `[keys]` per le scorciatoie. L'editor funziona senza alcun file.
+- **Scorciatoie da tastiera…** (menu Opzioni, palette): elenco dei comandi con i tasti in uso,
+  ricerca per nome o per tasto; Invio cattura il tasto nuovo (al posto dei vecchi), Ins ne aggiunge
+  uno, Canc ne toglie uno, Ctrl+R rimette i predefiniti; domanda prima di prendere il tasto di un
+  altro comando o uno che sposta e modifica nel testo; «Prova un tasto» dice come arriva un tasto e
+  cosa fa. Scritto subito in `[keys]` del file utente, solo le differenze dai predefiniti.
 - **`.xted` di progetto** (il più vicino al file), stesso formato: le chiavi per linguaggio battono
   il file utente; le chiavi globali (`theme`, `mouse`, `git`, `clipboard`) si leggono all'avvio
   dal `.xted` più vicino al primo file aperto.

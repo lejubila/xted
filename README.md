@@ -680,7 +680,15 @@ ridimensionarli. Si disattiva con `mouse = off` o dalla palette.
 ## Scorciatoie
 
 Tutte le scorciatoie sono rimappabili (sezione `[keys]` della configurazione) e compaiono
-accanto ai comandi nella palette. Quelle predefinite:
+accanto ai comandi nella palette e nei menu. **«Scorciatoie da tastiera…»** (menu Opzioni e
+palette) le elenca per comando, con i tasti in uso e «modificato» dove non sono quelli predefiniti;
+si cerca per nome o per tasto (`alt+t`, `f10`). `Invio` aspetta il tasto nuovo e lo prende al
+posto di quelli del comando, `Ins` lo aggiunge, `Canc` ne toglie uno, `Ctrl+R` rimette i
+predefiniti; un tasto già di un altro comando, o che sposta e modifica nel testo (frecce,
+`Ctrl+←`, `Canc`…), viene chiesto prima. La prima voce, «Prova un tasto…», dice di ogni tasto
+premuto come arriva e cosa fa (se non compare nulla il terminale non lo manda). Ogni modifica è
+scritta subito in `[keys]` della configurazione dell'utente, solo dove differisce dai predefiniti
+(`ctrl+f9 = toggle_numbers`, `alt+g = none`). Quelle predefinite:
 
 ### File e buffer
 

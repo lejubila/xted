@@ -39,6 +39,8 @@ void keymap_bind(Keymap *m, Key k, int cmd);
 void keymap_label(const Keymap *m, int cmd, char *out, size_t n);
 /* The first key bound to cmd, in *out. Returns 0 if it has none. */
 int keymap_first(const Keymap *m, int cmd, Key *out);
+/* The i-th key bound to cmd (from 0), in *out. Returns 0 if it has no such key. */
+int keymap_nth(const Keymap *m, int cmd, size_t i, Key *out);
 
 /* Index in commands[] of the command with this id, or -1. */
 int command_by_id(const char *id);

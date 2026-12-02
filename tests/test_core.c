@@ -5067,6 +5067,115 @@ static int parses(const char *spec, uint32_t code, int mods)
     return key_parse(spec, &k, err, sizeof err) == 0 && k.code == code && k.mods == mods;
 }
 
+/* The [keys] written by the editor of the shortcuts, NUL-terminated (malloc'ed). */
+static char *keys_cfg(const char *dir)
+{
+    char path[300], *p;
+    size_t n;
+
+    snprintf(path, sizeof path, "%s/config", dir);
+    p = read_file(path, &n);
+    p[n < (1 << 16) ? n : (1 << 16) - 1] = '\0';
+    return p;
+}
+
+/* Highlights the item of command id in the list of the shortcuts. */
+static void keys_select(Editor *e, const char *id)
+{
+    size_t i;
+    int cmd = command_by_id(id);
+
+    for (i = 0; i < e->picker.nitems; i++)
+        if (e->pal[i] == (size_t)cmd && e->picker.items[i][0] != PICKER_HEAD)
+            picker_select_item(&e->picker, i);
+}
+
+/* The editor of the shortcuts: a key given, asked about, added, taken away, the default ones
+ * again, the test of a key; [keys] has the differences from the defaults. */
+static void test_keys_edit(void)
+{
+    Editor e;
+    char dir[64], *cfg;
+    int save_as = command_by_id("save_as"), menu = command_by_id("menu");
+    Key f10 = { KEY_F10, 0 }, cf10 = { KEY_F10, MOD_CTRL }, alts = { 's', MOD_ALT };
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "config", "menubar = off\n\n[keys]\n# mine\nCtrl+S = save\nctrl+q = nothing\n");
+    editor_init(&e);
+    e.cfgdir = xstrdup(dir);
+    e.rows = 30;
+    e.cols = 110;
+    editor_cmd_keys(&e);
+    CHECK(e.picker.on && e.picker_kind == PK_KEYS && e.pal[0] == (size_t)-1);
+    CHECK(strstr(e.picker.items[0], "Test a key"));
+    keys_select(&e, "save_as");
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.kmode == KM_SET && e.kcmd == save_as && strstr(e.msg, "Save as"));
+    kkey(&e, 'a', 0);                                   /* a letter writes itself: not taken */
+    CHECK(e.kmode == KM_SET && strstr(e.msg, "Ctrl or Alt"));
+    kkey(&e, KEY_F10, 0);                               /* F10 opens the menu: asked */
+    CHECK(e.kmode == KM_CONFIRM && strstr(e.msg, "Menu") && e.asking);
+    kkey(&e, 'n', 0);
+    CHECK(e.kmode == KM_OFF && keymap_find(&e.km, f10) == menu && !e.asking);
+    kkey(&e, KEY_ENTER, 0);
+    kkey(&e, KEY_F10, 0);
+    kkey(&e, 'y', 0);                                   /* y is yes in every language */
+    CHECK(e.kmode == KM_OFF && keymap_find(&e.km, f10) == save_as &&
+          keymap_find(&e.km, alts) == -1 && e.picker.on && e.picker_kind == PK_KEYS);
+    CHECK(strstr(e.picker.items[picker_chosen(&e.picker)], "F10") &&
+          strstr(e.picker.items[picker_chosen(&e.picker)], "changed"));
+    cfg = keys_cfg(dir);
+    /* the lines of keys go (written another way too, or wrong), the comments stay */
+    CHECK(strstr(cfg, "menubar = off") && strstr(cfg, "# mine") && !strstr(cfg, "Ctrl+S") &&
+          !strstr(cfg, "ctrl+q") && strstr(cfg, "alt+s = none") && strstr(cfg, "f10 = save_as"));
+    free(cfg);
+    /* Ins adds a key */
+    kkey(&e, KEY_INS, 0);
+    CHECK(e.kmode == KM_ADD);
+    kkey(&e, KEY_F10, MOD_CTRL);
+    CHECK(keymap_find(&e.km, cf10) == save_as && keymap_find(&e.km, f10) == save_as);
+    /* Canc with two keys: which one, in a list */
+    kkey(&e, KEY_DEL, 0);
+    CHECK(e.picker_kind == PK_KEYDEL && e.picker.nitems == 2);
+    kkey(&e, KEY_ENTER, 0);                             /* the first: F10 */
+    CHECK(e.picker_kind == PK_KEYS && keymap_find(&e.km, f10) == -1 &&
+          keymap_find(&e.km, cf10) == save_as);
+    cfg = keys_cfg(dir);
+    CHECK(strstr(cfg, "f10 = none") && strstr(cfg, "ctrl+f10 = save_as"));
+    free(cfg);
+    /* Ctrl+R: the default keys again */
+    kkey(&e, CTRL('r'), 0);
+    CHECK(keymap_find(&e.km, alts) == save_as && keymap_find(&e.km, cf10) == -1);
+    cfg = keys_cfg(dir);
+    CHECK(strstr(cfg, "f10 = none") && !strstr(cfg, "save_as") && strstr(cfg, "# mine"));
+    free(cfg);
+    /* a key that moves in the text is asked about too; Esc lets it be */
+    kkey(&e, KEY_ENTER, 0);
+    kkey(&e, KEY_LEFT, MOD_CTRL);
+    CHECK(e.kmode == KM_CONFIRM && strstr(e.msg, "moves or edits"));
+    kkey(&e, KEY_ESC, 0);
+    CHECK(e.kmode == KM_OFF && e.picker.on);
+    /* the test of a key */
+    picker_select_item(&e.picker, 0);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.kmode == KM_TEST);
+    kkey(&e, CTRL('s'), 0);
+    CHECK(e.kmode == KM_TEST && strstr(e.msg, "Ctrl+S: Save"));
+    kkey(&e, KEY_F9, MOD_CTRL | MOD_SHIFT);
+    CHECK(strstr(e.msg, "no command"));
+    kkey(&e, KEY_ESC, 0);
+    CHECK(e.kmode == KM_OFF && e.picker.on);
+    /* typed in the list: found by the key too */
+    kkey(&e, 'a', 0);
+    kkey(&e, 'l', 0);
+    kkey(&e, 't', 0);
+    kkey(&e, '+', 0);
+    kkey(&e, 't', 0);
+    CHECK(e.picker.nshown > 0 && e.pal[e.picker.shown[0]] == (size_t)command_by_id("theme"));
+    editor_free(&e);
+    rm_rf(dir);
+}
+
 static void test_keymap(void)
 {
     Keymap m;
@@ -5076,6 +5185,10 @@ static void test_keymap(void)
 
     CHECK(parses("ctrl+s", CTRL('s'), 0));
     CHECK(parses("Ctrl+S", CTRL('s'), 0));
+    /* a letter of another alphabet is written back as it is read */
+    CHECK(key_parse("alt+\xc3\xa8", &k, err, sizeof err) == 0);
+    key_format(k, 0, out, sizeof out);
+    CHECK(strcmp(out, "alt+\xc3\xa8") == 0);
     CHECK(parses("alt+/", '/', MOD_ALT));
     CHECK(parses("alt+shift+up", KEY_UP, MOD_ALT | MOD_SHIFT));
     CHECK(parses("ctrl+tab", KEY_TAB, MOD_CTRL));
@@ -9498,6 +9611,7 @@ int main(void)
     test_comments();
     test_commands();
     test_keymap();
+    test_keys_edit();
     test_config();
     test_config_apply();
     test_user_themes_syntax();

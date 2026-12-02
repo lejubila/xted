@@ -28,7 +28,11 @@
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
        PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
-       PK_SNIPCOPY };
+       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL };
+
+/* The editor of the shortcuts (keyedit.c): waiting for the key that replaces or joins those of a
+ * command, for the answer to a question about it, or showing what each key pressed does. */
+enum { KM_OFF, KM_SET, KM_ADD, KM_CONFIRM, KM_TEST };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -208,6 +212,9 @@ typedef struct Editor {
     char *rec_keys;         /* PK_RECOVER: the key of each item, RECOVER_KEY bytes each */
     char sn_lang[64];       /* PK_SNIPDEST, PK_SNIPCOPY: the language of the snippets file */
     char *sn_proj;          /* PK_SNIPDEST: the document whose project it is for */
+    int kmode;              /* KM_*: what the next key is for */
+    int kcmd, kadd;         /* the command whose keys change; the key joins them (else replaces) */
+    Key knew;               /* KM_CONFIRM: the key waiting for the answer */
     int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
@@ -409,6 +416,14 @@ void editor_cmd_snippet_copy(Editor *e);
 void editor_snip_pick(Editor *e, int kind, size_t idx);
 /* After d was saved: a .snippets file is checked, the first error said. */
 void editor_snip_saved(Editor *e, const struct Doc *d);
+/* The shortcuts (keyedit.c): the list of the commands with their keys (PK_KEYS). */
+void editor_cmd_keys(Editor *e);
+/* A key in that list (or in PK_KEYDEL): 1 if it was used. */
+int editor_keys_list_key(Editor *e, Key k);
+/* After the query of the list changed: a key typed brings its command first. */
+void editor_keys_typed(Editor *e);
+/* A key while e->kmode is on (capture, question, test): 1 if it was used. */
+int editor_keys_mode(Editor *e, Key k);
 int editor_ted_key(Editor *e, Key k);
 void editor_ted_mouse(Editor *e, const MouseEv *ev);
 void editor_ted_frame(Editor *e);
