@@ -32,6 +32,7 @@ typedef struct {
     size_t sel, top;        /* highlighted candidate, first visible one */
     size_t min_prefix;      /* letters needed before candidates are looked up (0: the default) */
     int picked;             /* the user chose with the arrows: Tab then accepts inside a snippet */
+    int choice;             /* the items of a choice of a snippet (complete_choices) */
     size_t y, x;            /* where the word being completed starts */
     size_t rows;            /* rows the renderer could show last time (0: COMPLETE_ROWS) */
     SymCache *sc;           /* indexes of the symbols of files and of the standard library */
@@ -59,6 +60,8 @@ int complete_resume(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_
  * default or "...", are left out). Returns 1 for that, 2 for a function without parameters
  * (body is the plain text "name()"), 0 (body untouched) for other candidates. */
 int complete_call_body(const Cand *c, SBuf *body);
+/* Opens the popup on the items of a choice of a snippet ('\x1f' between them), at (y, x). */
+void complete_choices(Complete *c, const char *items, size_t y, size_t x);
 void complete_move(Complete *c, long delta);
 void complete_close(Complete *c);
 void complete_free(Complete *c);

@@ -21,6 +21,7 @@ definizioni, tutto interno: non serve alcun language server.
 - [Command palette](#command-palette-altx)
 - [Configurazione](#configurazione)
 - [Temi e linguaggi dell'utente](#temi-e-linguaggi-dellutente)
+- [Snippet](#snippet)
 - [Sviluppo](#sviluppo)
 - [Stato del progetto](#stato-del-progetto)
 - [Licenza](#licenza)
@@ -643,7 +644,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
     (l'estensione resta se il file la usa già negli import relativi). Se il modulo è già importato per
     un altro nome, l'import esistente viene esteso. Gli import dei pacchetti restano prima di quelli
     dei file del progetto.
-- **Snippet** con segnaposti navigabili con Tab (`for` → ciclo completo, e così via).
+- **Snippet** con segnaposti navigabili con Tab (`for` → ciclo completo, e così via); ciò che si
+  scrive in un campo si ripete dove lo stesso campo è scritto di nuovo. Oltre a quelli incorporati
+  ci sono i tuoi e quelli del progetto (vedi [Snippet](#snippet)); nel menu Modifica:
+  «Inserisci snippet» (l'elenco, con la descrizione; una selezione diventa `$TM_SELECTED_TEXT`),
+  «Snippet dalla selezione», «Modifica gli snippet», «Copia uno snippet incorporato».
 - **Esecuzione di comandi** (`Alt+R`, poi `F5` per ripeterlo, `Shift+F5` per interromperlo):
   l'output compare in un pannello `[Output]`. `F8` e `Shift+F8` saltano all'errore
   successivo e precedente (formato `file:riga:colonna` di gcc, tsc, Python).
@@ -844,6 +849,7 @@ L'editor funziona senza alcun file di configurazione. Se vuoi cambiare qualcosa,
 ├── config          impostazioni e scorciatoie
 ├── syntax/         linguaggi aggiuntivi (un file per linguaggio)
 ├── themes/         temi aggiuntivi (un file per tema)
+├── snippets/       snippet tuoi (C.snippets, all.snippets, file di VS Code)
 └── lang/           cataloghi di traduzione (un file per lingua)
 ```
 
@@ -1055,6 +1061,49 @@ incorporati (`name`, `ext`, `words`, `comment`, `region`, `decl`, `member`, …)
 documentato all'inizio di `src/langs.c`, che contiene anche tutte le definizioni
 incorporate come esempi. Aggiungere un linguaggio non richiede ricompilare.
 
+## Snippet
+
+Gli snippet tuoi stanno in `snippets/` della cartella di configurazione: `Linguaggio.snippets`
+(`C.snippets`, `PHP.snippets`, `JavaScript.snippets`, …) e `all.snippets` per ogni linguaggio.
+«Modifica gli snippet» (menu Modifica) apre il file, creandolo con un promemoria della sintassi e
+l'elenco delle variabili; quando lo salvi viene controllato (l'errore si vede con la sua riga) e
+gli snippet sono subito pronti. Mentre lo scrivi i suggerimenti propongono `snippet` (che scrive lo
+schema da riempire), `disable` ed `endsnippet` a inizio riga, le variabili dopo `$` con il loro
+significato, gli snippet incorporati dopo `disable` e, nel corpo, le parole chiave del linguaggio.
+
+```
+# Ciclo con indice                  ← la descrizione, mostrata negli elenchi
+snippet fori
+for (${1:i} = 0; $1 < ${2:n}; $1++) {
+	$0
+}
+endsnippet
+
+disable while                       ← nasconde uno snippet incorporato
+```
+
+- `$1`, `${2:predefinito}` sono i campi che Tab visita in ordine, `$0` è dove finisce (senza, alla
+  fine); lo stesso numero scritto di nuovo ripete ciò che si scrive nel primo.
+- `${1|uno,due|}` è una scelta: scritta la prima, quando si arriva al campo un elenco ne propone
+  le voci (frecce, poi `Invio` o `Tab` mette quella scelta anche nelle ripetizioni; `Esc` chiude
+  l'elenco, scrivendo si mette altro), `$$` un dollaro, un tab un livello di rientro del
+  documento (anche gli spazi all'inizio delle righe vengono letti come livelli).
+- Variabili: `$TM_FILENAME`, `$TM_FILENAME_BASE`, `$TM_DIRECTORY`, `$TM_FILEPATH`,
+  `$TM_SELECTED_TEXT` (o `$SELECTION`), `$TM_LINE_NUMBER`, `$TM_LINE_INDEX`, `$CLIPBOARD`,
+  `$CURRENT_YEAR`, `$CURRENT_YEAR_SHORT`, `$CURRENT_MONTH`, `$CURRENT_DATE`, `$CURRENT_HOUR`,
+  `$CURRENT_MINUTE`, `$CURRENT_SECOND`, `$CURRENT_SECONDS_UNIX`, `$RANDOM`; anche
+  `${NOME:predefinito}`. Una variabile sconosciuta (`$HOME`) resta com'è.
+- Uno snippet con il nome di uno incorporato ne prende il posto.
+
+Si leggono anche gli snippet di **VS Code**, copiati così come sono nella stessa cartella: i file
+per linguaggio (`php.json`, `javascript.json`, `shellscript.json`, `c.json`, …) e i
+`*.code-snippets` (con `scope` valgono per quei linguaggi, senza per tutti). Le trasformazioni con
+espressioni regolari non sono applicate.
+
+Gli snippet di un **progetto** stanno nella sua cartella (quella con `.xted`, `.git`,
+`composer.json` o `package.json`): `.xted-snippets/` con gli stessi file, e i `*.code-snippets` di
+`.vscode/`. Vincono su quelli dell'utente, che vincono su quelli incorporati.
+
 ## Sviluppo
 
 Struttura dei sorgenti (`src/`):
@@ -1066,7 +1115,7 @@ Struttura dei sorgenti (`src/`):
 | `render` | disegno differenziale, un solo `write()` per frame |
 | `editor`, `edit`, `cursors`, `fold` | stato, ciclo degli eventi, comandi di modifica, multi-cursore |
 | `syntax`, `langs`, `theme` | evidenziazione, definizioni dei linguaggi, temi |
-| `complete`, `symbols`, `stdsym`, `snippet` | autosuggest, indice dei simboli, libreria standard compressa, snippet |
+| `complete`, `symbols`, `stdsym`, `snippet`, `snipedit` | autosuggest, indice dei simboli, libreria standard compressa, snippet e i loro comandi |
 | `search`, `find` | ricerca e sostituzione (regex POSIX) |
 | `picker`, `fuzzy`, `files`, `commands`, `keymap` | liste filtrabili, ricerca fuzzy, comandi e scorciatoie |
 | `config`, `cfgsave`, `editorconfig`, `indent` | configurazione, scrittura delle impostazioni, rilevamento dell'indentazione |

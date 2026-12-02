@@ -27,7 +27,8 @@
 #define SIDEBAR_W 28
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
-       PK_CLIPS, PK_ENCODINGS, PK_RECOVER };
+       PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
+       PK_SNIPCOPY };
 
 /* Where "Salva le impostazioni" can write: a file kind, and whether the language keys go to the
  * top level (all languages) or to the section of the document's language. */
@@ -205,6 +206,8 @@ typedef struct Editor {
     long long unsaved_at;   /* when they are looked at again (ms) */
     struct ThemeEdit *ted;  /* the theme editor, while it is open (themeedit.h) */
     char *rec_keys;         /* PK_RECOVER: the key of each item, RECOVER_KEY bytes each */
+    char sn_lang[64];       /* PK_SNIPDEST, PK_SNIPCOPY: the language of the snippets file */
+    char *sn_proj;          /* PK_SNIPDEST: the document whose project it is for */
     int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     int intro;              /* the start screen (name, version, credits) until the first key */
@@ -396,6 +399,16 @@ void editor_cmd_toggle_recover(Editor *e);
  * clicks (editor_ted_key, editor_ted_mouse), editor_ted_frame shows a colour being typed;
  * editor_ted_save writes the theme as name in the user's themes and puts it in use. */
 void editor_cmd_theme_edit(Editor *e);
+/* Snippets (snipedit.c): the list to insert one, the files to edit (a list of languages, then of
+ * user and project), one from the selection, a built-in one copied into the user's file. */
+void editor_cmd_snippet_insert(Editor *e);
+void editor_cmd_snippet_edit(Editor *e);
+void editor_cmd_snippet_from_selection(Editor *e);
+void editor_cmd_snippet_copy(Editor *e);
+/* Enter on item idx of a list of the snippets (kind PK_SNIP*). */
+void editor_snip_pick(Editor *e, int kind, size_t idx);
+/* After d was saved: a .snippets file is checked, the first error said. */
+void editor_snip_saved(Editor *e, const struct Doc *d);
 int editor_ted_key(Editor *e, Key k);
 void editor_ted_mouse(Editor *e, const MouseEv *ev);
 void editor_ted_frame(Editor *e);

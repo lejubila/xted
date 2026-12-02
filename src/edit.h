@@ -117,11 +117,18 @@ void edit_filter_cmd(Editor *e, const char *cmd);
 /* Strips trailing blanks from every line of d (one undo step; before saving). */
 void edit_trim_trailing(Editor *e, Doc *d);
 
-/* Replaces the word before the cursor (from byte from_x) with a snippet and
- * starts its session at the first stop. */
-void edit_expand_snippet(Editor *e, size_t from_x, const SnipDef *d);
-/* Moves to stop idx of the running session; the last one ends the session. */
+/* Replaces the word before the cursor (from byte from_x) with a snippet body (vsc: written as in
+ * VS Code) and starts its session at the first stop; selected is what $TM_SELECTED_TEXT gives
+ * (may be NULL). */
+void edit_expand_snippet(Editor *e, size_t from_x, const char *body, int vsc,
+                         const char *selected);
+/* After an edit in the current stop of the session: its mirrors show the same text. */
+void edit_snip_mirror(Editor *e);
+/* Moves to stop idx of the running session (a choice opens the popup on its items); the last one
+ * ends the session. */
 void edit_snip_goto(Editor *e, size_t idx);
+/* Puts item (of the choice of the current stop) in the stop and its mirrors, then goes on. */
+void edit_snip_choose(Editor *e, const char *item);
 
 /* Comments (or uncomments) the selected lines, or the cursor line, with the
  * markers of the document's language. */

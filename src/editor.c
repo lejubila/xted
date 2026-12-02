@@ -323,6 +323,9 @@ void editor_free(Editor *e)
 
     layout_free(&e->layout);
     editor_ted_free(e);
+    free(e->sn_proj);
+    e->sn_proj = NULL;
+    snip_set_user_dir(NULL);
     recover_release_all();              /* the copies stay: a quit has removed them already */
     free(e->rec_keys);
     free(e->unsaved_idx);
@@ -505,7 +508,11 @@ void editor_load_config(Editor *e)
         theme_load_dir(sub, report_cfg, e);
         snprintf(sub, sn, "%s/syntax", e->cfgdir);
         syn_load_dir(sub, report_cfg, e);
+        snprintf(sub, sn, "%s/snippets", e->cfgdir);
+        snip_set_user_dir(sub);
         free(sub);
+    } else {
+        snip_set_user_dir(NULL);
     }
     if (i18n_set(e->cfg.language[0] ? e->cfg.language : "auto") < 0 && e->cfg.language[0] &&
         strcmp(e->cfg.language, "auto") != 0) {
@@ -1966,6 +1973,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         }
         free(t);
     }
+    editor_snip_saved(e, d);
     return 0;
 }
 
@@ -2644,6 +2652,10 @@ static void picker_accept(Editor *e)
     }
     if (kind == PK_RECOVER) {
         rec_open(e, (size_t)idx);
+        return;
+    }
+    if (kind == PK_SNIPPETS || kind == PK_SNIPLANGS || kind == PK_SNIPDEST || kind == PK_SNIPCOPY) {
+        editor_snip_pick(e, kind, (size_t)idx);
         return;
     }
     if (kind == PK_BUFFERS) {
@@ -3529,7 +3541,6 @@ static void accept_cand(Editor *e)
     char *text = xstrdup(c->text);
     size_t from = e->comp.x, i, ns;
     int snippet = c->kind == CAND_SNIPPET;
-    const SnipDef *sd = snip_lang(e->doc->syn ? syn_name(e->doc->syn) : NULL, &ns);
 
     SBuf body = SBUF_INIT;
     const Line *ln = &e->buf->lines[e->cy];
@@ -3546,11 +3557,8 @@ static void accept_cand(Editor *e)
         call = complete_call_body(c, &body);
     complete_close(&e->comp);
     if (call == 1) {
-        SnipDef d = { text, body.p ? body.p : "" };
-
         sbuf_add(&body, "", 1);
-        d.body = body.p;
-        edit_expand_snippet(e, from, &d);
+        edit_expand_snippet(e, from, body.p, 0, NULL);
         sbuf_free(&body);
         free(text);
         free(fq);
@@ -3565,14 +3573,18 @@ static void accept_cand(Editor *e)
         free(fq);
         return;
     }
-    if (snippet)
+    if (snippet) {
+        const Snip *sd = snip_for(e->doc->syn ? syn_name(e->doc->syn) : NULL, e->doc->buf.path,
+                                  &ns);
+
         for (i = 0; i < ns; i++)
             if (strcmp(sd[i].name, text) == 0) {
-                edit_expand_snippet(e, from, &sd[i]);
+                edit_expand_snippet(e, from, sd[i].body, sd[i].vsc, NULL);
                 free(text);
                 free(fq);
                 return;
             }
+    }
     edit_replace_class(e, from, text, strlen(text), fq);
     free(fq);
     free(text);
@@ -3973,9 +3985,10 @@ static void accept_in_snippet(Editor *e)
     size_t len = old.on ? e->buf->lines[y].len : 0;
 
     complete_accept(e);
-    if (old.on && e->snip.on && memcmp(&old, &e->snip, sizeof old) == 0)
+    if (old.on && e->snip.on && memcmp(&old, &e->snip, sizeof old) == 0 &&
         snip_adjust(&e->snip, nl, e->buf->nlines, len,
-                    y < e->buf->nlines ? e->buf->lines[y].len : 0, e->cy, e->cx);
+                    y < e->buf->nlines ? e->buf->lines[y].len : 0, e->cy, e->cx))
+        edit_snip_mirror(e);
 }
 
 /* Keys that belong to an open popup. Returns 1 if the key was used. */
@@ -3983,6 +3996,15 @@ static int handle_complete(Editor *e, Key k)
 {
     if (k.mods & (MOD_ALT | MOD_CTRL | MOD_SHIFT))
         return 0;
+    /* the items of a choice: the one taken goes in the field, then the next field */
+    if (e->comp.choice && (k.code == KEY_ENTER || k.code == KEY_TAB)) {
+        char *item = xstrdup(e->comp.v[e->comp.sel].text);
+
+        buf_undo_close(e->buf);
+        edit_snip_choose(e, item);
+        free(item);
+        return 1;
+    }
     switch (k.code) {
     case KEY_UP:
         complete_move(&e->comp, -1);
@@ -4313,9 +4335,10 @@ static void handle_key_now(Editor *e, Key k)
     } else {
         vertical = handle_plain(e, k, shift, (k.mods & MOD_CTRL) != 0);
     }
-    if (e->snip.on)
-        snip_adjust(&e->snip, snip_nl, e->buf->nlines, snip_len,
-                    snip_y < e->buf->nlines ? e->buf->lines[snip_y].len : 0, e->cy, e->cx);
+    if (e->snip.on && snip_adjust(&e->snip, snip_nl, e->buf->nlines, snip_len,
+                                  snip_y < e->buf->nlines ? e->buf->lines[snip_y].len : 0,
+                                  e->cy, e->cx))
+        edit_snip_mirror(e);
 
     if (!vertical)
         e->want_col = editor_cursor_col(e);

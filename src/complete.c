@@ -379,9 +379,34 @@ void complete_close(Complete *c)
     c->n = 0;
     c->on = 0;
     c->picked = 0;
+    c->choice = 0;
     c->sel = c->top = 0;
     c->rows = 0;
     c->scanning = 0;
+}
+
+void complete_choices(Complete *c, const char *items, size_t y, size_t x)
+{
+    complete_close(c);
+    while (*items) {
+        size_t n = strcspn(items, "\x1f");
+        Cand *v;
+
+        if (c->n == c->cap) {
+            c->cap = c->cap ? c->cap * 2 : 16;
+            c->v = xrealloc(c->v, c->cap * sizeof *c->v);
+        }
+        v = &c->v[c->n++];
+        memset(v, 0, sizeof *v);
+        v->text = xmalloc(n + 1);
+        memcpy(v->text, items, n);
+        v->text[n] = '\0';
+        items += n + (items[n] != '\0');
+    }
+    c->on = c->n > 0;
+    c->choice = 1;
+    c->y = y;
+    c->x = x;
 }
 
 void complete_free(Complete *c)
@@ -522,13 +547,109 @@ static void md_gather(Gather *g, const Doc *cur, int what)
     }
 }
 
+enum { SNC_NONE, SNC_SKIP, SNC_HEAD, SNC_BODY, SNC_VAR, SNC_DISABLE };
+
+static int sn_doc(const Doc *d)
+{
+    return d->syn && strcmp(syn_name(d->syn), "Snippets") == 0;
+}
+
+/* Line l starts with keyword w (followed by nothing or a blank). */
+static int sn_kw(const Line *l, const char *w)
+{
+    size_t n = strlen(w);
+
+    return l->len >= n && memcmp(l->s, w, n) == 0 &&
+           (l->len == n || l->s[n] == ' ' || l->s[n] == '\t');
+}
+
+/* What is completed at start (where the word typed starts) of line y of a .snippets file: the
+ * keywords at the start of a line, a variable after $ or ${, a built-in name after "disable",
+ * the words of the language in a body; SNC_SKIP elsewhere (a name, a description). */
+static int sn_context(const Buffer *b, size_t y, size_t start)
+{
+    const Line *l = &b->lines[y];
+    size_t i = y, d;
+    int body = 0;
+
+    while (i-- > 0)
+        if (sn_kw(&b->lines[i], "endsnippet") || sn_kw(&b->lines[i], "snippet")) {
+            body = sn_kw(&b->lines[i], "snippet");
+            break;
+        }
+    if (!body)
+        return start == 0 ? SNC_HEAD : sn_kw(l, "disable") ? SNC_DISABLE : SNC_SKIP;
+    /* an odd run of $ before the name (or before its {): $$ is a dollar */
+    d = start > 0 && l->s[start - 1] == '{' ? start - 1 : start;
+    for (i = d; i > 0 && l->s[i - 1] == '$'; i--)
+        ;
+    return (d - i) % 2 ? SNC_VAR : SNC_BODY;
+}
+
+/* The language of a .snippets file, from its name (none for all.snippets); syn_free it. */
+static Syntax *sn_target(const Doc *d)
+{
+    const char *p = d->buf.path, *base;
+    char name[64];
+    size_t l = p ? strlen(p) : 0;
+
+    if (l < 9 || strcmp(p + l - 9, ".snippets") != 0)
+        return NULL;
+    base = strrchr(p, '/');
+    base = base ? base + 1 : p;
+    snprintf(name, sizeof name, "%.*s", (int)(p + l - 9 - base), base);
+    return strcmp(name, "all") == 0 ? NULL : syn_by_name(name);
+}
+
+/* A candidate with what it is beside it in the popup. */
+static void sn_shown(Gather *g, const char *name, const char *what)
+{
+    char shown[96];
+
+    snprintf(shown, sizeof shown, "%-11s %s", name, what);
+    consider_sig(g, name, strlen(name), CAND_SNIPPET, 0, shown);
+}
+
+static void sn_gather(Gather *g, const Doc *cur, int what, size_t start, size_t *budget)
+{
+    Syntax *t = sn_target(cur);
+    size_t i, n;
+
+    if (what == SNC_HEAD) {
+        sn_shown(g, "snippet", tr("Start of a snippet"));
+        sn_shown(g, "disable", tr("Hides a built-in snippet"));
+        *budget = 0;
+    } else if (what == SNC_VAR) {
+        const SnipVarDef *v = snip_vars(&n);
+
+        for (i = 0; i < n; i++) {
+            char shown[128];
+
+            snprintf(shown, sizeof shown, "%-20s %s", v[i].name, tr(v[i].what));
+            consider_sig(g, v[i].name, strlen(v[i].name), CAND_SNIPPET, 0, shown);
+        }
+        *budget = 0;
+    } else if (what == SNC_DISABLE) {
+        const SnipDef *s = snip_lang(t ? syn_name(t) : NULL, &n);
+
+        for (i = 0; i < n; i++)
+            consider(g, s[i].name, strlen(s[i].name), CAND_WORD, 0);
+        *budget = 0;
+    } else {
+        if (start == 0)
+            sn_shown(g, "endsnippet", tr("End of a snippet"));
+        syn_each_word(t, kw_cb, g);
+    }
+    syn_free(t);
+}
+
 int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t y, size_t x)
 {
     Gather g;
     const Buffer *b = &cur->buf;
     size_t start, plen, i, budget = COMPLETE_SCAN_LINES, d, take, sep = (size_t)-1, qs = 0;
     int php = cur->syn && strncmp(syn_name(cur->syn), "PHP", 3) == 0, use_ctx = 0, env_ctx = 0;
-    int mdc = MDC_NONE;
+    int mdc = MDC_NONE, snc = SNC_NONE;
     size_t mstart = 0;
 
     complete_close(c);
@@ -536,6 +657,9 @@ int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
     if (md_doc(cur) && (mdc = md_context(&b->lines[y], x, &mstart)) != MDC_NONE) {
         start = mstart;                 /* from the first character (or none, in a link) */
         plen = x - mstart;
+    } else if (sn_doc(cur) && (snc = sn_context(b, y, start)) != SNC_BODY) {
+        if (snc == SNC_SKIP)
+            return 0;
     } else if (env_context(cur, &b->lines[y], start)) {
         env_ctx = 1;                    /* only the .env variables make sense, from no letter on */
     } else if (php && use_context(b, y, start, &qs)) {
@@ -546,8 +670,8 @@ int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
         sep = sym_member_at(cur->syn, b, y, start);
     }
     if (plen >= sizeof g.prefix ||
-        (!use_ctx && !env_ctx && !mdc && sep == (size_t)-1 &&
-         plen < (c->min_prefix ? c->min_prefix : COMPLETE_MIN_PREFIX)))
+        (!use_ctx && !env_ctx && !mdc && snc != SNC_VAR && snc != SNC_DISABLE &&
+         sep == (size_t)-1 && plen < (c->min_prefix ? c->min_prefix : COMPLETE_MIN_PREFIX)))
         return 0;
     memset(&g, 0, sizeof g);
     g.use_ctx = use_ctx;
@@ -559,7 +683,9 @@ int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
     g.set = xmalloc(g.setsize * sizeof *g.set);
     memset(g.set, 0, g.setsize * sizeof *g.set);
 
-    if (mdc) {
+    if (snc) {
+        sn_gather(&g, cur, snc, start, &budget);
+    } else if (mdc) {
         md_gather(&g, cur, mdc);
         budget = 0;                     /* the words of the text would only be in the way */
     } else if (env_ctx) {
@@ -581,7 +707,7 @@ int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
         budget = 0;                 /* after an operator only members make sense */
     } else {
         size_t ns, k;
-        const SnipDef *sd = snip_lang(cur->syn ? syn_name(cur->syn) : NULL, &ns);
+        const Snip *sd = snip_for(cur->syn ? syn_name(cur->syn) : NULL, cur->buf.path, &ns);
         SymCall call;
         int in_call = 0;
 
@@ -594,8 +720,24 @@ int complete_open(Complete *c, Doc *const *docs, size_t ndocs, Doc *cur, size_t 
             }
         }
         /* snippets first: a snippet named like a keyword wins */
-        for (k = 0; k < ns && !g.types_only; k++)
-            consider(&g, sd[k].name, strlen(sd[k].name), CAND_SNIPPET, 0);
+        for (k = 0; k < ns && !g.types_only; k++) {
+            char shown[96];
+
+            /* the popup shows its description too (cut where a character starts) */
+            if (sd[k].desc) {
+                size_t l = (size_t)snprintf(shown, sizeof shown, "%s  %s", sd[k].name, sd[k].desc);
+
+                if (l >= sizeof shown)
+                    l = sizeof shown - 1;
+                if (l > 64)
+                    l = 64;
+                while (l > 0 && ((unsigned char)shown[l] & 0xC0) == 0x80)
+                    l--;
+                shown[l] = '\0';
+            }
+            consider_sig(&g, sd[k].name, strlen(sd[k].name), CAND_SNIPPET, 0,
+                         sd[k].desc ? shown : NULL);
+        }
         if (syn_rule_count(cur->syn) > 0) {
             if (!c->sc)
                 c->sc = sym_cache_new();

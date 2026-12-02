@@ -1939,7 +1939,9 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 savecfg_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_SYMBOLS) {
                 symbol_row(o, e, it, rev, &used);
-            } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT) {
+            } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT ||
+                       e->picker_kind == PK_RECOVER || e->picker_kind == PK_SNIPPETS ||
+                       e->picker_kind == PK_SNIPDEST || e->picker_kind == PK_SNIPCOPY) {
                 buffer_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_CLIPS) {
                 clip_row(o, e, it, rev, &used);

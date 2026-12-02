@@ -602,6 +602,98 @@ def theme_editor():
 
 
 @scenario
+def snippets():
+    b = Box()
+    b.write("a.c", "  printf(\"%d\\n\", $v);\n")
+    b.write(".cfg/xted/snippets/C.snippets",
+            "# Loop with an index\nsnippet fr\nfor (${1:i} = 0; $1 < n; $1++) {\n\t$0\n}\n"
+            "endsnippet\n")
+    r = b.run(["a.c"], rows=24, cols=90)
+    text = lambda: "\n".join(r.screen().lines())
+    # a snippet from the selection: it goes in the user's file, with the dollar doubled
+    r.type("\x1bl", "\x1bx", "Snippet from selection", ENTER)
+    check("Snippet from selection asks for a name", "Snippet name:" in text(), text())
+    r.type("pf", ENTER)
+    check("it is added to the file of the language, open on it",
+          "snippet pf" in text() and "C.snippets" in text(), text())
+    r.type(ctrl("s"))
+    path = os.path.join(b.cfg, "xted", "snippets", "C.snippets")
+    saved = open(path).read()
+    check("saved with the indentation and the dollar written for a snippet",
+          "snippet pf\nprintf(\"%d\\n\", $$v);\nendsnippet\n" in saved and
+          "snippet fr" in saved, saved)
+    # an error of the file is said when it is saved
+    r.type("\x1b[1;5F", "snippet bad", ENTER, ctrl("s"))
+    check("a snippet left open is said on saving",
+          "Snippets: line" in text() and "without endsnippet" in text(), text())
+    quit_(r, discard=True)
+    # used from the suggestions: the mirrors follow what is typed
+    b.write("b.c", "")
+    r = b.run(["b.c"], rows=24, cols=90)
+    r.type("fr")
+    check("the popup offers it with its description", "Loop with an index" in text(), text())
+    r.type(ENTER)
+    check("Enter writes it, the first field chosen",
+          r.screen().lines()[0] == "for (i = 0; i < n; i++) {", text())
+    r.type("k")
+    check("what is typed in a field is repeated where the field is written again",
+          r.screen().lines()[0] == "for (k = 0; k < n; k++) {", text())
+    r.type("\t", "x")
+    check("Tab goes to the end, inside the block", r.screen().lines()[1].strip() == "x", text())
+    # the list of the snippets
+    r.type(ESC, "\x1b[1;5F", ENTER, "\x1bx", "Insert snippet", ENTER)
+    check("Insert snippet lists them with their description and where they come from",
+          "Loop with an index" in text() and "(user)" in text() and "pf" in text(), text())
+    r.type("pf", ENTER)
+    check("Enter writes the one chosen", 'printf("%d\\n", $v);' in text(), text())
+    # the files: the language of the document first, then the user's or the project's
+    r.type(ctrl("s"), "\x1bx", "Edit snippets", ENTER)
+    check("Edit snippets lists the languages, the document's first",
+          "Edit snippets of" in text() and
+          text().split("Edit snippets of")[1].split("\n")[1].strip(" >") == "C", text())
+    r.type(ENTER)
+    check("then the user's file or the project's", "user" in text() and
+          ".xted-snippets/C.snippets" in text(), text())
+    r.type(DOWN, ENTER)
+    check("the project's file opens, new, with the variables at the end of how it is written",
+          "$TM_FILENAME_BASE" in text() and "six random digits" in text() and
+          "C.snippets" in text(), text())
+    r.type("\x1b[1;5H")
+    check("and how a snippet is written at its start", "# Snippets for xted" in text() and
+          "${1|a,b,c|}" in text(), text())
+    r.type("\x1b[1;5F", "\x1bx", "Copy a built-in snippet", ENTER, "while", ENTER)
+    check("a built-in snippet copied into the file open, of its language",
+          "snippet while" in text() and "while (${1:cond}) {" in text(), text())
+    # the suggestions while a snippet is written
+    r.type("\x1b[1;5F", ENTER, "sn")
+    check("at the start of a line: snippet, with what it is", "Start of a snippet" in text(),
+          text())
+    r.type(ENTER, "t", "\t", "\t", "x $TM_F")
+    check("after $ the variables, with what they are",
+          "TM_FILENAME" in text() and "the name of the file" in text(), text())
+    r.type(ENTER)
+    check("Enter writes the variable", "x $TM_FILENAME" in text(), text())
+    r.type("\x1b[1;5F", ENTER, ENTER, "disable w")
+    popup = [l for l in r.screen().lines() if "while" in l and "disable" not in l and
+             "while (" not in l and "snippet while" not in l]
+    check("after disable the built-in snippets of the language", popup, text())
+    quit_(r, discard=True)
+    # a choice: its items in the popup, the one taken goes in the field
+    b.write(".cfg/xted/snippets/all.snippets",
+            "snippet pick\nx = ${1|alfa,beta,gamma|};\nendsnippet\n")
+    b.write("c.c", "")
+    r = b.run(["c.c"], rows=24, cols=90)
+    r.type("pick", ENTER)
+    check("a choice shows its items, the first one written",
+          r.screen().lines()[0] == "x = alfa;" and "beta" in text() and "gamma" in text(), text())
+    r.type(DOWN, ENTER)
+    check("Enter puts the item chosen in the field",
+          r.screen().lines()[0] == "x = beta;" and "gamma" not in text(), text())
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
 def soft_wrap():
     b = Box()
     long = ("Un paragrafo lungo che va a capo nel pannello invece di scorrere di lato "

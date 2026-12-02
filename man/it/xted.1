@@ -282,6 +282,28 @@ aggiungono un cursore sopra o sotto.
 .TP
 .B Alt+Z
 Piega o espande il blocco.
+.TP
+.B Snippet
+Uno snippet è proposto dai suggerimenti quando se ne scrive il nome; Tab passa al campo
+successivo e ciò che si scrive in un campo si ripete dove lo stesso campo è scritto di nuovo.
+\(lqInserisci snippet\(rq (menu Modifica e palette) li elenca, con cosa fanno e da dove vengono
+(una selezione è ciò che dà
+.BR $TM_SELECTED_TEXT ).
+\(lqModifica gli snippet\(rq apre il file di un linguaggio, dell'utente o del progetto;
+\(lqSnippet dalla selezione\(rq aggiunge il testo selezionato al file dell'utente con un nome;
+\(lqCopia uno snippet incorporato\(rq ne copia uno lì, per cambiarlo.
+Il file nuovo comincia con la sintassi e l'elenco delle variabili.
+Mentre lo si scrive i suggerimenti propongono
+.BR snippet ,
+.B disable
+e
+.B endsnippet
+a inizio riga, le variabili dopo
+.BR $ ,
+i nomi degli snippet incorporati dopo
+.B disable
+e nel corpo le parole chiave del linguaggio.
+Il file è controllato quando si salva, e i suoi snippet sono subito pronti.
 .SS Esecuzione di comandi
 .TP
 .B Alt+R
@@ -409,6 +431,61 @@ Altri linguaggi, un file ciascuno, nel formato descritto all'inizio di
 .TP
 .B themes/
 Altri temi colore, un file ciascuno.
+.TP
+.B snippets/
+Gli snippet dell'utente:
+.IB Linguaggio .snippets
+(come
+.IR C.snippets ,
+.IR PHP.snippets )
+e
+.B all.snippets
+per tutti i linguaggi, scritti così:
+.RS
+.nf
+# cosa fa
+snippet nome
+for (${1:i} = 0; $1 < ${2:n}; $1++) {
+    $0
+}
+endsnippet
+disable while
+.fi
+.RE
+.IP
+Nel testo $1, ${2:predefinito} sono i campi visitati da Tab, lo stesso numero scritto di nuovo
+ripete ciò che si digita, $0 è dove finisce, ${1|a,b|} una scelta (quando si arriva al campo un
+elenco ne propone le voci: Invio o Tab ne prende una, scrivendo la si sostituisce), $$ un
+dollaro, un tab un
+livello di rientro;
+.BR $TM_FILENAME ,
+.BR $TM_SELECTED_TEXT ,
+.BR $CLIPBOARD ,
+.B $CURRENT_YEAR
+e le altre variabili di VS Code vengono riempite.
+.B disable
+nasconde uno snippet incorporato, e uno snippet con il nome di uno incorporato ne prende il posto.
+Si leggono anche gli snippet di VS Code: i file
+.IB id .json
+di un linguaggio
+.RI ( php.json ", " javascript.json ", " shellscript.json )
+e i file
+.I *.code-snippets
+(con
+.BR scope ).
+Un progetto ha i suoi in
+.I .xted-snippets/
+e nei file
+.I *.code-snippets
+di
+.IR .vscode/ ,
+nella sua cartella (quella con
+.BR .xted ,
+.BR .git ,
+.B composer.json
+o
+.BR package.json );
+vincono su quelli dell'utente.
 .TP
 .B lang/
 Cataloghi di traduzione, un file per lingua.

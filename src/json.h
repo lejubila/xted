@@ -29,4 +29,19 @@ int json_check(const char *s, size_t n, int lenient, JsonErr *e);
  * is written). */
 int json_format(const char *s, size_t n, int lenient, const char *indent, SBuf *out, JsonErr *e);
 
+/* Walks a JSON text one token at a time, without building it: blanks, comments, commas and colons
+ * are skipped, so it reads JSONC too and never fails (a broken text just gives fewer tokens). */
+typedef struct {
+    const char *s;
+    size_t n, i;
+} JsonRd;
+
+enum { JT_END, JT_OBJ, JT_OBJ_END, JT_ARR, JT_ARR_END, JT_STR, JT_OTHER };
+
+void json_rd_init(JsonRd *r, const char *s, size_t n);
+/* The next token (JT_*); for JT_STR its text, unescaped, is put in str (not NUL-terminated). */
+int json_rd_next(JsonRd *r, SBuf *str);
+/* Skips the rest of a value whose first token was tok (JT_OBJ, JT_ARR: up to its end). */
+void json_rd_skip(JsonRd *r, int tok);
+
 #endif

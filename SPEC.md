@@ -189,7 +189,21 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
     `$` in Shell, …) si propongono le variabili dei file `.env*` dalla cartella del file alla
     radice, col nome del file e senza il valore.
   - Le scansioni del progetto hanno un limite di tempo e proseguono mentre l'utente non scrive.
-- **Snippet** con segnaposti navigabili.
+- **Snippet** con segnaposti navigabili; lo stesso segnaposto ripetuto (mirror) segue ciò che si
+  scrive nel primo.
+  - Snippet dell'utente in `<config>/snippets/` (`Linguaggio.snippets`, `all.snippets`, formato
+    `snippet nome … endsnippet` con `# descrizione` e `disable nome`) e del progetto
+    (`.xted-snippets/` e `.vscode/*.code-snippets` nella cartella del progetto); precedenza:
+    progetto, utente, incorporati. Letti anche i file di VS Code (`<id>.json`, `*.code-snippets`
+    con `scope`): scelte (quando il campo è raggiunto un elenco ne propone le voci; Invio o Tab
+    mette quella scelta nel campo e nelle sue ripetizioni), variabili (`$TM_FILENAME`, `$TM_SELECTED_TEXT`, `$CLIPBOARD`,
+    `$CURRENT_YEAR`, …), segnaposti annidati come testo; le trasformazioni no.
+  - Comandi nel menu Modifica, senza tasto: «Inserisci snippet», «Snippet dalla selezione»,
+    «Modifica gli snippet» (linguaggio, poi utente o progetto; il file nuovo ha un promemoria della
+    sintassi e l'elenco delle variabili), «Copia uno snippet incorporato». Un file `.snippets` ha
+    la sua evidenziazione ed è controllato al salvataggio; i suggerimenti propongono `snippet` (che
+    scrive lo schema), `disable` e `endsnippet` a inizio riga, le variabili dopo `$`/`${`, gli
+    snippet incorporati dopo `disable` e nel corpo le parole chiave del linguaggio del file.
 - **Folding** per indentazione o parentesi.
 - **Al salvataggio**, a scelta: spazi finali tolti, newline finale aggiunto.
 - **Caratteri invisibili** (tab e spazi) mostrabili; guide di indentazione *(da fare)*.

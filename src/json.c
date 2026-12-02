@@ -326,3 +326,141 @@ int json_format(const char *s, size_t n, int lenient, const char *indent, SBuf *
     p.ind = indent;
     return run(&p);
 }
+
+void json_rd_init(JsonRd *r, const char *s, size_t n)
+{
+    r->s = s;
+    r->n = n;
+    r->i = 0;
+}
+
+static void put_utf8(SBuf *o, unsigned long c)
+{
+    char b[4];
+    size_t n;
+
+    if (c < 0x80) {
+        b[0] = (char)c;
+        n = 1;
+    } else if (c < 0x800) {
+        b[0] = (char)(0xc0 | (c >> 6));
+        b[1] = (char)(0x80 | (c & 0x3f));
+        n = 2;
+    } else if (c < 0x10000) {
+        b[0] = (char)(0xe0 | (c >> 12));
+        b[1] = (char)(0x80 | ((c >> 6) & 0x3f));
+        b[2] = (char)(0x80 | (c & 0x3f));
+        n = 3;
+    } else {
+        b[0] = (char)(0xf0 | (c >> 18));
+        b[1] = (char)(0x80 | ((c >> 12) & 0x3f));
+        b[2] = (char)(0x80 | ((c >> 6) & 0x3f));
+        b[3] = (char)(0x80 | (c & 0x3f));
+        n = 4;
+    }
+    sbuf_add(o, b, n);
+}
+
+static unsigned long hex4(const char *s)
+{
+    unsigned long v = 0;
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        char c = s[k];
+
+        v = v * 16 + (unsigned long)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+    }
+    return v;
+}
+
+int json_rd_next(JsonRd *r, SBuf *str)
+{
+    JsonErr e = { 0, 0, 0 };
+    P p;
+
+    memset(&p, 0, sizeof p);
+    p.s = r->s;
+    p.n = r->n;
+    p.i = r->i;
+    p.e = &e;
+    for (;;) {
+        char c;
+
+        if (skip(&p) < 0 || p.i >= p.n) {
+            r->i = p.n;
+            return JT_END;
+        }
+        c = p.s[p.i];
+        if (c == ',' || c == ':') {
+            p.i++;
+            continue;
+        }
+        if (c == '{' || c == '}' || c == '[' || c == ']') {
+            r->i = p.i + 1;
+            return c == '{' ? JT_OBJ : c == '}' ? JT_OBJ_END : c == '[' ? JT_ARR : JT_ARR_END;
+        }
+        if (c == '"') {
+            size_t i = p.i + 1;
+
+            str->len = 0;
+            while (i < p.n && p.s[i] != '"') {
+                if (p.s[i] == '\\' && i + 1 < p.n) {
+                    char x = p.s[i + 1];
+
+                    if (x == 'u' && i + 5 < p.n && hexd(p.s[i + 2]) && hexd(p.s[i + 3]) &&
+                        hexd(p.s[i + 4]) && hexd(p.s[i + 5])) {
+                        unsigned long u = hex4(p.s + i + 2);
+
+                        i += 6;
+                        /* a surrogate pair is one character */
+                        if (u >= 0xd800 && u < 0xdc00 && i + 5 < p.n && p.s[i] == '\\' &&
+                            p.s[i + 1] == 'u' && hexd(p.s[i + 2]) && hexd(p.s[i + 3]) &&
+                            hexd(p.s[i + 4]) && hexd(p.s[i + 5])) {
+                            unsigned long lo = hex4(p.s + i + 2);
+
+                            if (lo >= 0xdc00 && lo < 0xe000) {
+                                u = 0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00);
+                                i += 6;
+                            }
+                        }
+                        put_utf8(str, u);
+                        continue;
+                    }
+                    c = x == 'n' ? '\n' : x == 't' ? '\t' : x == 'r' ? '\r' : x == 'b' ? '\b' :
+                        x == 'f' ? '\f' : x;
+                    sbuf_add(str, &c, 1);
+                    i += 2;
+                } else {
+                    sbuf_add(str, p.s + i, 1);
+                    i++;
+                }
+            }
+            r->i = i < p.n ? i + 1 : p.n;
+            return JT_STR;
+        }
+        /* a number, true, false or null */
+        while (p.i < p.n && !strchr(",:]} \t\r\n/", p.s[p.i]))
+            p.i++;
+        r->i = p.i;
+        return JT_OTHER;
+    }
+}
+
+void json_rd_skip(JsonRd *r, int tok)
+{
+    SBuf tmp = SBUF_INIT;
+    int depth = tok == JT_OBJ || tok == JT_ARR;
+
+    while (depth > 0) {
+        int t = json_rd_next(r, &tmp);
+
+        if (t == JT_END)
+            break;
+        if (t == JT_OBJ || t == JT_ARR)
+            depth++;
+        else if (t == JT_OBJ_END || t == JT_ARR_END)
+            depth--;
+    }
+    sbuf_free(&tmp);
+}

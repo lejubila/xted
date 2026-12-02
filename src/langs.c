@@ -983,6 +983,30 @@ static const char *const lang_powershell[] = {
     NULL
 };
 
+static const char *const lang_snippets[] = {
+    "name Snippets",
+    "comment #",
+    "ext snippets",
+    "alias snippets snippet",
+    "region keyword snippet $ c0 w",
+    "region keyword endsnippet $ c0 w",
+    "region keyword disable $ c0 w",
+    "region comment # $ c0",
+    "region variable ${ }",
+    "region variable $$ -",
+    "region variable $0 -",
+    "region variable $1 -",
+    "region variable $2 -",
+    "region variable $3 -",
+    "region variable $4 -",
+    "region variable $5 -",
+    "region variable $6 -",
+    "region variable $7 -",
+    "region variable $8 -",
+    "region variable $9 -",
+    NULL
+};
+
 static const char *const lang_diff[] = {
     "name Diff",
     "ext diff patch",
@@ -1007,6 +1031,7 @@ const LangDef lang_defs[] = {
     { "PHP", lang_php },
     { "HTML", lang_html },
     { "PHP/HTML", lang_php_html },
+    { "Snippets", lang_snippets },
     { "XML", lang_xml },
     { "CSS", lang_css },
     { "JSON", lang_json },

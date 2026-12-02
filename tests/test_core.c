@@ -1066,11 +1066,7 @@ static void test_indent(void)
     e.doc->expand_tab = 1;
     e.doc->indent_w = 2;
     e.cx = 2;
-    {
-        static const SnipDef sd = { "t", "a {\n\t$0\n}" };
-
-        edit_expand_snippet(&e, 0, &sd);
-    }
+    edit_expand_snippet(&e, 0, "a {\n\t$0\n}", 0, NULL);
     CHECK(buf_is(e.buf, "a {\n  \n}") && e.cy == 1 && e.cx == 2);
     editor_free(&e);
 }
@@ -1093,7 +1089,7 @@ static void test_snippet_defs(void)
             size_t want = 0;
             int ok;
 
-            snip_parse(sd[i].body, &text, &st);
+            snip_parse(sd[i].body, 0, NULL, &text, &st);
             sbuf_add(&text, "", 1);
             for (p = sd[i].body; *p; p++) {
                 if (p[0] == '$' && p[1] == '$')
@@ -4187,12 +4183,11 @@ static void test_snippets(void)
 {
     SBuf t = SBUF_INIT;
     SnipStops st;
-    SnipDef def;
     Editor e;
     size_t n;
 
     /* parsing: order 1..9 then 0, defaults, escaped dollar, implicit end */
-    snip_parse("a ${2:bb} $1 $$ ${3:c} $0 z", &t, &st);
+    snip_parse("a ${2:bb} $1 $$ ${3:c} $0 z", 0, NULL, &t, &st);
     CHECK(t.len == 12 && memcmp(t.p, "a bb  $ c  z", 12) == 0);
     CHECK(st.n == 4);
     CHECK(st.stop[0].off == 5 && st.stop[0].len == 0);     /* $1 */
@@ -4200,8 +4195,9 @@ static void test_snippets(void)
     CHECK(st.stop[2].off == 8 && st.stop[2].len == 1);     /* ${3:c} */
     CHECK(st.stop[3].off == 10 && st.stop[3].len == 0);    /* $0 */
     sbuf_free(&t);
-    snip_parse("x $1 $1", &t, &st);
+    snip_parse("x $1 $1", 0, NULL, &t, &st);
     CHECK(st.n == 2 && st.stop[0].off == 2 && st.stop[1].off == t.len);
+    CHECK(st.nm == 1 && st.mir[0].off == 3 && st.mir[0].of == 0);
     sbuf_free(&t);
     CHECK(snip_lang("C", &n) != NULL && n > 5);
     CHECK(snip_lang("Markdown", &n) != NULL && n > 10);         /* what a line starts with */
@@ -4211,11 +4207,9 @@ static void test_snippets(void)
 
     /* expansion keeps the indentation and selects the first stop */
     ed_load(&e, "  if (x) {\n    fo\n  }");
-    def.name = "for";
-    def.body = "for (${1:i}) {\n\t$0\n}";
     e.cy = 1;
     e.cx = 6;
-    edit_expand_snippet(&e, 4, &def);
+    edit_expand_snippet(&e, 4, "for (${1:i}) {\n\t$0\n}", 0, NULL);
     CHECK(buf_is(e.buf, "  if (x) {\n    for (i) {\n    \t\n    }\n  }"));
     CHECK(e.snip.on && e.snip.n == 2 && e.sel_on);
     CHECK(e.ay == 1 && e.ax == 9 && e.cy == 1 && e.cx == 10);
@@ -4245,6 +4239,261 @@ static void test_snippets(void)
         s.on = 1;
         CHECK(!snip_adjust(&s, 6, 7, 21, 21, 2, 6));        /* a line was added */
     }
+}
+
+/* The snippets of the files: .snippets, VS Code's JSON, the precedence, the check; the body's
+ * syntax (mirrors, choices, variables) and a mirror following what is typed. */
+static void test_snippet_files(void)
+{
+    char user[64], proj[64], sub[160], doc[200];
+    SBuf t = SBUF_INIT;
+    SnipStops st;
+    SnipVars v;
+    const Snip *sn;
+    size_t n, i, line;
+    const char *msg;
+    Editor e;
+    long hi = -1, fe = -1, fo = -1, aa = -1, pp = -1, wh = -1, fr = -1;
+
+    /* the JSON reader: tokens, escapes, comments */
+    {
+        static const char js[] = "// c\n{ \"a\": [\"x\\u00e8\\n\", 1, true], /* k */ \"b\": {} }";
+        JsonRd r;
+        int k[12], nk = 0;
+
+        json_rd_init(&r, js, sizeof js - 1);
+        while (nk < 12 && (k[nk] = json_rd_next(&r, &t)) != JT_END) {
+            if (k[nk] == JT_STR && nk == 3)
+                CHECK(t.len == 4 && memcmp(t.p, "x\xc3\xa8\n", 4) == 0);
+            nk++;
+        }
+        CHECK(nk == 11 && k[0] == JT_OBJ && k[1] == JT_STR && k[2] == JT_ARR && k[3] == JT_STR);
+        CHECK(k[4] == JT_OTHER && k[5] == JT_OTHER && k[6] == JT_ARR_END && k[8] == JT_OBJ);
+        CHECK(k[9] == JT_OBJ_END && k[10] == JT_OBJ_END);
+        t.len = 0;
+    }
+
+    /* mirrors: every place of a number has its default, written anywhere */
+    snip_parse("$1 = ${1:n}; ${2|a,b|}$1", 0, NULL, &t, &st);
+    sbuf_add(&t, "", 1);
+    CHECK(strcmp(t.p, "n = n; an") == 0);
+    CHECK(st.n == 3 && st.stop[0].off == 0 && st.stop[0].len == 1);
+    CHECK(st.stop[1].off == 7 && st.stop[1].len == 1);          /* the choice: its first item */
+    CHECK(st.nm == 2 && st.mir[0].off == 4 && st.mir[1].off == 8 && st.mir[1].of == 0);
+    CHECK(!st.stop[0].ch && st.stop[1].ch &&
+          strcmp(st.choices + st.stop[1].ch - 1, "a\x1f" "b") == 0 && !st.stop[2].ch);
+    t.len = 0;
+    /* a placeholder inside another is only text; VS Code's escapes; variables */
+    memset(&v, 0, sizeof v);
+    v.path = "/x/y/main.c";
+    v.selected = "SEL";
+    v.line = 7;
+    snip_parse("${1:a ${2:b}} \\$x \\} $TM_FILENAME_BASE ${TM_SELECTED_TEXT} $TM_LINE_NUMBER "
+               "${NOPE:d} $HOME $$", 1, &v, &t, &st);
+    sbuf_add(&t, "", 1);
+    CHECK(strcmp(t.p, "a b $x } main SEL 7 d $HOME $$") == 0);
+    CHECK(st.n == 2 && st.stop[0].len == 3 && st.nm == 0);
+    t.len = 0;
+    /* a choice left without its |} is only text: the rest is still read */
+    snip_parse("${1:y} ${2|$a|$b} $1", 0, NULL, &t, &st);
+    sbuf_add(&t, "", 1);
+    CHECK(strcmp(t.p, "y ${2|$a|$b} y") == 0 && st.nm == 1);
+    t.len = 0;
+    snip_parse("${1:$cy} = 2000;\nwhile($1 <= 9) {\n\techo ${2|$a,$b,$c|};\n\t$1 ++;\n}", 0,
+               NULL, &t, &st);
+    sbuf_add(&t, "", 1);
+    CHECK(strcmp(t.p, "$cy = 2000;\nwhile($cy <= 9) {\n\techo $a;\n\t$cy ++;\n}") == 0 &&
+          st.n == 3 && st.nm == 2);
+    t.len = 0;
+    snip_parse("${TM_FILENAME/(.*)/${1:/upcase}/} $1", 0, &v, &t, &st);
+    sbuf_add(&t, "", 1);
+    CHECK(strcmp(t.p, "main.c ") == 0);
+    sbuf_free(&t);
+
+    /* the check of a .snippets text */
+    {
+        static const char ok[] = "# d\nsnippet a\n x\n${1:y}\nendsnippet\n\ndisable for while\n";
+        static const char bad1[] = "snippet a\n${1:y\nendsnippet\n";
+        static const char bad2[] = "snippet a\nx\n";
+        static const char bad3[] = "\nhello\n";
+        static const char bad4[] = "snippet\nx\nendsnippet\n";
+        static const char bad5[] = "snippet a\n$1\necho ${2|$a|$b};\n$1\nendsnippet\n";
+        static const char ok2[] = "snippet a\necho ${2|$a,}x|};\nendsnippet\n";
+
+        CHECK(snip_check(ok, sizeof ok - 1, &line, &msg) == 0);
+        CHECK(snip_check(bad1, sizeof bad1 - 1, &line, &msg) < 0 && line == 1);
+        CHECK(snip_check(bad2, sizeof bad2 - 1, &line, &msg) < 0 && line == 0);
+        CHECK(snip_check(bad3, sizeof bad3 - 1, &line, &msg) < 0 && line == 1);
+        CHECK(snip_check(bad4, sizeof bad4 - 1, &line, &msg) < 0 && line == 0);
+        CHECK(snip_check(bad5, sizeof bad5 - 1, &line, &msg) < 0 && line == 2 &&
+              strstr(msg, "choice"));
+        CHECK(snip_check(ok2, sizeof ok2 - 1, &line, &msg) == 0);
+    }
+
+    /* the files: the user's, then the project's */
+    CHECK(make_dir(user, sizeof user) != NULL);
+    CHECK(make_dir(proj, sizeof proj) != NULL);
+    put_file(user, "C.snippets", "# Say hello\nsnippet hi\nputs(\"${1:x}\");\nendsnippet\n"
+                                 "disable while\nsnippet two \"With spaces\"\n    a\n        b\n"
+                                 "endsnippet\n");
+    put_file(user, "c.json", "{\n  // a comment\n  \"For each\": {\n"
+                             "    \"prefix\": [\"fe\", \"fo\"],\n"
+                             "    \"body\": [\"for (\\\\$${1:i}) {\", \"\\t$0\", \"}\"],\n"
+                             "    \"description\": \"loop\",\n  },\n}\n");
+    put_file(user, "x.code-snippets", "{ \"Py\": { \"scope\": \"python\", \"prefix\": \"pp\", "
+                                      "\"body\": \"p\" }, \"All\": { \"prefix\": \"aa\", "
+                                      "\"body\": \"a\" } }");
+    snip_set_user_dir(user);
+    sn = snip_for("C", NULL, &n);
+    for (i = 0; i < n; i++) {
+        long *w = strcmp(sn[i].name, "hi") == 0 ? &hi : strcmp(sn[i].name, "fe") == 0 ? &fe :
+                  strcmp(sn[i].name, "fo") == 0 ? &fo : strcmp(sn[i].name, "aa") == 0 ? &aa :
+                  strcmp(sn[i].name, "pp") == 0 ? &pp : strcmp(sn[i].name, "while") == 0 ? &wh :
+                  strcmp(sn[i].name, "for") == 0 ? &fr : NULL;
+
+        if (w)
+            *w = (long)i;
+    }
+    CHECK(hi >= 0 && fe >= 0 && fo >= 0 && aa >= 0 && pp < 0 && wh < 0 && fr >= 0);
+    if (hi >= 0 && fe >= 0 && fr >= 0) {
+        CHECK(sn[hi].src == SNIP_USER && sn[hi].desc && strcmp(sn[hi].desc, "Say hello") == 0);
+        CHECK(strcmp(sn[hi].body, "puts(\"${1:x}\");") == 0 && !sn[hi].vsc);
+        CHECK(sn[fe].vsc && strcmp(sn[fe].body, "for (\\$${1:i}) {\n\t$0\n}") == 0);
+        CHECK(strcmp(sn[fe].desc, "loop") == 0 && sn[fr].src == SNIP_BUILTIN);
+    }
+    for (i = 0; i < n && strcmp(sn[i].name, "two") != 0; i++)
+        ;
+    CHECK(i < n && strcmp(sn[i].body, "\ta\n\t\tb") == 0 && strcmp(sn[i].desc, "With spaces") == 0);
+    /* a project's own wins */
+    snprintf(sub, sizeof sub, "%s/.git", proj);
+    CHECK(mkdir(sub, 0755) == 0);
+    snprintf(sub, sizeof sub, "%s/.xted-snippets", proj);
+    CHECK(mkdir(sub, 0755) == 0);
+    put_file(sub, "C.snippets", "snippet hi\nproject\nendsnippet\n");
+    snprintf(doc, sizeof doc, "%s/main.c", proj);
+    sn = snip_for("C", doc, &n);
+    for (i = 0; i < n && strcmp(sn[i].name, "hi") != 0; i++)
+        ;
+    CHECK(i < n && sn[i].src == SNIP_PROJECT && strcmp(sn[i].body, "project") == 0);
+    /* a changed file is read again */
+    put_file(sub, "C.snippets", "snippet hi\nproject 2\nendsnippet\n");
+    sn = snip_for("C", doc, &n);
+    for (i = 0; i < n && strcmp(sn[i].name, "hi") != 0; i++)
+        ;
+    CHECK(i < n && strcmp(sn[i].body, "project 2") == 0);
+    {
+        char *pth = snip_file_path(SNIP_PROJECT, "PHP/HTML", doc);
+
+        snprintf(sub, sizeof sub, "%s/.xted-snippets/PHP.snippets", proj);
+        CHECK(pth && strcmp(pth, sub) == 0);
+        free(pth);
+    }
+
+    /* a mirror follows what is typed in its stop, and moves what comes after it */
+    ed_load(&e, "");
+    edit_expand_snippet(&e, 0, "for (${1:i} = 0; $1 < n; $1++) $0", 0, NULL);
+    CHECK(buf_is(e.buf, "for (i = 0; i < n; i++) ") && e.snip.on && e.snip.nm == 2);
+    kkey(&e, 'k', 0);
+    kkey(&e, 'x', 0);
+    CHECK(buf_is(e.buf, "for (kx = 0; kx < n; kx++) "));
+    kkey(&e, KEY_BACKSPACE, 0);
+    CHECK(buf_is(e.buf, "for (k = 0; k < n; k++) ") && e.cx == 6);
+    kkey(&e, KEY_TAB, 0);
+    CHECK(e.cx == 24 && !e.snip.on);
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "for (i = 0; i < n; i++) "));
+    editor_free(&e);
+    ed_load(&e, "");
+    edit_expand_snippet(&e, 0, "$1.$1 = ${1:ab}", 0, NULL);
+    CHECK(buf_is(e.buf, "ab.ab = ab") && e.cx == 2 && e.sel_on);
+    kkey(&e, 'z', 0);
+    CHECK(buf_is(e.buf, "z.z = z") && e.cx == 1);
+    editor_free(&e);
+
+    /* a choice opens the popup on its items: the one taken goes in the field and its mirrors */
+    ed_load(&e, "");
+    edit_expand_snippet(&e, 0, "x = ${1|aa,b,cc|}; $1 ${2:z}", 0, NULL);
+    CHECK(buf_is(e.buf, "x = aa; aa z") && e.comp.on && e.comp.choice && e.comp.n == 3 &&
+          e.comp.x == 4 && e.sel_on);
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(buf_is(e.buf, "x = cc; cc z") && !e.comp.on && e.snip.on && e.sel_on &&
+          e.ax == 11 && e.cx == 12);
+    edit_undo(&e);
+    CHECK(buf_is(e.buf, "x = aa; aa z"));
+    editor_free(&e);
+    ed_load(&e, "");
+    edit_expand_snippet(&e, 0, "x = ${1|aa,b|}; $1 ${2:z}", 0, NULL);
+    kkey(&e, KEY_ESC, 0);                                   /* the list goes, the field stays */
+    CHECK(!e.comp.on && e.snip.on && e.sel_on);
+    kkey(&e, 'q', 0);                                       /* typed: a field like the others */
+    CHECK(buf_is(e.buf, "x = q; q z") && !e.comp.choice);
+    editor_free(&e);
+    ed_load(&e, "");
+    edit_expand_snippet(&e, 0, "${1:a} ${2|xy,b|}!", 0, NULL);
+    CHECK(!e.comp.on);
+    kkey(&e, KEY_TAB, 0);                                   /* Tab gets to it: the list opens */
+    CHECK(e.comp.on && e.comp.choice && e.comp.x == 2);
+    kkey(&e, KEY_DOWN, 0);
+    kkey(&e, KEY_TAB, 0);                                   /* and Tab takes the item */
+    CHECK(buf_is(e.buf, "a b!") && !e.comp.on && !e.snip.on && e.cx == 4);
+    editor_free(&e);
+
+    /* the suggestions in a .snippets file: keywords, variables, built-in names, the language */
+    {
+        static const struct {
+            const char *text, *want, *not;
+            size_t y, x;
+        } sc[] = {
+            { "sn", "snippet", NULL, 0, 2 },
+            { "di", "disable", NULL, 0, 2 },
+            { "disable w", "while", NULL, 0, 9 },
+            { "snippet a\nx $TM_F", "TM_FILENAME", "snippet", 1, 7 },
+            { "snippet a\n${CUR", "CURRENT_YEAR", NULL, 1, 5 },
+            { "snippet a\nen", "endsnippet", NULL, 1, 2 },
+            { "snippet a\nx re", "return", "endsnippet", 1, 4 },
+        };
+
+        for (i = 0; i < sizeof sc / sizeof sc[0]; i++) {
+            size_t k;
+            int got = 0, bad = 0;
+
+            ed_load(&e, sc[i].text);
+            e.doc->syn = syn_by_name("Snippets");
+            free(e.doc->buf.path);
+            e.doc->buf.path = xstrdup("/x/C.snippets");
+            if (complete_open(&e.comp, e.docs, e.ndocs, e.doc, sc[i].y, sc[i].x))
+                for (k = 0; k < e.comp.n; k++) {
+                    got |= strcmp(e.comp.v[k].text, sc[i].want) == 0;
+                    bad |= sc[i].not && strcmp(e.comp.v[k].text, sc[i].not) == 0;
+                }
+            CHECK(got && !bad);
+            complete_close(&e.comp);
+            editor_free(&e);
+        }
+        /* $$ is a dollar; a name after "snippet" is not completed */
+        ed_load(&e, "snippet a\n$$TM\nsnippet ab");
+        e.doc->syn = syn_by_name("Snippets");
+        CHECK(!complete_open(&e.comp, e.docs, e.ndocs, e.doc, 2, 10));
+        if (complete_open(&e.comp, e.docs, e.ndocs, e.doc, 1, 4))
+            CHECK(strcmp(e.comp.v[0].text, "TM_FILENAME") != 0);
+        complete_close(&e.comp);
+        editor_free(&e);
+        /* accepting "snippet" writes the frame of one */
+        ed_load(&e, "sn");
+        e.doc->syn = syn_by_name("Snippets");
+        e.cx = 2;
+        CHECK(complete_open(&e.comp, e.docs, e.ndocs, e.doc, 0, 2) &&
+              strcmp(e.comp.v[e.comp.sel].text, "snippet") == 0);
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(buf_is(e.buf, "# description\nsnippet name\n\nendsnippet") && e.snip.on);
+        editor_free(&e);
+    }
+
+    snip_set_user_dir(NULL);
+    rm_rf(user);
+    rm_rf(proj);
 }
 
 static void fn_insert(Editor *e, void *a, size_t idx)
@@ -9292,6 +9541,7 @@ int main(void)
     test_palette_colors();
     test_config_merge();
     test_snippets();
+    test_snippet_files();
     test_cursors();
     test_folding();
 #ifndef _WIN32

@@ -595,3 +595,60 @@ adjust	regola
 H/S/L	T/S/L
 #hex	#rrggbb
 reset	ripristina
+a ${ is not closed	un ${ non è chiuso
+more than 9 placeholders	più di 9 segnaposti
+a snippet needs a name	manca il nome dello snippet
+disable needs a name	manca il nome dopo disable
+endsnippet without snippet	endsnippet senza snippet
+snippet, disable or a # comment was expected	era atteso snippet, disable o un commento #
+snippet without endsnippet	snippet senza endsnippet
+project	progetto
+user	utente
+built-in	incorporato
+No snippets for this language	Nessuno snippet per questo linguaggio
+Insert snippet	Inserisci snippet
+No folder for the snippets	Nessuna cartella per gli snippet
+Cannot create the folder of %s	Impossibile creare la cartella di %s
+\# Snippets for xted. Each one is written as:	\# Snippet per xted. Ognuno si scrive così:
+\#   # what it does (shown in the lists)	\#   # cosa fa (mostrato negli elenchi)
+\#   snippet name	\#   snippet nome
+\#   the text: $1, ${2:default} are the fields Tab visits, $0 where it ends,	\#   il testo: $1, ${2:predefinito} sono i campi visitati da Tab, $0 dove finisce,
+\#   the same field again repeats what is typed, $$ is a dollar,	\#   lo stesso campo scritto di nuovo ripete ciò che si digita, $$ è un dollaro,
+\#   a tab is a level of indentation	\#   un tab è un livello di rientro
+\# "disable name" hides a built-in snippet. Once saved they are ready.	\# «disable nome» nasconde uno snippet incorporato. Una volta salvati sono pronti.
+Edit snippets of	Modifica gli snippet di
+All languages	Tutti i linguaggi
+Snippets of	Snippet di
+Select the text of the snippet first	Prima seleziona il testo dello snippet
+Snippet name: 	Nome dello snippet: 
+A snippet name has no blanks	Il nome di uno snippet non ha spazi
+Snippet added: put the fields ($1, ${2:text}) and save	Snippet aggiunto: metti i campi ($1, ${2:testo}) e salva
+No built-in snippets for this language	Nessuno snippet incorporato per questo linguaggio
+Copy a built-in snippet	Copia uno snippet incorporato
+Copied: once saved it takes the place of the built-in one	Copiato: una volta salvato prende il posto di quello incorporato
+Snippets: line %zu: %s	Snippet: riga %zu: %s
+Snippet from selection	Snippet dalla selezione
+Edit snippets	Modifica gli snippet
+\# ${1|a,b,c|} is a field with a choice: its items are offered in a list.	\# ${1|a,b,c|} è un campo con una scelta: le sue voci sono proposte in un elenco.
+\# Variables (also as ${NAME} or ${NAME:default}):	\# Variabili (anche come ${NOME} o ${NOME:predefinito}):
+the name of the file	il nome del file
+the name of the file without its extension	il nome del file senza estensione
+the folder of the file	la cartella del file
+the full path of the file	il percorso completo del file
+the text that was selected	il testo che era selezionato
+the last text copied	l'ultimo testo copiato
+the number of the line, from 1	il numero della riga, da 1
+the number of the line, from 0	il numero della riga, da 0
+the year (2026)	l'anno (2026)
+the year, two digits (26)	l'anno, due cifre (26)
+the month (01-12)	il mese (01-12)
+the day of the month (01-31)	il giorno del mese (01-31)
+the hour (00-23)	l'ora (00-23)
+the minute (00-59)	il minuto (00-59)
+the second (00-59)	il secondo (00-59)
+the seconds since 1970	i secondi dal 1970
+six random digits	sei cifre casuali
+Start of a snippet	Inizio di uno snippet
+End of a snippet	Fine di uno snippet
+Hides a built-in snippet	Nasconde uno snippet incorporato
+a choice ${1|a,b|} must end with |}	una scelta ${1|a,b|} deve finire con |}

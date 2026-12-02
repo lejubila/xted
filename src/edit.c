@@ -1286,76 +1286,123 @@ void edit_snip_goto(Editor *e, size_t idx)
     }
     if (idx + 1 == s->n)
         s->on = 0;
+    /* a choice offers its items */
+    complete_close(&e->comp);
+    if (s->on && s->stop[idx].ch)
+        complete_choices(&e->comp, s->choices + s->stop[idx].ch - 1, e->cy, s->stop[idx].x);
 }
 
-void edit_expand_snippet(Editor *e, size_t from_x, const SnipDef *d)
+void edit_snip_choose(Editor *e, const char *item)
 {
-    SBuf raw = SBUF_INIT, text = SBUF_INIT;
+    SnipSession *s = &e->snip;
+    size_t cur = s->cur, y = s->stop[cur].y, x = s->stop[cur].x, ol = s->stop[cur].len;
+    size_t nl = strlen(item);
+
+    complete_close(&e->comp);
+    if (!s->on || y >= e->buf->nlines || x + ol > e->buf->lines[y].len)
+        return;
+    buf_undo_begin(e->buf, e->cy, e->cx);
+    e->sel_on = 0;
+    buf_delete(e->buf, y, x, ol);
+    buf_insert(e->buf, y, x, item, nl);
+    snip_shift(s, y, x + ol, (long)nl - (long)ol, (size_t)-1);
+    s->stop[cur].x = x;                 /* an empty stop is at x + ol too */
+    s->stop[cur].len = nl;
+    e->cy = y;
+    e->cx = x + nl;
+    edit_snip_mirror(e);
+    buf_undo_close(e->buf);
+    edit_snip_goto(e, cur + 1);
+}
+
+/* Where offset off of the raw text of a snippet is once inserted at (y0, from_x), every line
+ * after the first with indent more bytes. */
+static void snip_pos(const SBuf *raw, size_t off, size_t indent, size_t y0, size_t from_x,
+                     size_t *y, size_t *x)
+{
+    size_t i, nl = 0, last = 0;
+
+    for (i = 0; i < off && i < raw->len; i++)
+        if (raw->p[i] == '\n') {
+            nl++;
+            last = i + 1;
+        }
+    *y = y0 + nl;
+    *x = nl == 0 ? from_x + off : indent + (off - last);
+}
+
+void edit_expand_snippet(Editor *e, size_t from_x, const char *body, int vsc,
+                         const char *selected)
+{
+    SBuf raw = SBUF_INIT, text = SBUF_INIT, tb = SBUF_INIT;
     SnipStops st;
+    SnipVars vars;
     size_t indent, y0 = e->cy, y, x, i, k;
     const Line *l = cur_line(e);
+    char unit[17], *ind, *clip = NULL;
+    size_t ul = indent_unit(e, unit);
+    const char *q;
 
     if (from_x > e->cx)
         return;
     indent = lead_blank(l);
     if (indent > from_x)
         indent = from_x;
-    {
-        char *ind = xmalloc(indent + 1);
-
+    ind = xmalloc(indent + 1);
+    if (indent > 0)
         memcpy(ind, l->s, indent);
-        {
-            /* the tabs of the body are one level of the document's own indentation */
-            SBuf body = SBUF_INIT;
-            char unit[17];
-            size_t ul = indent_unit(e, unit);
-            const char *q;
+    if (e->clip.count > 0) {
+        const ClipEntry *c = clip_get(&e->clip, 0);
 
-            for (q = d->body; *q; q++) {
-                if (*q == '\t')
-                    sbuf_add(&body, unit, ul);
-                else
-                    sbuf_add(&body, q, 1);
-            }
-            sbuf_add(&body, "", 1);
-            snip_parse(body.p, &raw, &st);
-            sbuf_free(&body);
-        }
-        /* each line after the first starts with the indentation of the first */
-        for (i = 0; i < raw.len; i++) {
-            sbuf_add(&text, raw.p + i, 1);
-            if (raw.p[i] == '\n')
-                sbuf_add(&text, ind, indent);
-        }
-        begin(e);
-        e->sel_on = 0;
-        buf_delete(e->buf, e->cy, from_x, e->cx - from_x);
-        y = e->cy;
-        x = from_x;
-        buf_insert_text(e->buf, &y, &x, text.p, text.len);
-        e->cy = y;
-        e->cx = x;
-        e->snip.n = 0;
-        for (k = 0; k < st.n; k++) {
-            size_t off = st.stop[k].off, nl = 0, last = 0;
-
-            for (i = 0; i < off && i < raw.len; i++)
-                if (raw.p[i] == '\n')
-                    nl++;
-            off += nl * indent;
-            nl = 0;
-            for (i = 0; i < off && i < text.len; i++)
-                if (text.p[i] == '\n') {
-                    nl++;
-                    last = i + 1;
-                }
-            e->snip.stop[k].y = y0 + nl;
-            e->snip.stop[k].x = (nl == 0 ? from_x : 0) + (off - last);
-            e->snip.stop[k].len = st.stop[k].len;
-            e->snip.n++;
-        }
-        free(ind);
+        clip = xmalloc(c->n + 1);
+        memcpy(clip, c->text, c->n);
+        clip[c->n] = '\0';
     }
+    vars.path = e->doc->buf.path;
+    vars.selected = selected;
+    vars.clipboard = clip;
+    vars.line = (long)e->cy + 1;
+    /* the tabs of the body are one level of the document's own indentation */
+    for (q = body; *q; q++) {
+        if (*q == '\t')
+            sbuf_add(&tb, unit, ul);
+        else
+            sbuf_add(&tb, q, 1);
+    }
+    sbuf_add(&tb, "", 1);
+    snip_parse(tb.p, vsc, &vars, &raw, &st);
+    sbuf_free(&tb);
+    free(clip);
+    /* each line after the first starts with the indentation of the first */
+    for (i = 0; i < raw.len; i++) {
+        sbuf_add(&text, raw.p + i, 1);
+        if (raw.p[i] == '\n')
+            sbuf_add(&text, ind, indent);
+    }
+    begin(e);
+    e->sel_on = 0;
+    buf_delete(e->buf, e->cy, from_x, e->cx - from_x);
+    y = e->cy;
+    x = from_x;
+    buf_insert_text(e->buf, &y, &x, text.p, text.len);
+    e->cy = y;
+    e->cx = x;
+    e->snip.n = e->snip.nm = 0;
+    memcpy(e->snip.choices, st.choices, sizeof st.choices);
+    for (k = 0; k < st.n; k++) {
+        snip_pos(&raw, st.stop[k].off, indent, y0, from_x, &e->snip.stop[k].y,
+                 &e->snip.stop[k].x);
+        e->snip.stop[k].len = st.stop[k].len;
+        e->snip.stop[k].ch = st.stop[k].ch;
+        e->snip.n++;
+    }
+    for (k = 0; k < st.nm; k++) {
+        snip_pos(&raw, st.mir[k].off, indent, y0, from_x, &e->snip.mir[k].y, &e->snip.mir[k].x);
+        e->snip.mir[k].len = st.mir[k].len;
+        e->snip.mir[k].of = st.mir[k].of;
+        e->snip.nm++;
+    }
+    free(ind);
     sbuf_free(&raw);
     sbuf_free(&text);
     e->snip.on = e->snip.n > 1;
@@ -1366,6 +1413,52 @@ void edit_expand_snippet(Editor *e, size_t from_x, const SnipDef *d)
         e->cx = e->snip.stop[0].x;
     }
     finish(e);
+}
+
+void edit_snip_mirror(Editor *e)
+{
+    SnipSession *s = &e->snip;
+    size_t i, cur = s->cur, sy, sx, sl;
+
+    if (!s->on || cur >= s->n)
+        return;
+    sy = s->stop[cur].y;
+    sx = s->stop[cur].x;
+    sl = s->stop[cur].len;
+    if (sy >= e->buf->nlines || sx + sl > e->buf->lines[sy].len)
+        return;
+    for (i = 0; i < s->nm; i++) {
+        size_t my = s->mir[i].y, mx = s->mir[i].x, ml = s->mir[i].len;
+        const Line *ln;
+        long delta = (long)sl - (long)ml;
+
+        if (s->mir[i].of != cur || my >= e->buf->nlines)
+            continue;
+        ln = &e->buf->lines[my];
+        if (mx + ml > ln->len)
+            continue;
+        sx = s->stop[cur].x;                /* a mirror before it on its line moved it */
+        if (ml == sl && memcmp(ln->s + mx, e->buf->lines[sy].s + sx, sl) == 0)
+            continue;
+        {
+            char *t = xmalloc(sl + 1);
+
+            /* joins the group of the typing, still open (or makes one of its own) */
+            buf_undo_begin(e->buf, e->cy, e->cx);
+            memcpy(t, e->buf->lines[sy].s + sx, sl);
+            buf_delete(e->buf, my, mx, ml);
+            buf_insert(e->buf, my, mx, t, sl);
+            free(t);
+        }
+        s->mir[i].len = sl;
+        if (delta != 0) {
+            snip_shift(s, my, mx + ml, delta, i);
+            if (e->cy == my && e->cx >= mx + ml)
+                e->cx = (size_t)((long)e->cx + delta);
+            if (e->sel_on && e->ay == my && e->ax >= mx + ml)
+                e->ax = (size_t)((long)e->ax + delta);
+        }
+    }
 }
 
 void edit_store_clip(Editor *e, char *text, size_t n, const char *verb)

@@ -279,6 +279,29 @@ add a cursor above or below.
 .TP
 .B Alt+Z
 Fold or unfold the block.
+.TP
+.B Snippets
+A snippet is offered by the suggestions when its name is typed; Tab goes to its next field and
+what is typed in a field is repeated where the same field is written again.
+\(lqInsert snippet\(rq (Edit menu and palette) lists them, with what they do and where they come
+from (a selection is what
+.B $TM_SELECTED_TEXT
+gives).
+\(lqEdit snippets\(rq opens the file of a language, the user's or the project's;
+\(lqSnippet from selection\(rq adds the selected text to the user's file under a name;
+\(lqCopy a built-in snippet\(rq copies one there, to change it.
+A new file starts with the syntax and the list of the variables.
+While it is written the suggestions offer
+.BR snippet ,
+.B disable
+and
+.B endsnippet
+at the start of a line, the variables after
+.BR $ ,
+the names of the built-in snippets after
+.B disable
+and in a body the keywords of the language.
+The file is checked when it is saved, and its snippets are ready at once.
 .SS Running commands
 .TP
 .B Alt+R
@@ -404,6 +427,59 @@ More languages, one file each, in the format described at the top of
 .TP
 .B themes/
 More color themes, one file each.
+.TP
+.B snippets/
+The user's snippets:
+.IB Language .snippets
+(as
+.IR C.snippets ,
+.IR PHP.snippets )
+and
+.B all.snippets
+for every language, written as
+.RS
+.nf
+# what it does
+snippet name
+for (${1:i} = 0; $1 < ${2:n}; $1++) {
+    $0
+}
+endsnippet
+disable while
+.fi
+.RE
+.IP
+In the text $1, ${2:default} are the fields Tab visits, the same number again repeats what is
+typed, $0 is where it ends, ${1|a,b|} a choice (a list offers its items when the field is
+reached: Enter or Tab takes one, typing replaces it), $$ a dollar, a tab a level of indentation;
+.BR $TM_FILENAME ,
+.BR $TM_SELECTED_TEXT ,
+.BR $CLIPBOARD ,
+.B $CURRENT_YEAR
+and the other variables of VS Code are filled in.
+.B disable
+hides a built-in snippet, and a snippet with the name of a built-in one takes its place.
+The snippets of VS Code are read too: the
+.IB id .json
+files of a language
+.RI ( php.json ", " javascript.json ", " shellscript.json )
+and the
+.I *.code-snippets
+files (with
+.BR scope ).
+A project has its own in
+.I .xted-snippets/
+and in the
+.I *.code-snippets
+files of
+.IR .vscode/ ,
+in its folder (the one with
+.BR .xted ,
+.BR .git ,
+.B composer.json
+or
+.BR package.json );
+they win over the user's.
 .TP
 .B lang/
 Translation catalogs, one file per language.
