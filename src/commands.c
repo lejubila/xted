@@ -135,6 +135,15 @@ const Command commands[] = {
       0, 0, G_RUN, ST_NONE },
     { "git_diff", N_("Compare with the last commit (Git)"), "alt+shift+d", editor_cmd_git_diff,
       0, 0, G_RUN, ST_NONE },
+    { "ai_ask", N_("Change with the AI…"), "f2", editor_cmd_ai_ask, 0, 0, G_AI, ST_NONE },
+    { "ai_chat", N_("AI chat"), "shift+f2", editor_cmd_ai_chat, 0, 0, G_AI, ST_NONE },
+    { "ai_explain", N_("Explain with the AI"), "", editor_cmd_ai_explain, 0, 0, G_AI, ST_NONE },
+    { "ai_document", N_("Document with the AI"), "", editor_cmd_ai_document, 0, 0, G_AI,
+      ST_NONE },
+    { "ai_fix", N_("Fix the error with the AI"), "", editor_cmd_ai_fix, 0, 0, G_AI, ST_NONE },
+    { "ai_new_chat", N_("New AI chat"), "", editor_cmd_ai_new_chat, 0, 0, G_AI, ST_NONE },
+    { "ai_stop", N_("Stop the AI"), "", editor_cmd_ai_stop, 0, 0, G_AI, ST_NONE },
+    { "ai_model", N_("AI model…"), "", editor_cmd_ai_model, 0, 0, G_AI, ST_NONE },
     { "help", N_("Help"), "f1", editor_cmd_help, 0, 0, G_OTHER, ST_NONE },
     { "about", N_("About xted"), "", editor_cmd_about, 0, 0, G_OTHER, ST_NONE },
     { "json_check", N_("Check JSON"), "", editor_cmd_json_check, 0, 0, G_OTHER, ST_NONE },
@@ -191,7 +200,7 @@ const Command commands[] = {
 
 const char *const command_groups[G_COUNT] = {
     N_("File"), N_("Buffers and panes"), N_("Search and go to"), N_("Edit"), N_("Cursors and blocks"), N_("Run"),
-    N_("Other"), N_("Markdown"),
+    N_("AI"), N_("Other"), N_("Markdown"),
     N_("Settings"),
 };
 

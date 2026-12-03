@@ -195,6 +195,21 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   ogni riga selezionata»; una riproduzione si annulla con un solo Ctrl+Z. Macro con nome in
   `<config>/macros/<nome>.macro` (testo: `type`, `paste`, `cmd`, tasti come in `[keys]`),
   «Salva la macro…» e «Macro…» (Invio esegue, Canc cancella). Menu Macro.
+- **AI** con un programma esterno (`ai =` del file dell'utente, es. `claude -p`, `llm`,
+  `ollama run …`: legge la richiesta su stdin e risponde su stdout; senza la chiave non si invia
+  nulla). La richiesta ha la selezione, o la definizione al cursore, e il file (al più
+  `ai_context` righe intorno, 2000); la risposta arriva senza bloccare l'editor.
+  - F2 «Modifica con l'AI…»: un'istruzione, e la proposta in un pannello di differenze
+    («[AI] proposta»: Invio applica in un solo annullamento, Esc scarta); Su e Giù nel prompt
+    richiamano le istruzioni date.
+  - Shift+F2 «Chat con l'AI»: un pannello «[AI]» con la conversazione; Invio su un blocco di
+    codice lo mette nel file, altrove scrive un nuovo messaggio.
+  - «Spiega con l'AI», «Documenta con l'AI», «Correggi l'errore con l'AI» (l'errore di F8),
+    «Nuova chat con l'AI», «Ferma l'AI». Menu AI.
+  - Più modelli nella sezione `[ai]` (`nome = comando`), `ai =` sceglie quale; «Modello AI…»
+    li elenca (Invio sceglie, Ins aggiunge, Ctrl+E cambia il comando, Canc toglie) e scrive
+    subito il file dell'utente.
+  - Completamento inline (testo in grigio accettato con Tab) *(da fare)*.
 - **Snippet** con segnaposti navigabili; lo stesso segnaposto ripetuto (mirror) segue ciò che si
   scrive nel primo.
   - Snippet dell'utente in `<config>/snippets/` (`Linguaggio.snippets`, `all.snippets`, formato

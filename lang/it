@@ -703,3 +703,59 @@ Macro «%s» (Shift+F9 plays it again)	Macro «%s» (Shift+F9 la riproduce di nu
 Delete the macro? (y/n)	Cancellare la macro? (s/n)
 cannot delete %s: %s	non posso cancellare %s: %s
 play	esegui
+AI	AI
+Change with the AI…	Modifica con l'AI…
+AI chat	Chat con l'AI
+Explain with the AI	Spiega con l'AI
+Document with the AI	Documenta con l'AI
+Fix the error with the AI	Correggi l'errore con l'AI
+New AI chat	Nuova chat con l'AI
+Stop the AI	Ferma l'AI
+Cannot write the request: %s	Impossibile scrivere la richiesta: %s
+Cannot start the AI command: %s	Impossibile avviare il comando dell'AI: %s
+The AI is answering… (Esc in its pane stops it)	L'AI sta rispondendo… (Esc nel suo pannello la ferma)
+No AI command: set «ai =» in the configuration (e.g. ai = claude -p)	Nessun comando per l'AI: imposta «ai =» nella configurazione (per esempio ai = claude -p)
+The AI is answering. Stop it? (y = yes, n = no)	L'AI sta rispondendo. Fermarla? (s = sì, n = no)
+The AI works on the text of a file: go to one	L'AI lavora sul testo di un file: vai in uno
+[AI] proposal	[AI] proposta
+The AI is still answering (Esc stops it)	L'AI sta ancora rispondendo (Esc la ferma)
+Nothing to apply	Niente da applicare
+The file of the proposal was closed	Il file della proposta è stato chiuso
+The file changed after the request: ask again	Il file è cambiato dopo la richiesta: chiedi di nuovo
+Change applied (Ctrl+Z takes it back)	Modifica applicata (Ctrl+Z la annulla)
+AI stopped	AI fermata
+The AI command ended with code %d (its output is in the pane; Esc closes it)	Il comando dell'AI è terminato con il codice %d (il suo output è nel pannello; Esc lo chiude)
+Enter applies the change, Esc discards it	Invio applica la modifica, Esc la scarta
+The AI command ended with code %d	Il comando dell'AI è terminato con il codice %d
+Enter in the chat: a new message, or on a code block puts it in the file	Invio nella chat: un nuovo messaggio, o su un blocco di codice lo mette nel file
+Message to the AI: 	Messaggio all'AI: 
+The code block is empty	Il blocco di codice è vuoto
+No file to put the code in	Nessun file in cui mettere il codice
+Code put in «%s» (Ctrl+Z takes it back)	Codice messo in «%s» (Ctrl+Z lo toglie)
+Proposal discarded	Proposta scartata
+line %zu	riga %zu
+lines %zu-%zu	righe %zu-%zu
+Change with the AI: 	Modifica con l'AI: 
+Explain this code.	Spiega questo codice.
+No error to fix: go to one with F8 first	Nessun errore da correggere: prima vai a uno con F8
+The AI is not answering	L'AI non sta rispondendo
+apply	applica
+stop	ferma
+discard	scarta
+message, or code into the file	messaggio, o codice nel file
+new chat	nuova chat
+AI model…	Modello AI…
+AI model	Modello AI
+AI model: %s	Modello AI: %s
+A command cannot hold «#» (it starts a comment)	Un comando non può contenere «#» (inizia un commento)
+Command of «%s»: 	Comando di «%s»: 
+Invalid name: no «=», «#» or «[»	Nome non valido: niente «=», «#» o «[»
+Model «%s» added	Modello «%s» aggiunto
+Model «%s» changed	Modello «%s» modificato
+Model «%s» removed	Modello «%s» eliminato
+Name of the new model: 	Nome del nuovo modello: 
+No AI model yet: Ins adds one	Nessun modello AI: Ins ne aggiunge uno
+Remove the model? (y/n)	Eliminare il modello? (s/n)
+The model «%s» exists already	Il modello «%s» esiste già
+use	usa
+command	comando

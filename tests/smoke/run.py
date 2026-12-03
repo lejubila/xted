@@ -307,7 +307,7 @@ def menu_bar():
     b = Box()
     b.write(".cfg/xted/config", "menubar = on\n")
     b.write("a.txt", "uno\ndue\n")
-    r = b.run(["a.txt"], cols=100)
+    r = b.run(["a.txt"], cols=110)
     top = lambda: r.screen().lines()[0]
     text = lambda: "\n".join(r.screen().lines())
     check("the menu bar on the top row, the buttons on the right", top().startswith("  File  Edit")
@@ -767,6 +767,84 @@ def macros():
     check("Macros lists those saved", "dash" in text() and "Enter play" in text(), text())
     r.type(ENTER)
     check("Enter plays it", lines()[0] == "- x;", text())
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
+def ai():
+    b = Box()
+    b.write("a.c", "int f(void)\n{\n    return 0;\n}\nint g;\n")
+    fake = b.write("fake.sh",
+                   "in=$(cat)\n"
+                   "case \"$in\" in\n"
+                   "*'=== CONVERSATION'*) printf 'reply\\n```\\ncode();\\n```\\n' ;;\n"
+                   "*) echo 'Here it is:'; echo '```c'\n"
+                   "   printf '%s\\n' \"$in\" | sed -n '/^=== PART/,/^=== END PART/p' |"
+                   " sed '1d;$d' | tr a-z A-Z\n"
+                   "   echo '```' ;;\n"
+                   "esac\n")
+    f2, sf2 = "\x1bOQ", "\x1b[1;2Q"
+    r = b.run(["a.c"], rows=24, cols=100)
+    text = lambda: "\n".join(r.screen().lines())
+    lines = lambda: r.screen().lines()
+    r.type(f2)
+    check("with no «ai =» F2 says how to set it", "No AI command" in text(), text())
+    quit_(r)
+    b.write(".cfg/xted/config", "ai = sh %s\n" % fake)
+    r = b.run(["a.c"], rows=24, cols=100)
+    r.type(DOWN, DOWN, f2)
+    check("F2 asks what to do with the function at the cursor",
+          "Change with the AI:" in text() and "lines 1-4" in text(), text())
+    r.type("upper", ENTER, 0.5)
+    check("the proposal shows the differences in a pane",
+          "[AI] proposal" in text() and "@@ upper @@" in text() and "-int f(void)" in text() and
+          "+INT F(VOID)" in text() and "Enter applies the change" in text(), text())
+    r.type(ENTER)
+    check("Enter applies it and closes the pane",
+          lines()[:4] == ["INT F(VOID)", "{", "    RETURN 0;", "}"] and "[AI]" not in text(),
+          text())
+    r.type(ctrl("z"))
+    check("one Ctrl+Z takes it back", lines()[:3] == ["int f(void)", "{", "    return 0;"],
+          text())
+    r.type(f2, "x", ENTER, 0.5, ESC)
+    check("Esc discards a proposal", "Proposal discarded" in text() and
+          lines()[0] == "int f(void)" and "[AI] proposal" not in text(), text())
+    r.type("\x1b[1;5H", sf2, "hi", ENTER, 0.5)
+    check("Shift+F2 sends a message to the chat, shown in a pane",
+          "> hi" in text() and "reply" in text() and "code();" in text(), text())
+    r.type("\x1bo", UP, UP, ENTER)
+    check("Enter on a code block of the chat puts it in the file", lines()[1] == "code();",
+          text())
+    quit_(r, discard=True)
+    b.close()
+
+
+@scenario
+def ai_models():
+    b = Box()
+    b.write("a.c", "int x;\n")
+    one = b.write("one.sh", "cat >/dev/null; printf '```\\nONE\\n```\\n'\n")
+    two = b.write("two.sh", "cat >/dev/null; printf '```\\nTWO\\n```\\n'\n")
+    three = b.write("three.sh", "cat >/dev/null; printf '```\\nTHREE\\n```\\n'\n")
+    b.write(".cfg/xted/config", "ai = one\n\n[ai]\none = sh %s\ntwo = sh %s\n" % (one, two))
+    f2, ins = "\x1bOQ", "\x1b[2~"
+    r = b.run(["a.c"], rows=24, cols=110)
+    text = lambda: "\n".join(r.screen().lines())
+    r.type("\x1bx", "AI model", ENTER)
+    check("AI model… lists the models of [ai], the one in use marked",
+          "\u25cf one" in text() and "two" in text() and "Ctrl+E" in text(), text())
+    r.type(DOWN, ENTER)
+    check("Enter uses the model highlighted", "AI model: two" in text(), text())
+    r.type(f2, "x", ENTER, 0.5)
+    check("F2 asks the model chosen", "+TWO" in text(), text())
+    r.type(ESC, 0.2, "\x1bx", "AI model", ENTER, ins, "three", ENTER, "sh " + three, ENTER)
+    check("Ins adds a model to the list", "three" in text() and "sh " + three in text(), text())
+    cfg = b.read(".cfg/xted/config")
+    check("the configuration keeps the models and the one in use",
+          "ai = two\n" in cfg and "three = sh " + three in cfg and "one = sh " in cfg, cfg)
+    r.type(ENTER, f2, "y", ENTER, 0.5)
+    check("the new model answers", "+THREE" in text(), text())
     quit_(r, discard=True)
     b.close()
 

@@ -29,7 +29,7 @@
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
        PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
-       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS };
+       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS, PK_AIMODELS };
 
 /* The editor of the shortcuts (keyedit.c): waiting for the key that replaces or joins those of a
  * command, for the answer to a question about it, or showing what each key pressed does. */
@@ -112,6 +112,30 @@ typedef struct {
     size_t err_line;        /* output line of the last error visited, plus one */
 } Run;
 
+/* The AI request at work and its panes (see aicmd.c). */
+typedef struct {
+    Job job;
+    int on;                 /* a request runs (its pipe may be closed already) */
+    int chat;               /* it is a message of the chat, else a proposal */
+    int stopped;            /* the user stopped it */
+    char *tmp;              /* the file with the prompt, removed when it ends */
+    SBuf reply;             /* the answer so far */
+    long long t0;
+    Doc *chatdoc;           /* "[AI]": the chat, NULL until it is opened */
+    Doc *prop;              /* "[AI] proposal": the change proposed, NULL when none */
+    Doc *src;               /* the document the proposal changes */
+    Doc *ctx;               /* the document the chat is about */
+    size_t y0, x0, y1, x1;  /* the part of src the proposal replaces */
+    unsigned long gen;      /* src's text when it was asked: applied only on that */
+    char *old, *neu;        /* the part as it was, and as proposed (NULL until it is complete) */
+    size_t oldn, neun;
+    char title[160];        /* what was asked, at the top of the proposal */
+    char model[24];             /* the model of [ai] answering, "" for the command of "ai =" */
+    SBuf conv;              /* the chat so far: "User: ...", "Assistant: ..." */
+    char **hist;            /* the instructions and messages given, the oldest first */
+    size_t nhist;
+} Ai;
+
 /* Mouse state kept between events (see mouse.c). */
 typedef struct {
     long long t;            /* monotonic ms of the last press */
@@ -138,6 +162,7 @@ typedef struct Editor {
     Picker picker;
     Find find;
     Run run;
+    Ai ai;
     Keymap km;              /* which key runs which command */
     Config cfg;             /* the user's settings */
     int git_off;            /* git could not be run: the margin is off for this session */
@@ -247,6 +272,8 @@ typedef struct Editor {
     char prompt_text[512];
     size_t prompt_len;
     char prompt_info[64];   /* shown at the right end of the prompt row */
+    char *const *prompt_hist;   /* Up and Down in the prompt go through these (or NULL) */
+    size_t prompt_nhist;
 
     int quit;
     int skip_format;        /* the next save writes the text without formatting it */
@@ -449,6 +476,32 @@ void editor_macro_mark(Editor *e);
 /* Enter on item idx of PK_MACROS; Canc there. */
 void editor_macro_pick(Editor *e, size_t idx);
 int editor_macro_list_key(Editor *e, Key k);
+/* The AI (aicmd.c): the commands, the hooks of the event loop (as run.h's), the keys of its
+ * panes (Enter, Esc: 1 if used), a document going away, the end of the editor. */
+void editor_cmd_ai_ask(Editor *e);
+void editor_cmd_ai_chat(Editor *e);
+void editor_cmd_ai_explain(Editor *e);
+void editor_cmd_ai_document(Editor *e);
+void editor_cmd_ai_fix(Editor *e);
+void editor_cmd_ai_new_chat(Editor *e);
+void editor_cmd_ai_stop(Editor *e);
+/* The list of the AI models ([ai] of the configuration): Enter uses one, Ins adds, Ctrl+E changes
+ * the command, Del removes; the key of the list (1 if used). */
+void editor_cmd_ai_model(Editor *e);
+int editor_ai_models_key(Editor *e, Key k);
+/* A change asked with instr (shown as title), as F2 does after its prompt. */
+void editor_ai_change(Editor *e, const char *instr, const char *title);
+/* A message of the chat, about the active document (and its selection). */
+void editor_ai_send(Editor *e, const char *msg);
+/* The proposal complete: applies it (1) or not (0, with a message). */
+int editor_ai_apply(Editor *e);
+int ai_fd(const Editor *e);
+int ai_timeout(const Editor *e);
+void ai_pump(Editor *e);
+int ai_key(Editor *e, Key k);
+void ai_doc_removed(Editor *e, Doc *d);
+void ai_shutdown(Editor *e);
+void ai_free(Editor *e);
 /* The next key, from a macro being played or the terminal (drawing the screen while waiting).
  * Returns -1 at the end of the input. */
 int editor_next_key(Editor *e, Key *k);

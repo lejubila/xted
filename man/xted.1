@@ -295,6 +295,21 @@ selection; one Ctrl+Z undoes a whole playback.
 \(lqSave macro\&...\(rq keeps it under a name and \(lqMacros\&...\(rq lists those kept (Enter
 plays, Del deletes); all in the Macro menu.
 .TP
+.BR F2 ", " Shift+F2
+The AI, through the program of
+.B ai
+(see CONFIGURATION).
+F2 asks what to change in the selection, or in the function at the cursor, and shows the
+change proposed in an \(lq[AI] proposal\(rq pane of differences: Enter applies it (one Ctrl+Z
+takes it back), Esc discards it; Up and Down in the prompt bring back the instructions given.
+Shift+F2 opens the \(lq[AI]\(rq chat pane and asks a message; there Enter on a code block puts
+it in the file at its cursor, elsewhere it asks a new message.
+The AI menu also has \(lqExplain with the AI\(rq, \(lqDocument with the AI\(rq, \(lqFix the
+error with the AI\(rq (the error reached with F8), \(lqNew AI chat\(rq, \(lqStop the AI\(rq and
+\(lqAI model...\(rq, which chooses among the models of the
+.B [ai]
+section.
+.TP
 .B Snippets
 A snippet is offered by the suggestions when its name is typed; Tab goes to its next field and
 what is typed in a field is repeated where the same field is written again.
@@ -590,6 +605,30 @@ a copy of the changes not saved of each file is written at most every 2 seconds 
 big files) and removed when the file is saved or xted quits; after a crash, opening the file
 again offers to recover them, and \(lqRecover files\(rq lists the copies left.
 A file open in another xted is said.
+.TP
+.B ai
+The command that answers the AI requests (F2, Shift+F2), as
+.BR "claude \-p" ,
+.B llm
+or
+.BR "ollama run" " model" :
+it reads the request on its standard input and writes the answer on its standard output.
+Read only from the user's file, never from a
+.BR .xted ;
+with no
+.B ai
+nothing is ever sent.
+The value can also be the name of a model of the
+.B [ai]
+section, whose lines are
+.IB name " = " command
+(as
+.BR "opus = claude \-p \-\-model opus" );
+\(lqAI model...\(rq in the AI menu lists them: Enter uses one, Ins adds one, Ctrl+E changes
+its command, Del removes it, and the user's file is written at once.
+.TP
+.B ai_context
+The lines of the file sent with a request at most, around the part it is about (default 2000).
 .TP
 .B menubar
 .BR on " (default) or " off :

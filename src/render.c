@@ -978,6 +978,9 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         sbuf_addf(&right, " %c ", "|/-\\"[scan & 3]);
     if (active && e->mrec_on)
         sbuf_adds(&right, " [REC] ");
+    if (active && e->ai.on)
+        sbuf_addf(&right, " AI%s%s… ", e->ai.model[0] && cols >= 60 ? " " : "",
+                  cols >= 60 ? e->ai.model : "");
     hint_on = active && e->hint[0] && cols >= 48;
     if (!hint_on && active && e->scope[0] && cols >= 48) {
         /* the scope wins over the details at the right when both do not fit */
@@ -1316,6 +1319,13 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_DEL, N_("delete"));
         return hint_key(h, n, max, KEY_ESC, N_("close"));
     }
+    if (e->picker.on && e->picker_kind == PK_AIMODELS) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("use"));
+        n = hint_key(h, n, max, KEY_INS, N_("add"));
+        n = hint_key(h, n, max, CTRL('e'), N_("command"));
+        n = hint_key(h, n, max, KEY_DEL, N_("remove"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
     if (e->picker.on && e->picker_kind == PK_KEYS) {
         n = hint_key(h, n, max, KEY_ENTER, N_("change"));
         n = hint_key(h, n, max, KEY_INS, N_("add"));
@@ -1335,6 +1345,18 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     if (e->snip.on) {
         n = hint_key(h, n, max, KEY_TAB, N_("next field"));
         return hint_key(h, n, max, KEY_ESC, N_("done"));
+    }
+    if (e->ai.prop && e->doc == e->ai.prop) {
+        if (e->ai.neu)
+            n = hint_key(h, n, max, KEY_ENTER, N_("apply"));
+        return hint_key(h, n, max, KEY_ESC, e->ai.on ? N_("stop") : N_("discard"));
+    }
+    if (e->ai.chatdoc && e->doc == e->ai.chatdoc) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("message, or code into the file"));
+        if (e->ai.on)
+            n = hint_key(h, n, max, KEY_ESC, N_("stop"));
+        n = hint_add(h, n, max, "ai_new_chat", N_("new chat"));
+        return hint_add(h, n, max, "ai_chat", N_("close"));
     }
     if (e->sidebar_on && e->sidebar_focus) {
         n = hint_key(h, n, max, KEY_ENTER, N_("open"));
@@ -1957,7 +1979,8 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 symbol_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT ||
                        e->picker_kind == PK_RECOVER || e->picker_kind == PK_SNIPPETS ||
-                       e->picker_kind == PK_SNIPDEST || e->picker_kind == PK_SNIPCOPY) {
+                       e->picker_kind == PK_SNIPDEST || e->picker_kind == PK_SNIPCOPY ||
+                       e->picker_kind == PK_AIMODELS) {
                 buffer_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_CLIPS) {
                 clip_row(o, e, it, rev, &used);

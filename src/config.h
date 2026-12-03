@@ -41,10 +41,16 @@ typedef struct {
 } KeyLine;
 
 typedef struct {
+    char *name, *cmd;           /* [ai] "sonnet = claude -p --model sonnet" */
+} AiModel;
+
+typedef struct {
     LangCfg base;               /* settings outside any section, over the defaults */
     char theme[64];             /* "" when not set */
     char language[16];          /* "auto", a language code, "" when not set */
     char terminal[256];         /* "terminal =": the emulator of xted --desktop, "" when not set */
+    char ai[512];               /* "ai =": a model of [ai] or the command itself, "" for none */
+    int ai_context;             /* "ai_context =": lines of the file sent at most, -1 not set */
     int clipboard;              /* copies also go to the system clipboard (OSC 52) */
     int git;                    /* Git indicators in the margin */
     int mouse;                  /* the terminal reports clicks and the wheel */
@@ -61,12 +67,22 @@ typedef struct {
     size_t nlang, langcap;
     KeyLine *keys;
     size_t nkeys, keycap;
+    AiModel *ai_models;         /* the [ai] section, in the order of the file */
+    size_t nai;
     int nerrors;
     char first_error[160];      /* "riga 3: ..." */
 } Config;
 
 void config_init(Config *c);
 void config_free(Config *c);
+/* The AI command in use: the model that "ai =" names, else the value of "ai =" itself, else
+ * the first model of [ai]; "" for none. */
+const char *config_ai_cmd(const Config *c);
+/* The index in ai_models of the model in use, -1 when "ai =" is a command (or nothing). */
+long config_ai_model(const Config *c);
+/* Sets (cmd not NULL) or removes the model called name. */
+void config_ai_set(Config *c, const char *name, const char *cmd);
+
 /* Parses text; returns the number of bad lines (also in c->nerrors). */
 int config_parse(Config *c, const char *text, size_t n);
 /* Records a problem found while applying the settings (counted like a bad line). */

@@ -298,6 +298,20 @@ della selezione; un solo Ctrl+Z annulla un'intera riproduzione.
 \(lqSalva la macro\&...\(rq la conserva con un nome e \(lqMacro\&...\(rq elenca quelle conservate
 (Invio esegue, Canc cancella); tutto nel menu Macro.
 .TP
+.BR F2 ", " Shift+F2
+L'AI, attraverso il programma di
+.B ai
+(vedi CONFIGURAZIONE).
+F2 chiede che cosa cambiare nella selezione, o nella funzione al cursore, e mostra la modifica
+proposta in un pannello di differenze \(lq[AI] proposta\(rq: Invio la applica (un Ctrl+Z la
+annulla), Esc la scarta; Su e Giù nel prompt richiamano le istruzioni date.
+Shift+F2 apre il pannello della chat \(lq[AI]\(rq e chiede un messaggio; lì Invio su un blocco di
+codice lo mette nel file al suo cursore, altrove chiede un nuovo messaggio.
+Il menu AI ha anche \(lqSpiega con l'AI\(rq, \(lqDocumenta con l'AI\(rq, \(lqCorreggi l'errore
+con l'AI\(rq (l'errore raggiunto con F8), \(lqNuova chat con l'AI\(rq, \(lqFerma l'AI\(rq e
+\(lqModello AI...\(rq, che sceglie tra i modelli della sezione
+.BR [ai] .
+.TP
 .B Snippet
 Uno snippet è proposto dai suggerimenti quando se ne scrive il nome; Tab passa al campo
 successivo e ciò che si scrive in un campo si ripete dove lo stesso campo è scritto di nuovo.
@@ -598,6 +612,31 @@ una copia delle modifiche non salvate di ogni file viene scritta al più ogni 2 
 spesso per i file grandi) e tolta quando il file si salva o xted si chiude; dopo un crash,
 riaprendo il file si propone di recuperarle, e \(lqRecupera file\(rq elenca le copie rimaste.
 Un file aperto in un altro xted viene segnalato.
+.TP
+.B ai
+Il comando che risponde alle richieste dell'AI (F2, Shift+F2), come
+.BR "claude \-p" ,
+.B llm
+o
+.BR "ollama run" " modello" :
+legge la richiesta sullo standard input e scrive la risposta sullo standard output.
+Si legge solo dal file dell'utente, mai da un
+.BR .xted ;
+senza
+.B ai
+non si manda mai nulla.
+Il valore può anche essere il nome di un modello della sezione
+.BR [ai] ,
+con righe
+.IB nome " = " comando
+(come
+.BR "opus = claude \-p \-\-model opus" );
+\(lqModello AI...\(rq nel menu AI li elenca: Invio ne sceglie uno, Ins ne aggiunge uno,
+Ctrl+E ne cambia il comando, Canc lo toglie, e il file dell'utente viene scritto subito.
+.TP
+.B ai_context
+Le righe del file mandate con una richiesta al massimo, intorno alla parte di cui si tratta
+(predefinito 2000).
 .TP
 .B menubar
 .BR on " (predefinito) oppure " off :

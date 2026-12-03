@@ -23,6 +23,7 @@ definizioni, tutto interno: non serve alcun language server.
 - [Temi e linguaggi dell'utente](#temi-e-linguaggi-dellutente)
 - [Snippet](#snippet)
 - [Macro](#macro)
+- [AI](#ai)
 - [Sviluppo](#sviluppo)
 - [Stato del progetto](#stato-del-progetto)
 - [Licenza](#licenza)
@@ -787,6 +788,7 @@ annulla, `Invio` conferma.
 | `F8` · `Shift+F8` | Errore successivo · precedente |
 | `Alt+Shift+B` | Chi ha cambiato questa riga (Git blame) |
 | `Alt+Shift+D` | Confronta con l'ultimo commit (Git) |
+| `F2` · `Shift+F2` | Modifica con l'AI · chat con l'AI |
 
 ### Altro
 
@@ -907,6 +909,8 @@ recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
 current_function = on     # «dentro Classe::metodo» nella barra di stato
 menubar = on              # la barra dei menu in alto (F10 la apre anche se è spenta)
 terminal = kitty          # il terminale dell'icona e di «Apri con» (vuoto: lo sceglie xted)
+ai = claude -p            # il programma dell'AI (F2, Shift+F2), o il nome di un modello di [ai]
+ai_context = 2000         # righe del file mandate all'AI al massimo, intorno alla selezione
 git = on
 clipboard = on            # copie anche negli appunti di sistema (OSC 52)
 colors = auto             # auto | truecolor | 256 | 16 | none
@@ -1151,6 +1155,60 @@ down
 `type` è il testo scritto, `paste` un incolla (`\n`, `\t`, `\\`), `cmd` un comando per id;
 ogni altra riga è un tasto scritto come in `[keys]`.
 
+## AI
+
+xted non parla da solo con i servizi di AI: usa un programma che legge la richiesta su stdin e
+scrive la risposta su stdout, indicato con `ai =` nel file `config` dell'utente (mai da un
+`.xted` di progetto). Senza questa chiave i comandi dell'AI dicono come impostarla e non mandano
+nulla a nessuno. Chiavi, modello e connessione restano al programma:
+
+```
+ai = claude -p                      # Claude Code
+ai = llm -m claude-sonnet-4.5       # llm (https://llm.datasette.io)
+ai = ollama run qwen2.5-coder       # un modello locale con Ollama
+ai = ~/bin/mia-ai                   # uno script tuo, per esempio con curl
+```
+
+Per usare più modelli si danno loro un nome nella sezione `[ai]`; `ai =` dice quale è in uso:
+
+```
+ai = sonnet
+
+[ai]
+sonnet = claude -p --model sonnet
+opus   = claude -p --model opus
+locale = ollama run qwen2.5-coder
+```
+
+**«Modello AI…»** (menu AI) ne mostra l'elenco, con il segno su quello in uso: `Invio` lo
+sceglie, `Ins` ne aggiunge uno (nome e comando), `Ctrl+E` cambia il comando, `Canc` lo toglie.
+Ogni cambiamento è scritto subito nel `config` dell'utente; un comando scritto direttamente in
+`ai =` compare in cima all'elenco e, scegliendo un altro modello, diventa il modello `default`.
+Una richiesta già in corso finisce con il modello con cui è partita, e la barra di stato ne mostra
+il nome (`AI sonnet…`).
+
+La richiesta contiene il nome e il linguaggio del file, il file stesso (al più `ai_context`
+righe intorno alla parte, 2000 se manca la chiave) e la parte su cui si lavora: la selezione,
+oppure la funzione o il metodo in cui è il cursore. Viene scritta in un file temporaneo nella
+cartella di stato di xted e tolta alla fine. La risposta arriva mentre si continua a scrivere
+(la barra di stato mostra `AI…`).
+
+- **`F2` «Modifica con l'AI…»** chiede che cosa fare («aggiungi la gestione degli errori»,
+  «traduci i commenti in inglese»); `Su` e `Giù` richiamano le istruzioni già date. La proposta
+  compare in un pannello «[AI] proposta» come differenze (`-` le righe tolte, `+` quelle nuove):
+  `Invio` la applica, con un solo `Ctrl+Z` per tornare indietro, `Esc` la scarta (e ferma l'AI se
+  sta ancora rispondendo). Se nel frattempo il file è cambiato, la proposta non si applica.
+- **`Shift+F2` «Chat con l'AI»** apre sotto un pannello «[AI]» e chiede un messaggio; la
+  conversazione resta e accompagna i messaggi seguenti, insieme al file da cui la si è aperta.
+  Nel pannello, `Invio` su un blocco di codice della risposta lo inserisce nel file al cursore;
+  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude.
+- **«Spiega con l'AI»** manda alla chat la selezione o la funzione al cursore; **«Documenta con
+  l'AI»** propone i commenti di documentazione nello stile del linguaggio; **«Correggi l'errore con
+  l'AI»** usa l'ultimo errore raggiunto con `F8` nel pannello dell'output e il codice intorno.
+- **«Nuova chat con l'AI»** dimentica la conversazione, **«Ferma l'AI»** interrompe la risposta.
+
+Tutti i comandi sono nel menu **AI** e nella palette.
+
 ## Sviluppo
 
 Struttura dei sorgenti (`src/`):
@@ -1163,6 +1221,7 @@ Struttura dei sorgenti (`src/`):
 | `editor`, `edit`, `cursors`, `fold` | stato, ciclo degli eventi, comandi di modifica, multi-cursore |
 | `syntax`, `langs`, `theme` | evidenziazione, definizioni dei linguaggi, temi |
 | `macro`, `macrocmd` | macro da tastiera: dati e file `.macro`, registrazione e riproduzione |
+| `ai`, `aicmd` | AI con un programma esterno: richiesta, codice della risposta, differenze, pannelli, modelli |
 | `complete`, `symbols`, `stdsym`, `snippet`, `snipedit` | autosuggest, indice dei simboli, libreria standard compressa, snippet e i loro comandi |
 | `search`, `find` | ricerca e sostituzione (regex POSIX) |
 | `picker`, `fuzzy`, `files`, `commands`, `keymap` | liste filtrabili, ricerca fuzzy, comandi e scorciatoie |

@@ -39,6 +39,7 @@ void config_init(Config *c)
     c->colors = -1;
     c->glyphs = -1;
     c->keybar = -1;
+    c->ai_context = -1;
 }
 
 void config_free(Config *c)
@@ -53,7 +54,61 @@ void config_free(Config *c)
         free(c->keys[i].cmd);
     }
     free(c->keys);
+    for (i = 0; i < c->nai; i++) {
+        free(c->ai_models[i].name);
+        free(c->ai_models[i].cmd);
+    }
+    free(c->ai_models);
     memset(c, 0, sizeof *c);
+}
+
+static long ai_find(const Config *c, const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < c->nai; i++)
+        if (strcmp(c->ai_models[i].name, name) == 0)
+            return (long)i;
+    return -1;
+}
+
+long config_ai_model(const Config *c)
+{
+    if (!c->ai[0])
+        return c->nai > 0 ? 0 : -1;
+    return ai_find(c, c->ai);
+}
+
+const char *config_ai_cmd(const Config *c)
+{
+    long m = config_ai_model(c);
+
+    return m >= 0 ? c->ai_models[m].cmd : c->ai;
+}
+
+void config_ai_set(Config *c, const char *name, const char *cmd)
+{
+    long m = ai_find(c, name);
+
+    if (!cmd) {
+        if (m < 0)
+            return;
+        free(c->ai_models[m].name);
+        free(c->ai_models[m].cmd);
+        memmove(&c->ai_models[m], &c->ai_models[m + 1],
+                (c->nai - (size_t)m - 1) * sizeof *c->ai_models);
+        c->nai--;
+        return;
+    }
+    if (m >= 0) {
+        free(c->ai_models[m].cmd);
+        c->ai_models[m].cmd = xstrdup(cmd);
+        return;
+    }
+    c->ai_models = xrealloc(c->ai_models, (c->nai + 1) * sizeof *c->ai_models);
+    c->ai_models[c->nai].name = xstrdup(name);
+    c->ai_models[c->nai].cmd = xstrdup(cmd);
+    c->nai++;
 }
 
 static void complain(Config *c, int line, const char *fmt, ...) XTED_PRINTF(3, 4);
@@ -211,7 +266,7 @@ int config_parse(Config *c, const char *text, size_t n)
 {
     size_t pos = 0;
     int lineno = 0;
-    enum { TOP, LANG, KEYS } where = TOP;
+    enum { TOP, LANG, KEYS, AI } where = TOP;
     LangSection *sec = NULL;
 
     while (pos < n) {
@@ -250,6 +305,8 @@ int config_parse(Config *c, const char *text, size_t n)
             lower(key);
             if (!strcmp(key, "keys")) {
                 where = KEYS;
+            } else if (!strcmp(key, "ai")) {
+                where = AI;
             } else {
                 where = LANG;
                 sec = section(c, key);
@@ -266,6 +323,14 @@ int config_parse(Config *c, const char *text, size_t n)
         *eq = '\0';
         val = trim(eq + 1);
         key = trim(key);
+        if (where == AI) {
+            if (!*key || !*val)
+                complain(c, lineno, tr("missing command for «%s»"), key);
+            else
+                config_ai_set(c, key, val);
+            free(line);
+            continue;
+        }
         if (where == KEYS) {
             if (!*val) {
                 complain(c, lineno, tr("missing command for «%s»"), key);
@@ -304,6 +369,24 @@ int config_parse(Config *c, const char *text, size_t n)
                         r = -2;
                     else
                         snprintf(c->terminal, sizeof c->terminal, "%s", val);
+                    if (r != -2)
+                        r = 0;
+                } else if (!strcmp(key, "ai")) {
+                    /* the AI program: it reads the request on stdin, answers on stdout */
+                    if (strlen(val) >= sizeof c->ai)
+                        r = -2;
+                    else
+                        snprintf(c->ai, sizeof c->ai, "%s", val);
+                    if (r != -2)
+                        r = 0;
+                } else if (!strcmp(key, "ai_context")) {
+                    char *end;
+                    long v = strtol(lv, &end, 10);
+
+                    if (!*lv || *end || v < 10 || v > 1000000)
+                        r = -2;
+                    else
+                        c->ai_context = (int)v;
                     if (r != -2)
                         r = 0;
                 } else if (!strcmp(key, "language")) {

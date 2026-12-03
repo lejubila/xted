@@ -41,6 +41,7 @@
 #include "utf8.h"
 #include "wrap.h"
 #include "format.h"
+#include "ai.h"
 
 #ifndef _WIN32
 #include <poll.h>
@@ -2261,14 +2262,14 @@ static void test_menu(void)
     /* the bar: titles from the left, buttons on the right; Markdown only for a Markdown file */
     ed_load(&e, "one\ntwo\n");
     e.rows = 24;
-    e.cols = 100;
+    e.cols = 110;
     editor_relayout(&e);
     CHECK(e.menu_y == 0 && e.text_y == 1 && e.tab_y == -1);
     menu_bar_layout(&e, &b);
     CHECK(b.n == menu_count() - 1 && b.x0[0] == 1 && b.nb == MENU_BUTTONS);
     for (i = 1; i < b.n; i++)
         CHECK(b.x0[i] == b.x1[i - 1]);
-    CHECK(b.bx1[b.nb - 1] == 100 && b.bx0[0] > b.x1[b.n - 1]);
+    CHECK(b.bx1[b.nb - 1] == 110 && b.bx0[0] > b.x1[b.n - 1]);
     wide = b.n;
     e.cols = 60;
     menu_bar_layout(&e, &b);
@@ -5207,6 +5208,271 @@ static void mtype(Editor *e, const char *s)
 
 /* Keyboard macros: recorded, played, again and again, on each line, as one undo step; the text
  * of a .macro file. */
+#ifndef _WIN32
+static void wait_ai(Editor *e)
+{
+    int i;
+
+    for (i = 0; i < 500 && e->ai.on; i++) {
+        ai_pump(e);
+        if (e->ai.on)
+            msleep(10);
+    }
+}
+#endif
+
+static int has(const SBuf *b, const char *s)
+{
+    size_t n = strlen(s), i;
+
+    for (i = 0; i + n <= b->len; i++)
+        if (memcmp(b->p + i, s, n) == 0)
+            return 1;
+    return 0;
+}
+
+/* Plays the keys of a macro file on e. */
+static void play_src(Editor *e, const char *src)
+{
+    size_t line;
+    char err[200];
+
+    CHECK(macro_parse(&e->mlast, src, strlen(src), &line, err, sizeof err) == 0);
+    editor_macro_play_times(e, 1);
+}
+
+/* The AI models of [ai]: which command is in use; the list adds, chooses (the command of "ai ="
+ * becomes a model), changes and removes, writing the user's configuration. */
+static void test_ai_models(void)
+{
+    Config c;
+    Editor e;
+    char dir[64], path[128], *t;
+    const char *src = "ai = local\n[ai]\nsonnet = claude -p\nLocal Big = ollama run q\n"
+                      "local = llm\n[c]\ntab_width = 3\n";
+    size_t n;
+
+    config_init(&c);
+    CHECK(config_parse(&c, src, strlen(src)) == 0);
+    CHECK(c.nai == 3 && c.nlang == 1 && strcmp(c.ai_models[1].name, "Local Big") == 0);
+    CHECK(config_ai_model(&c) == 2 && strcmp(config_ai_cmd(&c), "llm") == 0);
+    snprintf(c.ai, sizeof c.ai, "claude -p --model opus");      /* a command of its own */
+    CHECK(config_ai_model(&c) == -1 && strcmp(config_ai_cmd(&c), "claude -p --model opus") == 0);
+    c.ai[0] = '\0';                                             /* not set: the first model */
+    CHECK(config_ai_model(&c) == 0 && strcmp(config_ai_cmd(&c), "claude -p") == 0);
+    config_ai_set(&c, "sonnet", NULL);
+    config_ai_set(&c, "local", "llm -m x");
+    CHECK(c.nai == 2 && strcmp(config_ai_cmd(&c), "ollama run q") == 0 &&
+          strcmp(c.ai_models[1].cmd, "llm -m x") == 0);
+    config_free(&c);
+    config_init(&c);
+    CHECK(config_parse(&c, "[ai]\nbad\nx =\n", 13) == 2 && c.nai == 0);
+    config_free(&c);
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "config", "# mine\nai = claude -p\n");
+    snprintf(path, sizeof path, "%s/config", dir);
+    editor_init(&e);
+    e.cfgdir = xstrdup(dir);
+    e.rows = 30;
+    e.cols = 110;
+    config_load(&e.cfg, dir);
+    editor_cmd_ai_model(&e);
+    CHECK(e.picker.on && e.picker_kind == PK_AIMODELS && e.picker.nitems == 1 &&
+          strstr(e.picker.items[0], "claude -p"));
+    picker_close(&e.picker);
+    /* a new model: the command of "ai =" stays in use */
+    play_src(&e, "cmd ai_model\nins\ntype fast\nenter\ntype llm -m fast\nenter\n");
+    CHECK(e.picker.on && e.picker_kind == PK_AIMODELS && e.picker.nitems == 2 &&
+          strstr(e.picker.items[1], "fast\x1fllm -m fast") && strcmp(e.cfg.ai, "claude -p") == 0);
+    /* chosen (it is highlighted): the old command is kept as "default" */
+    CHECK(picker_chosen(&e.picker) == 1);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.picker.on && strcmp(e.cfg.ai, "fast") == 0 && strstr(e.msg, "fast"));
+    t = read_file(path, &n);
+    CHECK(t && strstr(t, "# mine\n") && strstr(t, "ai = fast\n") && strstr(t, "[ai]\n") &&
+          strstr(t, "fast = llm -m fast\n") && strstr(t, "default = claude -p\n"));
+    free(t);
+    config_init(&c);
+    CHECK(config_load(&c, dir) == 1 && c.nerrors == 0 &&
+          strcmp(config_ai_cmd(&c), "llm -m fast") == 0 && c.nai == 2);
+    config_free(&c);
+    /* the command changed */
+    play_src(&e, "cmd ai_model\nctrl+e\ntype  -q\nenter\n");
+    CHECK(e.picker.on && strcmp(config_ai_cmd(&e.cfg), "llm -m fast -q") == 0);
+    /* removed: the one in use, then the next one is */
+    play_src(&e, "del\ntype y\n");
+    CHECK(e.cfg.nai == 1 && strcmp(e.cfg.ai, "default") == 0 && e.picker.on);
+    play_src(&e, "del\ntype y\n");
+    CHECK(e.cfg.nai == 0 && !e.cfg.ai[0] && !e.picker.on);
+    t = read_file(path, &n);
+    CHECK(t && !strstr(t, "fast") && !strstr(t, "default =") && strstr(t, "ai = \n"));
+    free(t);
+    editor_free(&e);
+}
+
+static void test_ai(void)
+{
+    Editor e;
+    SBuf o = SBUF_INIT;
+    AiReq r;
+    char *c, text[1200];
+    size_t n, y0, y1, i, len = 0;
+    const char *ans = "Here:\n```py\nx = 1\n```\nbye";
+
+    /* the code of an answer: its first block, also one still open, or the whole text */
+    c = ai_code(ans, strlen(ans), &n);
+    CHECK(n == 6 && strcmp(c, "x = 1\n") == 0);
+    free(c);
+    c = ai_code("\n\nplain text \n\n", 15, &n);
+    CHECK(strcmp(c, "plain text") == 0 && n == 10);
+    free(c);
+    c = ai_code("```\nopen", 8, &n);
+    CHECK(strcmp(c, "open\n") == 0);
+    free(c);
+
+    /* the differences of the lines */
+    ai_diff("a\nb\nc\n", 6, "a\nB\nc\nd\n", 8, &o);
+    CHECK(o.len == 15 && memcmp(o.p, " a\n-b\n+B\n c\n+d\n", 15) == 0);
+    o.len = 0;
+    ai_diff("", 0, "x", 1, &o);
+    CHECK(o.len == 3 && memcmp(o.p, "+x\n", 3) == 0);
+    o.len = 0;
+
+    /* the prompt: the lines of the file around the part */
+    for (i = 0; i < 100; i++)
+        len += (size_t)snprintf(text + len, sizeof text - len, "l%zu\n", i + 1);
+    memset(&r, 0, sizeof r);
+    r.instr = "do it";
+    r.name = "a.c";
+    r.lang = "C";
+    r.text = text;
+    r.n = len;
+    r.part = "l51\nl52\n";
+    r.pn = 8;
+    r.y0 = 50;
+    r.y1 = 51;
+    r.ctx = 10;
+    ai_prompt(&r, &o);
+    CHECK(has(&o, "Instruction: do it\n") && has(&o, "File: a.c (C)\n") &&
+          has(&o, "=== FILE (lines 46-55 of 100) ===\nl46\n") && !has(&o, "\nl45\n") &&
+          has(&o, "\nl55\n=== END FILE ===") && has(&o, "=== PART (lines 51-52) ===\nl51\nl52\n"
+                                                         "=== END PART ===\n"));
+    o.len = 0;
+    r.conv = "User: hi\n\nAssistant: yo\n\n";
+    r.instr = "more";
+    r.ui = "Italiano";
+    r.part = NULL;
+    ai_prompt(&r, &o);
+    CHECK(has(&o, "Answer in this language: Italiano.") && !has(&o, "Instruction:") &&
+          has(&o, "=== CONVERSATION ===\nUser: hi\n\nAssistant: yo\n\nUser: more\n"
+                  "=== END CONVERSATION ===\n"));
+    sbuf_free(&o);
+
+    /* the code block around a line */
+    ed_load(&e, "a\n```c\nx\ny\n```\nb");
+    CHECK(ai_block_at(e.buf, 2, &y0, &y1) && y0 == 2 && y1 == 4);
+    CHECK(ai_block_at(e.buf, 1, &y0, &y1) && y0 == 2 && y1 == 4);
+    CHECK(!ai_block_at(e.buf, 0, &y0, &y1) && !ai_block_at(e.buf, 5, &y0, &y1));
+    editor_free(&e);
+
+#ifndef _WIN32
+    {
+        char dir[] = "/tmp/xted_ai_XXXXXX", path[300];
+        const char *orig = "int f(void)\n{\n    return 0;\n}\nint g;\n";
+        Doc *src, *prop;
+        Win *w[8];
+        Key k;
+        FILE *f;
+        char *t, *old_state;
+
+        CHECK(mkdtemp(dir) != NULL);
+        snprintf(path, sizeof path, "%s/fake.sh", dir);
+        f = fopen(path, "w");
+        fputs("in=$(cat)\n"
+              "case \"$in\" in\n"
+              "*'=== CONVERSATION'*) printf 'reply\\n```\\ncode();\\n```\\n' ;;\n"
+              "*) echo 'Here it is:'; echo '```c'\n"
+              "   printf '%s\\n' \"$in\" | sed -n '/^=== PART/,/^=== END PART/p' | sed '1d;$d' |"
+              " tr a-z A-Z\n"
+              "   echo '```' ;;\n"
+              "esac\n", f);
+        fclose(f);
+        old_state = getenv("XDG_STATE_HOME") ? xstrdup(getenv("XDG_STATE_HOME")) : NULL;
+        setenv("XDG_STATE_HOME", dir, 1);
+
+        /* not set: nothing is asked */
+        ed_load(&e, orig);
+        editor_ai_change(&e, "upper", "upper");
+        CHECK(!e.ai.on && !e.ai.prop);
+
+        /* the definition at the cursor, changed in a pane of differences */
+        snprintf(e.cfg.ai, sizeof e.cfg.ai, "sh %s", path);
+        e.doc->syn = lang("C");
+        src = e.doc;
+        e.cy = 2;
+        editor_ai_change(&e, "upper", "upper");
+        CHECK(e.ai.on && e.ai.prop && e.doc == e.ai.prop && e.ai.y0 == 0 && e.ai.y1 == 4 &&
+              e.ai.x1 == 0);
+        wait_ai(&e);
+        CHECK(!e.ai.on && e.ai.neu && strcmp(e.ai.neu, "INT F(VOID)\n{\n    RETURN 0;\n}\n") == 0);
+        CHECK(buf_is(&e.ai.prop->buf, "@@ upper @@\n-int f(void)\n+INT F(VOID)\n {\n"
+                                      "-    return 0;\n+    RETURN 0;\n }"));
+        k.code = KEY_ENTER;
+        k.mods = 0;
+        CHECK(ai_key(&e, k) && !e.ai.prop && e.doc == src);
+        CHECK(buf_is(e.buf, "INT F(VOID)\n{\n    RETURN 0;\n}\nint g;\n") && e.sel_on &&
+              e.cy == 4 && e.cx == 0);
+        edit_undo(&e);
+        CHECK(buf_is(e.buf, orig));
+
+        /* the selection; the file changed meanwhile: not applied; Esc discards it */
+        ed_sel(&e, 4, 0, 4, 6);
+        editor_ai_change(&e, "upper", "upper");
+        wait_ai(&e);
+        CHECK(e.ai.neu && strcmp(e.ai.neu, "INT G;") == 0);
+        y0 = 0;
+        y1 = 0;
+        buf_insert_text(&src->buf, &y0, &y1, "x", 1);
+        CHECK(!editor_ai_apply(&e) && e.ai.prop);
+        k.code = KEY_ESC;
+        prop = e.ai.prop;
+        CHECK(e.doc == prop && ai_key(&e, k) && !e.ai.prop && e.doc == src);
+
+        /* the chat: the answer, and Enter on its code puts it in the file */
+        e.sel_on = 0;
+        e.cy = 0;
+        e.cx = 0;
+        editor_ai_send(&e, "hi");
+        CHECK(e.ai.on && e.ai.chat && e.ai.chatdoc && e.doc == src);
+        wait_ai(&e);
+        CHECK(buf_is(&e.ai.chatdoc->buf, "> hi\n\nreply\n```\ncode();\n```\n"));
+        CHECK(has(&e.ai.conv, "User: hi\n\nAssistant: reply\n"));
+        n = layout_wins(&e.layout, w, 8);
+        for (i = 0; i < n; i++)
+            if (w[i]->doc == e.ai.chatdoc)
+                editor_focus(&e, w[i]);
+        CHECK(e.doc == e.ai.chatdoc);
+        e.cy = 4;
+        k.code = KEY_ENTER;
+        CHECK(ai_key(&e, k) && e.doc == src);
+        t = buf_get_range(e.buf, 0, 0, 1, 0, &n);
+        CHECK(n == 8 && memcmp(t, "code();\n", 8) == 0);
+        free(t);
+        editor_cmd_ai_new_chat(&e);
+        CHECK(e.ai.conv.len == 0 && buf_is(&e.ai.chatdoc->buf, ""));
+        editor_free(&e);
+        if (old_state)
+            setenv("XDG_STATE_HOME", old_state, 1);
+        else
+            unsetenv("XDG_STATE_HOME");
+        free(old_state);
+        snprintf(path, sizeof path, "rm -rf '%s'", dir);
+        CHECK(system(path) == 0);
+    }
+#endif
+}
+
 static void test_macros(void)
 {
     Editor e;
@@ -9741,6 +10007,8 @@ int main(void)
     test_keymap();
     test_keys_edit();
     test_macros();
+    test_ai();
+    test_ai_models();
     test_config();
     test_config_apply();
     test_user_themes_syntax();

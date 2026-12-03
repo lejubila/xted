@@ -48,6 +48,11 @@ static const char *const m_macro[] = {
     "macro_record", "macro_play", "macro_repeat", "macro_lines", "-", "macro_save", "macro_list",
     NULL
 };
+static const char *const m_ai[] = {
+    "ai_ask", "ai_chat", "-", "ai_explain", "ai_document", "ai_fix", "-", "ai_new_chat", "ai_stop",
+    "-", "ai_model",
+    NULL
+};
 static const char *const m_md[] = {
     "md_preview", "-", "md_bold", "md_italic", "md_code", "md_link", "md_list", "-", "md_h1",
     "md_h2", "md_h3", "md_h4", "md_h5", "md_h6", "md_h0", NULL
@@ -61,7 +66,7 @@ static const char *const m_options[] = {
 };
 static const char *const m_help[] = { "help", "about", NULL };
 
-enum { M_MARKDOWN = 7 };                /* shown only for a Markdown document */
+enum { M_MARKDOWN = 8 };                /* shown only for a Markdown document */
 
 static const struct {
     const char *title;
@@ -74,6 +79,7 @@ static const struct {
     { N_("View"), m_view },
     { N_("Tools"), m_tools },
     { N_("Macro"), m_macro },
+    { N_("AI"), m_ai },
     { N_("Markdown"), m_md },
     { N_("Options"), m_options },
     { N_("Help"), m_help },

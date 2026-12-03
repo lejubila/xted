@@ -346,6 +346,7 @@ void editor_free(Editor *e)
     complete_free(&e->comp);
     cur_clear(e);
     run_kill(e);
+    ai_free(e);
     keymap_free(&e->km);
     macro_free(&e->mrec);
     macro_free(&e->mlast);
@@ -972,7 +973,7 @@ static int next_key(Editor *e, Key *k)
             }
             prepare_frame(e);
             render_frame(e->render, e);
-            term_watch(run_fd(e));
+            term_watch(run_fd(e) >= 0 ? run_fd(e) : ai_fd(e));
             /* the walk of the project for Ctrl+P ends with the list */
             if (e->fscan && (!e->picker.on || e->picker_kind != PK_FILES))
                 files_scan_stop(e);
@@ -981,6 +982,8 @@ static int next_key(Editor *e, Key *k)
                 timeout = COMPLETE_IDLE_MS;
             if (run_timeout(e) >= 0 && (timeout < 0 || run_timeout(e) < timeout))
                 timeout = run_timeout(e);
+            if (ai_timeout(e) >= 0 && (timeout < 0 || ai_timeout(e) < timeout))
+                timeout = ai_timeout(e);
             /* the buffers with no file, and the copies of the files changed: written a little
              * after they change */
             if (e->unsaved_owner || rec_pending(e)) {
@@ -998,6 +1001,8 @@ static int next_key(Editor *e, Key *k)
                 resize(e);
             if ((ev & TERM_EV_FD) || (!ev && run_timeout(e) >= 0))
                 run_pump(e);
+            if (e->ai.on && !(ev & TERM_EV_KEY))
+                ai_pump(e);
             if (!ev && e->fscan)
                 files_scan_pump(e);
             if (!ev && e->comp.scanning)
@@ -1079,6 +1084,7 @@ static int ask(Editor *e, const char *question, const char *keys)
 static size_t prompt(Editor *e, const char *label, const char *init, char *out, size_t outsz)
 {
     int ok = 0;
+    size_t hi = e->prompt_nhist;        /* the entry of the history shown: none */
 
     e->prompt_on = 1;
     snprintf(e->prompt_label, sizeof e->prompt_label, "%s", label);
@@ -1097,6 +1103,14 @@ static size_t prompt(Editor *e, const char *label, const char *init, char *out, 
             }
         } else if (k.code == KEY_ESC) {
             break;
+        } else if ((k.code == KEY_UP || k.code == KEY_DOWN) && e->prompt_hist && !k.mods) {
+            if (k.code == KEY_UP && hi > 0)
+                hi--;
+            else if (k.code == KEY_DOWN && hi < e->prompt_nhist)
+                hi++;
+            snprintf(e->prompt_text, sizeof e->prompt_text, "%s",
+                     hi < e->prompt_nhist ? e->prompt_hist[hi] : "");
+            e->prompt_len = strlen(e->prompt_text);
         } else if (k.code == KEY_BACKSPACE || k.code == 8) {
             if (e->prompt_len) {
                 e->prompt_len = utf8_prev(e->prompt_text, e->prompt_len);
@@ -2129,6 +2143,7 @@ static void remove_doc(Editor *e, Doc *d)
             w[k]->view = repl->last;
         }
     run_doc_removed(e, d);
+    ai_doc_removed(e, d);
     rec_detach(d, 1);                       /* saved, or its changes discarded */
     doc_free(d);
     load_win(e, e->layout.active);
@@ -2712,7 +2727,7 @@ static void handle_picker(Editor *e, Key k)
 
     if ((e->picker_kind == PK_KEYS || e->picker_kind == PK_KEYDEL) && editor_keys_list_key(e, k))
         return;
-    if (editor_macro_list_key(e, k))
+    if (editor_macro_list_key(e, k) || editor_ai_models_key(e, k))
         return;
     if (k.code == KEY_ESC || k.code == CTRL('p') || k.code == CTRL('e') ||
         k.code == CTRL('q')) {
@@ -3138,6 +3153,7 @@ static int build_layout(Editor *e, const PNode *n, Doc *const *opened, size_t no
 void editor_save_session(Editor *e)
 {
     run_shutdown(e);
+    ai_shutdown(e);
     Session s;
     char *file = session_file();
     size_t i;
@@ -4301,6 +4317,8 @@ static void handle_key_now(Editor *e, Key k)
     if (e->sidebar_on && e->sidebar_focus && handle_tree(e, k))
         return;
     if (e->doc->diff_src && k.code == KEY_ENTER && !k.mods && editor_diff_enter(e))
+        return;
+    if (ai_key(e, k))
         return;
     if (e->doc == e->run.out && !(k.mods & (MOD_ALT | MOD_CTRL))) {
         if (k.code == KEY_ENTER && run_enter(e))
