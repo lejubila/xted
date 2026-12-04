@@ -304,6 +304,8 @@ change proposed in an \(lq[AI] proposal\(rq pane of differences: Enter applies i
 takes it back), Esc discards it; Up and Down in the prompt bring back the instructions given.
 Shift+F2 opens the \(lq[AI]\(rq chat pane and asks a message; there Enter on a code block puts
 it in the file at its cursor, elsewhere it asks a new message.
+F4, with the chat open, moves it beside the text or back below it, keeping all it holds (key
+.BR ai_chat ).
 The AI menu also has \(lqExplain with the AI\(rq, \(lqDocument with the AI\(rq, \(lqFix the
 error with the AI\(rq (the error reached with F8), \(lqNew AI chat\(rq, \(lqStop the AI\(rq and
 \(lqAI model...\(rq, which chooses among the models of the
@@ -632,6 +634,10 @@ section, whose lines are
 .BR "opus = claude \-p \-\-model opus" );
 \(lqAI model...\(rq in the AI menu lists them: Enter uses one, Ins adds one, Ctrl+E changes
 its command, Del removes it, and the user's file is written at once.
+.TP
+.B ai_chat
+.BR below " (default) or " side :
+where the chat pane opens; on a pane narrower than 81 columns it goes below anyway.
 .TP
 .B ai_context
 The lines of the file sent with a request at most, around the part it is about (default 2000).

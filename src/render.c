@@ -1363,6 +1363,7 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         if (e->ai.on)
             n = hint_key(h, n, max, KEY_ESC, N_("stop"));
         n = hint_add(h, n, max, "ai_new_chat", N_("new chat"));
+        n = hint_add(h, n, max, "ai_chat_side", e->cfg.ai_side == 1 ? N_("below") : N_("beside"));
         return hint_add(h, n, max, "ai_chat", N_("close"));
     }
     if (e->sidebar_on && e->sidebar_focus) {

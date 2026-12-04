@@ -51,6 +51,7 @@ typedef struct {
     char terminal[256];         /* "terminal =": the emulator of xted --desktop, "" when not set */
     char ai[512];               /* "ai =": a model of [ai] or the command itself, "" for none */
     int ai_context;             /* "ai_context =": lines of the file sent at most, -1 not set */
+    int ai_side;                /* "ai_chat =": 1 the chat beside the text, 0 below, -1 not set */
     int clipboard;              /* copies also go to the system clipboard (OSC 52) */
     int git;                    /* Git indicators in the margin */
     int mouse;                  /* the terminal reports clicks and the wheel */

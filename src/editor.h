@@ -54,7 +54,8 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
        PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
-       PEND_SCOPE = 1024, PEND_MENUBAR = 2048, PEND_RECOVER = 4096 };
+       PEND_SCOPE = 1024, PEND_MENUBAR = 2048, PEND_RECOVER = 4096,
+       PEND_AICHAT = 8192 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -490,6 +491,8 @@ void editor_cmd_ai_stop(Editor *e);
 /* The list of the AI models ([ai] of the configuration): Enter uses one, Ins adds, Ctrl+E changes
  * the command, Del removes; the key of the list (1 if used). */
 void editor_cmd_ai_model(Editor *e);
+void editor_cmd_ai_chat_side(Editor *e);
+int editor_ai_chat_shown(const Editor *e);   /* a pane shows the AI chat */
 int editor_ai_models_key(Editor *e, Key k);
 /* A change asked with instr (shown as title), as F2 does after its prompt. */
 void editor_ai_change(Editor *e, const char *instr, const char *title);

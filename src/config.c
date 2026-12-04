@@ -40,6 +40,7 @@ void config_init(Config *c)
     c->glyphs = -1;
     c->keybar = -1;
     c->ai_context = -1;
+    c->ai_side = -1;
 }
 
 void config_free(Config *c)
@@ -377,6 +378,15 @@ int config_parse(Config *c, const char *text, size_t n)
                         r = -2;
                     else
                         snprintf(c->ai, sizeof c->ai, "%s", val);
+                    if (r != -2)
+                        r = 0;
+                } else if (!strcmp(key, "ai_chat")) {
+                    if (!strcmp(lv, "side"))
+                        c->ai_side = 1;
+                    else if (!strcmp(lv, "below"))
+                        c->ai_side = 0;
+                    else
+                        r = -2;
                     if (r != -2)
                         r = 0;
                 } else if (!strcmp(key, "ai_context")) {

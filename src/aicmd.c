@@ -49,7 +49,7 @@ static char *doc_all(const Doc *d, size_t *n)
 
 /* ---- panes ------------------------------------------------------------------ */
 
-static Win *win_of(Editor *e, const Doc *d)
+static Win *win_of(const Editor *e, const Doc *d)
 {
     Win *w[64];
     size_t n = layout_wins(&e->layout, w, 64), i;
@@ -76,8 +76,9 @@ static Doc *new_doc(Editor *e, const char *title, const char *lang)
     return d;
 }
 
-/* Shows d in a pane below the active one, if no pane shows it; focus moves the keys there. */
-static void show(Editor *e, Doc *d, int focus)
+/* Shows d in a pane below the active one (beside it with side), if no pane shows it; focus
+ * moves the keys there. */
+static void show(Editor *e, Doc *d, int focus, int side)
 {
     Win *w = win_of(e, d), *prev = e->layout.active;
 
@@ -86,7 +87,7 @@ static void show(Editor *e, Doc *d, int focus)
             editor_focus(e, w);
         return;
     }
-    if (editor_split_at(e, 0, 55) < 0) {
+    if (editor_split_at(e, side, side ? 60 : 55) < 0) {
         if (focus)
             editor_activate(e, d);      /* no room: in this pane */
         return;
@@ -529,7 +530,7 @@ static void change(Editor *e, const char *instr, const char *title, size_t aroun
     sbuf_addf(&h, "@@ %s @@\n", a->title);
     put(e, a->prop, h.p, h.len, 0);
     sbuf_free(&h);
-    show(e, a->prop, 1);
+    show(e, a->prop, 1, 0);
 }
 
 void editor_ai_change(Editor *e, const char *instr, const char *title)
@@ -634,6 +635,49 @@ static void proposal_done(Editor *e, int code)
 
 /* ---- the chat --------------------------------------------------------------- */
 
+/* The chat goes beside the text when ai_chat = side and the pane leaves both 40 columns. */
+static int chat_side(const Editor *e)
+{
+    return e->cfg.ai_side == 1 && e->layout.active && e->layout.active->w >= 81;
+}
+
+int editor_ai_chat_shown(const Editor *e)
+{
+    return e->ai.chatdoc && win_of(e, e->ai.chatdoc);
+}
+
+/* Moves the open chat beside the text or below it: the pane is made again on the other side,
+ * with the chat's cursor and scrolling, and the focus where it was. */
+void editor_cmd_ai_chat_side(Editor *e)
+{
+    Ai *a = &e->ai;
+    Win *w = a->chatdoc ? win_of(e, a->chatdoc) : NULL, *prev = e->layout.active, *nw;
+    int in_chat = prev->doc == a->chatdoc;    /* else prev is not closed below */
+    View v;
+
+    if (!w) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Open the AI chat first (Shift+F2)"));
+        return;
+    }
+    editor_store_view(e);
+    v = w->view;
+    e->cfg.ai_side = e->cfg.ai_side == 1 ? 0 : 1;
+    e->pend |= PEND_AICHAT;
+    hide(e, a->chatdoc);
+    show(e, a->chatdoc, 1, chat_side(e));
+    nw = win_of(e, a->chatdoc);
+    if (nw) {
+        nw->view = v;
+        if (nw == e->layout.active)
+            editor_reload_view(e);
+    }
+    if (!in_chat)
+        editor_focus(e, prev);
+    editor_relayout(e);
+    editor_set_msg(e, MSG_TTL_MS, "%s", e->cfg.ai_side == 1 ? tr("AI chat beside the text")
+                                                             : tr("AI chat below the text"));
+}
+
 static Doc *chat_doc(Editor *e)
 {
     if (!e->ai.chatdoc)
@@ -675,7 +719,7 @@ static void send(Editor *e, const char *msg, int scope)
     free(text);
     free(part);
     c = chat_doc(e);
-    show(e, c, 0);
+    show(e, c, 0, chat_side(e));
     if (start(e, &p, 1) < 0) {
         sbuf_free(&p);
         return;
@@ -930,7 +974,7 @@ void editor_cmd_ai_chat(Editor *e)
         return;
     if (!is_ai_doc(e, e->doc) && e->doc != e->run.out)
         a->ctx = e->doc;
-    show(e, chat_doc(e), 0);
+    show(e, chat_doc(e), 0, chat_side(e));
     if (ask_text(e, tr("Message to the AI: "), NULL, msg, sizeof msg) > 0)
         send(e, msg, 0);
 }

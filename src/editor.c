@@ -5703,7 +5703,7 @@ typedef struct {
 } OtherLang;
 
 typedef struct {
-    CfgPair lp[6], gp[13];          /* gp: one for each PEND_* */
+    CfgPair lp[6], gp[14];          /* gp: one for each PEND_* */
     char val[6][16];
     size_t nl, ng;
     unsigned mask;
@@ -5797,6 +5797,10 @@ static void pending_get(const Editor *e, Pending *p)
     if (e->pend & PEND_MENUBAR) {
         p->gp[p->ng].key = "menubar";
         p->gp[p->ng++].value = e->cfg.menubar ? "on" : "off";
+    }
+    if (e->pend & PEND_AICHAT) {
+        p->gp[p->ng].key = "ai_chat";
+        p->gp[p->ng++].value = e->cfg.ai_side == 1 ? "side" : "below";
     }
     if (e->pend & PEND_RECOVER) {
         p->gp[p->ng].key = "recover";

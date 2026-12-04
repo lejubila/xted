@@ -144,6 +144,8 @@ const Command commands[] = {
     { "ai_new_chat", N_("New AI chat"), "", editor_cmd_ai_new_chat, 0, 0, G_AI, ST_NONE },
     { "ai_stop", N_("Stop the AI"), "", editor_cmd_ai_stop, 0, 0, G_AI, ST_NONE },
     { "ai_model", N_("AI model…"), "", editor_cmd_ai_model, 0, 0, G_AI, ST_NONE },
+    { "ai_chat_side", N_("AI chat beside the text"), "f4", editor_cmd_ai_chat_side, 0, 0, G_AI,
+      ST_AISIDE },
     { "help", N_("Help"), "f1", editor_cmd_help, 0, 0, G_OTHER, ST_NONE },
     { "about", N_("About xted"), "", editor_cmd_about, 0, 0, G_OTHER, ST_NONE },
     { "json_check", N_("Check JSON"), "", editor_cmd_json_check, 0, 0, G_OTHER, ST_NONE },
@@ -241,6 +243,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_WRAP: on = e->doc->wrap; break;
     case ST_MENUBAR: on = e->cfg.menubar != 0; break;
     case ST_RECOVER: on = e->cfg.recover != 0; break;
+    case ST_AISIDE: on = e->cfg.ai_side == 1; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;
     case ST_SP2: on = e->doc->expand_tab && e->doc->indent_w == 2; break;

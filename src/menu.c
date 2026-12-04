@@ -50,7 +50,7 @@ static const char *const m_macro[] = {
 };
 static const char *const m_ai[] = {
     "ai_ask", "ai_chat", "-", "ai_explain", "ai_document", "ai_fix", "-", "ai_new_chat", "ai_stop",
-    "-", "ai_model",
+    "-", "ai_model", "ai_chat_side",
     NULL
 };
 static const char *const m_md[] = {
@@ -256,6 +256,8 @@ int menu_enabled(const Editor *e, int cmd)
     if (cmd < 0)
         return 0;
     id = commands[cmd].id;
+    if (strcmp(id, "ai_chat_side") == 0)
+        return editor_ai_chat_shown(e);
     if (strcmp(id, "undo") == 0)
         return u->cur > 0 || (u->open && u->has_group);
     if (strcmp(id, "redo") == 0)

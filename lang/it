@@ -745,6 +745,11 @@ discard	scarta
 message, or code into the file	messaggio, o codice nel file
 new chat	nuova chat
 AI model…	Modello AI…
+AI chat beside the text	Chat dell'AI di lato al testo
+AI chat below the text	Chat dell'AI sotto il testo
+Open the AI chat first (Shift+F2)	Apri prima la chat dell'AI (Shift+F2)
+beside	di lato
+below	sotto
 AI model	Modello AI
 AI model: %s	Modello AI: %s
 A command cannot hold «#» (it starts a comment)	Un comando non può contenere «#» (inizia un commento)

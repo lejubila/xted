@@ -5501,6 +5501,41 @@ static void test_ai(void)
         t = buf_get_range(e.buf, 0, 0, 1, 0, &n);
         CHECK(n == 8 && memcmp(t, "code();\n", 8) == 0);
         free(t);
+        /* F4 moves the open chat beside the text and back below: text, cursor and focus stay */
+        {
+            Win *cw = NULL, *sw = NULL;
+            size_t conv = e.ai.conv.len;
+
+            e.cols = 120;
+            editor_relayout(&e);
+            n = layout_wins(&e.layout, w, 8);
+            for (i = 0; i < n; i++)
+                if (w[i]->doc == e.ai.chatdoc)
+                    w[i]->view.cy = 3;
+            CHECK(menu_enabled(&e, command_by_id("ai_chat_side")));
+            editor_cmd_ai_chat_side(&e);
+            CHECK(e.cfg.ai_side == 1 && (e.pend & PEND_AICHAT) && e.doc == src);
+            n = layout_wins(&e.layout, w, 8);
+            for (i = 0; i < n; i++) {
+                if (w[i]->doc == e.ai.chatdoc)
+                    cw = w[i];
+                else if (w[i]->doc == src)
+                    sw = w[i];
+            }
+            CHECK(n == 2 && cw && sw && cw->x > sw->x && cw->y == sw->y && cw->view.cy == 3);
+            CHECK(e.ai.conv.len == conv && buf_is(&e.ai.chatdoc->buf,
+                                                  "> hi\n\nreply\n```\ncode();\n```\n"));
+            editor_focus(&e, cw);
+            editor_cmd_ai_chat_side(&e);
+            CHECK(e.cfg.ai_side == 0 && e.doc == e.ai.chatdoc && e.cy == 3);
+            cw = e.layout.active;
+            n = layout_wins(&e.layout, w, 8);
+            CHECK(n == 2 && w[0]->doc == src && w[1] == cw && cw->y > w[0]->y && cw->x == w[0]->x);
+            editor_cmd_ai_chat(&e);         /* from the chat: closes it */
+            CHECK(!menu_enabled(&e, command_by_id("ai_chat_side")));
+            editor_cmd_ai_chat_side(&e);
+            CHECK(e.cfg.ai_side == 0);
+        }
         editor_cmd_ai_new_chat(&e);
         CHECK(e.ai.conv.len == 0 && buf_is(&e.ai.chatdoc->buf, ""));
         editor_free(&e);

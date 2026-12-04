@@ -789,6 +789,7 @@ annulla, `Invio` conferma.
 | `Alt+Shift+B` | Chi ha cambiato questa riga (Git blame) |
 | `Alt+Shift+D` | Confronta con l'ultimo commit (Git) |
 | `F2` · `Shift+F2` | Modifica con l'AI · chat con l'AI |
+| `F4` | Chat dell'AI di lato o sotto (con la chat aperta) |
 
 ### Altro
 
@@ -911,6 +912,7 @@ menubar = on              # la barra dei menu in alto (F10 la apre anche se è s
 terminal = kitty          # il terminale dell'icona e di «Apri con» (vuoto: lo sceglie xted)
 ai = claude -p            # il programma dell'AI (F2, Shift+F2), o il nome di un modello di [ai]
 ai_context = 2000         # righe del file mandate all'AI al massimo, intorno alla selezione
+ai_chat = below           # la chat dell'AI sotto il testo (below) o di lato (side, F4)
 git = on
 clipboard = on            # copie anche negli appunti di sistema (OSC 52)
 colors = auto             # auto | truecolor | 256 | 16 | none
@@ -1207,7 +1209,9 @@ cartella di stato di xted e tolta alla fine. La risposta arriva mentre si contin
 - **`Shift+F2` «Chat con l'AI»** apre sotto un pannello «[AI]» e chiede un messaggio; la
   conversazione resta e accompagna i messaggi seguenti, insieme al file da cui la si è aperta.
   Nel pannello, `Invio` su un blocco di codice della risposta lo inserisce nel file al cursore;
-  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude.
+  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude. Con la chat aperta,
+  **`F4`** la sposta di lato al testo o di nuovo sotto, con tutto ciò che contiene; la scelta
+  si conserva con «Salva le impostazioni…» (`ai_chat = side`).
 - **«Spiega con l'AI»** manda alla chat la selezione o la funzione al cursore; **«Documenta con
   l'AI»** propone i commenti di documentazione nello stile del linguaggio; **«Correggi l'errore con
   l'AI»** usa l'ultimo errore raggiunto con `F8` nel pannello dell'output e il codice intorno.

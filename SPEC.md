@@ -205,7 +205,8 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
     («[AI] proposta»: Invio applica in un solo annullamento, Esc scarta); Su e Giù nel prompt
     richiamano le istruzioni date.
   - Shift+F2 «Chat con l'AI»: un pannello «[AI]» con la conversazione; Invio su un blocco di
-    codice lo mette nel file, altrove scrive un nuovo messaggio.
+    codice lo mette nel file, altrove scrive un nuovo messaggio. F4 (solo con la chat aperta)
+    la sposta di lato al testo o sotto, senza perderne il contenuto; `ai_chat = below|side`.
   - «Spiega con l'AI», «Documenta con l'AI», «Correggi l'errore con l'AI» (l'errore di F8),
     «Nuova chat con l'AI», «Ferma l'AI». Menu AI.
   - Più modelli nella sezione `[ai]` (`nome = comando`), `ai =` sceglie quale; «Modello AI…»

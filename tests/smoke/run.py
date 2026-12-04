@@ -840,6 +840,20 @@ def ai():
     r.type("\x1bo", UP, UP, ENTER)
     check("Enter on a code block of the chat puts it in the file", lines()[1] == "code();",
           text())
+    f4 = "\x1bOS"
+    hi = lambda: next(((y, l.index("> hi")) for y, l in enumerate(lines()) if "> hi" in l),
+                      (-1, -1))
+    below = hi()
+    r.type(f4, 0.3)
+    side = hi()
+    check("F4 moves the chat beside the text, with all it holds",
+          side[1] > 40 and side[0] < below[0] and "reply" in text() and
+          "AI chat beside the text" in text() and lines()[1].startswith("code();"),
+          text())
+    r.type("x")
+    check("the focus stays in the file", lines()[2].startswith("xint f(void)"), text())
+    r.type(f4, 0.3)
+    check("F4 again puts it back below", hi() == below and "reply" in text(), text())
     quit_(r, discard=True)
     b.close()
 

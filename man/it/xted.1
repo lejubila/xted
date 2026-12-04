@@ -307,6 +307,9 @@ proposta in un pannello di differenze \(lq[AI] proposta\(rq: Invio la applica (u
 annulla), Esc la scarta; Su e Giù nel prompt richiamano le istruzioni date.
 Shift+F2 apre il pannello della chat \(lq[AI]\(rq e chiede un messaggio; lì Invio su un blocco di
 codice lo mette nel file al suo cursore, altrove chiede un nuovo messaggio.
+F4, con la chat aperta, la sposta di lato al testo o di nuovo sotto, senza perderne il
+contenuto (chiave
+.BR ai_chat ).
 Il menu AI ha anche \(lqSpiega con l'AI\(rq, \(lqDocumenta con l'AI\(rq, \(lqCorreggi l'errore
 con l'AI\(rq (l'errore raggiunto con F8), \(lqNuova chat con l'AI\(rq, \(lqFerma l'AI\(rq e
 \(lqModello AI...\(rq, che sceglie tra i modelli della sezione
@@ -640,6 +643,10 @@ con righe
 .BR "opus = claude \-p \-\-model opus" );
 \(lqModello AI...\(rq nel menu AI li elenca: Invio ne sceglie uno, Ins ne aggiunge uno,
 Ctrl+E ne cambia il comando, Canc lo toglie, e il file dell'utente viene scritto subito.
+.TP
+.B ai_chat
+.BR below " (predefinito) oppure " side :
+dove si apre il pannello della chat; in un pannello più stretto di 81 colonne va comunque sotto.
 .TP
 .B ai_context
 Le righe del file mandate con una richiesta al massimo, intorno alla parte di cui si tratta
