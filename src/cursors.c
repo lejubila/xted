@@ -207,7 +207,7 @@ static int add_one(Editor *e)
         edit_select_word(e);
         if (!one_line_sel(e, &y, &x0, &x1)) {
             if (edit_sel_active(e))
-                editor_set_msg(e, MSG_TTL_MS, tr("The selection must be on one line"));
+                editor_set_err(e, MSG_TTL_MS, tr("The selection must be on one line"));
             else
                 editor_set_msg(e, MSG_TTL_MS, tr("No word under the cursor"));
             return -1;

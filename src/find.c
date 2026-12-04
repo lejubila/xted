@@ -157,7 +157,7 @@ void find_open(Editor *e, int replace)
     size_t n;
 
     if (replace && e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
+        editor_set_err(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
     buf_undo_close(e->buf);
@@ -435,7 +435,7 @@ void find_open_result(Editor *e, size_t idx)
     h = &f->files.v[idx];
     buf_undo_close(e->buf);
     if (!editor_open_doc(e, h->path, err, sizeof err)) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", h->path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", h->path, err);
         return;
     }
     e->cy = h->line < e->buf->nlines ? h->line : e->buf->nlines - 1;
@@ -576,7 +576,7 @@ void find_goto(Editor *e)
     if (editor_prompt(e, tr("Go to line[:column]: "), NULL, text, sizeof text) == 0)
         return;
     if (search_parse_goto(text, &line, &col) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Invalid format: use 12, 12:5 or :5"));
+        editor_set_err(e, MSG_TTL_MS, tr("Invalid format: use 12, 12:5 or :5"));
         return;
     }
     buf_undo_close(e->buf);
@@ -649,7 +649,7 @@ static void goto_hit(Editor *e, const TagHit *h)
         full = files_join(e->find.tags_dir ? e->find.tags_dir : ".", h->file);
     buf_undo_close(e->buf);
     if (!editor_open_doc(e, full, err, sizeof err)) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", full, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", full, err);
         free(full);
         return;
     }
@@ -657,7 +657,7 @@ static void goto_hit(Editor *e, const TagHit *h)
     line = tag_resolve(h, e->find.tag_name, e->buf);
     if (line == 0) {
         editor_goto(e, 1, 1);
-        editor_set_msg(e, MSG_TTL_MS, tr("«%s» is no longer where the tags file says"), e->find.tag_name);
+        editor_set_err(e, MSG_TTL_MS, tr("«%s» is no longer where the tags file says"), e->find.tag_name);
     } else {
         editor_goto(e, line, 1);
     }
@@ -688,7 +688,7 @@ static void goto_def(Editor *e, const SymDef *d)
     buf_undo_close(e->buf);
     if (d->path) {
         if (!editor_open_doc(e, d->path, err, sizeof err)) {
-            editor_set_msg(e, MSG_TTL_MS, "%s: %s", d->path, err);
+            editor_set_err(e, MSG_TTL_MS, "%s: %s", d->path, err);
             return;
         }
     } else {
@@ -813,7 +813,7 @@ void find_tag(Editor *e)
     n = tags_lookup(file, name, &f->tags);
     free(file);
     if (n < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot read the tags file"));
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot read the tags file"));
         return;
     }
     if (n == 0) {

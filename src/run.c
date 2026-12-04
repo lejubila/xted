@@ -188,6 +188,7 @@ static void finish(Editor *e)
         run_append(e, line, strlen(line));
     editor_set_msg(e, MSG_TTL_MS, "%s: %s", r->cmd,
                    code == 0 ? tr("ok") : code < 0 ? tr("finished") : code > 128 ? tr("interrupted") : tr("error"));
+    e->msg_err = code > 0 && code <= 128;
     shell_close(&r->job);
     r->on = 0;
 }
@@ -253,7 +254,7 @@ void run_command(Editor *e, const char *cmd)
         snprintf(header + strlen(header), sizeof header - strlen(header), tr("[not started: %s]\n"),
                  err);
         run_append(e, header, strlen(header));
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot start the command: %s"), err);
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot start the command: %s"), err);
         return;
     }
     r->on = 1;
@@ -383,7 +384,7 @@ static void open_error(Editor *e, size_t y)
     if (target && target != e->layout.active)
         editor_focus(e, target);
     if (!editor_open_doc(e, path, err, sizeof err)) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
         free(path);
         return;
     }

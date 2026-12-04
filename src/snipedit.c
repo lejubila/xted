@@ -126,7 +126,7 @@ static void insert_chosen(Editor *e, const char *item)
     char *sel = NULL;
 
     if (e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, "%s",
+        editor_set_err(e, MSG_TTL_MS, "%s",
                        tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
@@ -192,18 +192,18 @@ static Doc *open_file(Editor *e, int src, const char *lang, const char *docpath)
     Doc *d;
 
     if (!path) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No folder for the snippets"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("No folder for the snippets"));
         return NULL;
     }
     if (make_dir(path) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot create the folder of %s"), path);
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot create the folder of %s"), path);
         free(path);
         return NULL;
     }
     buf_undo_close(e->buf);
     d = editor_open_doc(e, path, err, sizeof err);
     if (!d) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
         free(path);
         return NULL;
     }
@@ -435,7 +435,7 @@ void editor_cmd_snippet_from_selection(Editor *e)
         }
         if (name_ok(name))
             break;
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("A snippet name has no blanks"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("A snippet name has no blanks"));
     }
     if (open_file(e, SNIP_USER, fl, NULL)) {
         append_snippet(e, name, body.p);
@@ -486,7 +486,7 @@ static void copy_chosen(Editor *e, size_t idx)
     body = xstrdup(v[idx].body);
     /* into the .snippets file open, else into the user's one */
     if (in_file(e, lang, sizeof lang) && e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, "%s",
+        editor_set_err(e, MSG_TTL_MS, "%s",
                        tr("File is read-only (Alt+S to save under another name)"));
     } else if (in_file(e, lang, sizeof lang) || open_file(e, SNIP_USER, e->sn_lang, NULL)) {
         append_snippet(e, name, body);
@@ -527,7 +527,7 @@ void editor_snip_saved(Editor *e, const Doc *d)
         return;
     t = buf_get_range(b, 0, 0, b->nlines - 1, b->lines[b->nlines - 1].len, &tn);
     if (snip_check(t, tn, &line, &msg) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Snippets: line %zu: %s"), line + 1, tr(msg));
+        editor_set_err(e, MSG_TTL_MS, tr("Snippets: line %zu: %s"), line + 1, tr(msg));
         if (d == e->doc && line < b->nlines) {
             e->cy = line;
             e->cx = 0;

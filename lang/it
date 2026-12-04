@@ -759,3 +759,8 @@ Remove the model? (y/n)	Eliminare il modello? (s/n)
 The model «%s» exists already	Il modello «%s» esiste già
 use	usa
 command	comando
+No AI command is set: use «claude -p» (Claude Code)? (y = yes, n = no)	Nessun comando AI impostato: usare «claude -p» (Claude Code)? (s = sì, n = no)
+«claude -p» saved in the configuration (AI model… changes it)	«claude -p» salvato nella configurazione (Modello AI… lo cambia)
+palette	tavolozza
+The terminal shows no colours: # writes one	Il terminale non mostra colori: # ne scrive uno
+The window is too low for the palette	La finestra è troppo bassa per la tavolozza

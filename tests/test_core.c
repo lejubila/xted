@@ -420,7 +420,9 @@ static void test_encodings(void)
         e.picker.sel = ENC_LATIN1;
         kkey(&e, KEY_ENTER, 0);
         CHECK(d->buf.enc == ENC_UTF16LE && d->buf.modified);
-        CHECK(strstr(e.msg, "line 1, column 1") != NULL);
+        CHECK(strstr(e.msg, "line 1, column 1") != NULL && e.msg_err);
+        editor_set_msg(&e, 0, "%s", "ok");
+        CHECK(!e.msg_err);
         editor_free(&e);
         rm_rf(dir);
     }
@@ -674,6 +676,38 @@ static void test_theme_edit(void)
     CHECK(te->work.has_bg);
     kkey(&e, ' ', 0);
     CHECK(!te->work.has_bg);
+    /* the palette: Enter opens it on the colour of the entry, among those of the theme */
+    kkey(&e, KEY_DOWN, 0);
+    {
+        Rgb was = *theme_slot(&te->work, 2);
+        size_t cell;
+
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(te->mode == TED_PALETTE && te->psel < TED_PAL_COLS &&
+              memcmp(&te->pal[te->psel], &was, sizeof was) == 0);
+        /* the arrows: the colour of the cell is on the screen at once */
+        kkey(&e, KEY_DOWN, 0);
+        kkey(&e, KEY_DOWN, 0);
+        kkey(&e, KEY_RIGHT, 0);
+        cell = te->psel;
+        CHECK(cell / TED_PAL_COLS == 2 &&
+              memcmp(theme_slot(&te->work, 2), &te->pal[cell], sizeof was) == 0);
+        /* Esc: the colour of before */
+        kkey(&e, KEY_ESC, 0);
+        CHECK(e.ted && te->mode == TED_LIST && !ted_changed(te, 2));
+        /* Enter: chosen, one step back */
+        kkey(&e, KEY_ENTER, 0);
+        kkey(&e, KEY_LEFT, 0);
+        kkey(&e, KEY_ENTER, 0);
+        CHECK(te->mode == TED_LIST && ted_changed(te, 2) &&
+              memcmp(&te->work.cls[SC_COMMENT], &te->pal[te->psel], sizeof was) == 0);
+        /* the colours of the theme in the palette have it now */
+        CHECK(te->pal_ok[0] && memcmp(&te->pal[0], &te->work.fg, sizeof was) == 0);
+        kkey(&e, CTRL('z'), 0);
+        CHECK(!ted_changed(te, 2));
+        /* the greys go from black to white */
+        CHECK(te->pal[TED_PAL_COLS].r == 0 && te->pal[2 * TED_PAL_COLS - 1].g == 255);
+    }
     /* saved: a file of the user's themes, read back, the theme in use */
     CHECK(editor_ted_save(&e, "a/b", err, sizeof err) < 0);
     CHECK(editor_ted_save(&e, "mio", err, sizeof err) == 0);
@@ -5307,6 +5341,14 @@ static void test_ai_models(void)
     CHECK(e.cfg.nai == 0 && !e.cfg.ai[0] && !e.picker.on);
     t = read_file(path, &n);
     CHECK(t && !strstr(t, "fast") && !strstr(t, "default =") && strstr(t, "ai = \n"));
+    free(t);
+    /* no command at all: claude -p is offered, written only if taken */
+    play_src(&e, "cmd ai_ask\ntype n\n");
+    CHECK(!config_ai_cmd(&e.cfg)[0] && strstr(e.msg, "No AI command: set"));
+    play_src(&e, "cmd ai_ask\ntype y\nesc\n");
+    CHECK(strcmp(config_ai_cmd(&e.cfg), "claude -p") == 0 && !e.ai.on);
+    t = read_file(path, &n);
+    CHECK(t && strstr(t, "ai = claude\n") && strstr(t, "[ai]\nclaude = claude -p\n"));
     free(t);
     editor_free(&e);
 }

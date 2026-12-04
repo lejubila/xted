@@ -380,8 +380,11 @@ annullano, ripetono e cercano.
 L'elenco dei temi: quello evidenziato si vede subito, Invio lo tiene, Esc torna a quello
 di prima.
 \(lqModifica tema\(rq apre a destra un pannello con i colori del tema in uso e due pagine di
-esempio (codice PHP e, sotto, Markdown): Su e Giù scelgono un colore, Sinistra e Destra ne cambiano tonalità, saturazione o
-luminosità (Tab sceglie quale, Shift per passi più grandi), Invio lo scrive come #rrggbb, Canc lo
+esempio (codice PHP e, sotto, Markdown): Su e Giù scelgono un colore, Invio apre la tavolozza sotto l'elenco (i colori del tema, i grigi,
+dodici tinte in sei luminosità: le frecce mostrano ciascuno sullo schermo, Invio lo tiene, Esc
+torna indietro; un clic su un colore lo dà subito), Sinistra e Destra ne cambiano tonalità,
+saturazione o luminosità (Tab sceglie quale, Shift per passi più grandi), # lo scrive come
+#rrggbb, Canc lo
 riporta com'era, Ctrl+Z annulla, Spazio sullo sfondo usa quello del terminale. Il resto dello
 schermo mostra subito le modifiche, il pannello resta con i colori di partenza. Ctrl+S salva il
 tema con un nome in
@@ -624,7 +627,11 @@ Si legge solo dal file dell'utente, mai da un
 .BR .xted ;
 senza
 .B ai
-non si manda mai nulla.
+(né
+.BR [ai] )
+il primo comando dell'AI propone
+.B claude \-p
+e lo scrive se si accetta; altrimenti non si manda mai nulla.
 Il valore può anche essere il nome di un modello della sezione
 .BR [ai] ,
 con righe

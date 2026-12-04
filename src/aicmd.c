@@ -257,7 +257,7 @@ static int start(Editor *e, const SBuf *p, int chat)
     if (f && fclose(f) != 0)
         ok = 0;
     if (!ok) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot write the request: %s"), a->tmp);
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot write the request: %s"), a->tmp);
         drop_tmp(a);
         return -1;
     }
@@ -266,7 +266,7 @@ static int start(Editor *e, const SBuf *p, int chat)
     quote(&cmd, a->tmp);
     sbuf_add(&cmd, "", 1);
     if (shell_start(&a->job, cmd.p, e->root, err, sizeof err) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot start the AI command: %s"), err);
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot start the AI command: %s"), err);
         sbuf_free(&cmd);
         drop_tmp(a);
         return -1;
@@ -286,14 +286,33 @@ static int start(Editor *e, const SBuf *p, int chat)
     return 0;
 }
 
+static int models_save(Editor *e);
+
+/* An AI command is set. With none at all, "claude -p" is offered and, if taken, written in the
+ * user's configuration as the model "claude". */
+static int have_cmd(Editor *e)
+{
+    if (config_ai_cmd(&e->cfg)[0])
+        return 1;
+    if (e->cfgdir && editor_ask(e, tr("No AI command is set: use «claude -p» (Claude Code)? "
+                                      "(y = yes, n = no)"), "sn") == 's') {
+        config_ai_set(&e->cfg, "claude", "claude -p");
+        snprintf(e->cfg.ai, sizeof e->cfg.ai, "claude");
+        if (models_save(e) == 0)
+            editor_set_msg(e, MSG_TTL_MS * 2, "%s",
+                           tr("«claude -p» saved in the configuration (AI model… changes it)"));
+        return 1;
+    }
+    editor_set_err(e, MSG_TTL_MS * 2, "%s",
+                   tr("No AI command: set «ai =» in the configuration (e.g. ai = claude -p)"));
+    return 0;
+}
+
 /* The AI command is set and free (a running request is stopped if the user wants). */
 static int ready(Editor *e)
 {
-    if (!config_ai_cmd(&e->cfg)[0]) {
-        editor_set_msg(e, MSG_TTL_MS * 2, "%s",
-                       tr("No AI command: set «ai =» in the configuration (e.g. ai = claude -p)"));
+    if (!have_cmd(e))
         return 0;
-    }
     if (e->ai.on) {
         if (editor_ask(e, tr("The AI is answering. Stop it? (y = yes, n = no)"), "sn") != 's')
             return 0;
@@ -473,7 +492,7 @@ static void change(Editor *e, const char *instr, const char *title, size_t aroun
         return;
     }
     if (e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, "%s",
+        editor_set_err(e, MSG_TTL_MS, "%s",
                        tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
@@ -537,11 +556,11 @@ int editor_ai_apply(Editor *e)
         return 0;
     }
     if (!src || !doc_open(e, src)) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The file of the proposal was closed"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("The file of the proposal was closed"));
         return 0;
     }
     if (src->buf.gen != a->gen) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The file changed after the request: ask again"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("The file changed after the request: ask again"));
         return 0;
     }
     neu = a->neu;
@@ -588,7 +607,7 @@ static void proposal_done(Editor *e, int code)
         return;
     }
     if (code != 0 || a->reply.len == 0) {
-        editor_set_msg(e, MSG_TTL_MS * 2, tr("The AI command ended with code %d (its output is "
+        editor_set_err(e, MSG_TTL_MS * 2, tr("The AI command ended with code %d (its output is "
                                              "in the pane; Esc closes it)"), code);
         return;
     }
@@ -685,7 +704,7 @@ static void chat_done(Editor *e, int code)
     if (a->stopped) {
         editor_set_msg(e, MSG_TTL_MS, "%s", tr("AI stopped"));
     } else if (code != 0) {
-        editor_set_msg(e, MSG_TTL_MS * 2, tr("The AI command ended with code %d"), code);
+        editor_set_err(e, MSG_TTL_MS * 2, tr("The AI command ended with code %d"), code);
     } else {
         sbuf_adds(&a->conv, "Assistant: ");
         sbuf_add(&a->conv, a->reply.p, a->reply.len);
@@ -879,11 +898,12 @@ void editor_cmd_ai_ask(Editor *e)
     char instr[512], info[64];
     size_t y0, x0, y1, x1;
 
-    if (!config_ai_cmd(&e->cfg)[0] || is_ai_doc(e, e->doc) || e->doc->scratch ||
-        e->doc->readonly) {
+    if (is_ai_doc(e, e->doc) || e->doc->scratch || e->doc->readonly) {
         change(e, "", "", 0);           /* says why not */
         return;
     }
+    if (!have_cmd(e))
+        return;
     part_range(e, 0, &y0, &x0, &y1, &x1);
     y1 = part_last(y0, y1, x1);
     if (y0 == y1)
@@ -906,10 +926,8 @@ void editor_cmd_ai_chat(Editor *e)
             go_to(e, a->ctx);
         return;
     }
-    if (!config_ai_cmd(&e->cfg)[0]) {
-        ready(e);
+    if (!have_cmd(e))
         return;
-    }
     if (!is_ai_doc(e, e->doc) && e->doc != e->run.out)
         a->ctx = e->doc;
     show(e, chat_doc(e), 0);
@@ -1021,7 +1039,7 @@ static void models_open(Editor *e, long sel)
 void editor_cmd_ai_model(Editor *e)
 {
     if (!e->cfgdir) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
         return;
     }
     models_open(e, -1);
@@ -1054,7 +1072,7 @@ static int models_save(Editor *e)
     if (r == 0)
         r = cfgsave_write(file, NULL, &top, 1, err, sizeof err);
     if (r < 0)
-        editor_set_msg(e, MSG_TTL_MS, "%s", err);
+        editor_set_err(e, MSG_TTL_MS, "%s", err);
     free(p);
     return r;
 }
@@ -1102,7 +1120,7 @@ static size_t ask_cmd(Editor *e, const char *name, const char *init, char *out, 
         n = editor_prompt(e, label, init, out, cap);
         if (n == 0 || !strchr(out, '#'))
             return n;
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("A command cannot hold «#» (it starts a comment)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("A command cannot hold «#» (it starts a comment)"));
         init = out;
     }
 }
@@ -1115,12 +1133,12 @@ static void model_add(Editor *e)
         if (editor_prompt(e, tr("Name of the new model: "), "", name, sizeof name) == 0)
             return;
         if (!name_ok(name)) {
-            editor_set_msg(e, MSG_TTL_MS, "%s", tr("Invalid name: no «=», «#» or «[»"));
+            editor_set_err(e, MSG_TTL_MS, "%s", tr("Invalid name: no «=», «#» or «[»"));
             continue;
         }
         if (model_find(e, name) < 0)
             break;
-        editor_set_msg(e, MSG_TTL_MS, tr("The model «%s» exists already"), name);
+        editor_set_err(e, MSG_TTL_MS, tr("The model «%s» exists already"), name);
     }
     if (ask_cmd(e, name, "", cmd, sizeof cmd) == 0)
         return;

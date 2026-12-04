@@ -134,7 +134,7 @@ static int keys_save(Editor *e)
     int r;
 
     if (!e->cfgdir) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
         return -1;
     }
     keymap_init(&def);
@@ -154,7 +154,7 @@ static int keys_save(Editor *e)
     snprintf(file, sizeof file, "%s/config", e->cfgdir);
     r = cfgsave_replace(file, "keys", drop_key, NULL, p, n, err, sizeof err);
     if (r < 0)
-        editor_set_msg(e, MSG_TTL_MS, "%s", err);
+        editor_set_err(e, MSG_TTL_MS, "%s", err);
     free(p);
     free(spec);
     return r;
@@ -219,12 +219,12 @@ static void captured(Editor *e, Key k)
     label(k, name, sizeof name);
     if (!(k.mods & (MOD_CTRL | MOD_ALT)) && k.code >= 0x20 && k.code < KEY_SPECIAL &&
         k.code != KEY_BACKSPACE) {
-        editor_set_msg(e, 0, tr("«%s» writes itself: use it with Ctrl or Alt (Esc to cancel)"),
+        editor_set_err(e, 0, tr("«%s» writes itself: use it with Ctrl or Alt (Esc to cancel)"),
                        name);
         return;
     }
     if (strchr(spec, '?') || strchr(spec, '#') || strchr(spec, '=')) {
-        editor_set_msg(e, 0, tr("«%s» cannot be written in the configuration (Esc to cancel)"),
+        editor_set_err(e, 0, tr("«%s» cannot be written in the configuration (Esc to cancel)"),
                        name);
         return;
     }

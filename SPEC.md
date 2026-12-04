@@ -136,8 +136,10 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   il posto. In ogni tema gli operatori hanno un colore diverso dal testo, e un tema con uno
   sfondo colora tutto lo schermo (barre, elenchi, browser), senza lasciare i colori del terminale.
 - **Editor dei temi** («Modifica tema…»): un pannello a destra con i colori del tema in uso;
-  frecce su e giù scelgono la voce, sinistra e destra regolano tonalità, saturazione o luminosità
-  (Tab sceglie quale, Shift fa passi più grandi), Invio scrive `#rrggbb`, Canc riporta la voce
+  frecce su e giù scelgono la voce, Invio apre la tavolozza sotto l'elenco (colori del tema, grigi,
+  12 tinte × 6 luminosità; le frecce mostrano subito il colore, Invio sceglie, Esc torna indietro;
+  clic su un colore), sinistra e destra regolano tonalità, saturazione o luminosità
+  (Tab sceglie quale, Shift fa passi più grandi), `#` scrive `#rrggbb`, Canc riporta la voce
   com'era, Ctrl+Z annulla, Spazio sullo sfondo usa quello del terminale. Il resto dello schermo
   mostra subito il tema cambiato, il pannello resta col tema di partenza; due pagine di esempio
   (codice PHP e, in un pannello sotto, Markdown) mostrano le classi di sintassi. Ctrl+S lo salva con un nome
@@ -196,8 +198,8 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   `<config>/macros/<nome>.macro` (testo: `type`, `paste`, `cmd`, tasti come in `[keys]`),
   «Salva la macro…» e «Macro…» (Invio esegue, Canc cancella). Menu Macro.
 - **AI** con un programma esterno (`ai =` del file dell'utente, es. `claude -p`, `llm`,
-  `ollama run …`: legge la richiesta su stdin e risponde su stdout; senza la chiave non si invia
-  nulla). La richiesta ha la selezione, o la definizione al cursore, e il file (al più
+  `ollama run …`: legge la richiesta su stdin e risponde su stdout; senza la chiave il primo
+  comando propone `claude -p` e lo scrive solo se accettato, altrimenti non si invia nulla). La richiesta ha la selezione, o la definizione al cursore, e il file (al più
   `ai_context` righe intorno, 2000); la risposta arriva senza bloccare l'editor.
   - F2 «Modifica con l'AI…»: un'istruzione, e la proposta in un pannello di differenze
     («[AI] proposta»: Invio applica in un solo annullamento, Esc scarta); Su e Giù nel prompt
@@ -272,7 +274,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   Strumenti, Markdown, Opzioni, Guida con tutti i comandi e le loro scorciatoie, voci in grigio
   quando non servono, ✓ sulle impostazioni attive; a destra i pulsanti indietro/avanti nei salti,
   Salva, Annulla, Ripeti, Cerca. Col mouse e da tastiera.
-- **Riga dei messaggi** per prompt, conferme ed errori.
+- **Riga dei messaggi** per prompt, conferme ed errori: un messaggio è un blocco in grassetto nel
+  colore delle parole chiave del tema, un errore nel colore delle righe tolte (video inverso senza
+  colori), così si stacca dai tasti accanto.
 - **Scorrimento** con margine e orizzontale per le righe lunghe; righello a una colonna *(da fare)*.
 - **A capo visivo** (Alt+Shift+Z, `wrap` per linguaggio, attivo per Markdown e testo): le righe
   lunghe continuano sotto, a capo dopo uno spazio, rientrate come la riga o la voce di elenco;

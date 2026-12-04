@@ -1031,9 +1031,14 @@ colori del tema in uso, e accanto due pagine di esempio: codice PHP (che ha quas
 classi di sintassi) e, in un pannello sotto, Markdown. Ogni cambiamento si vede subito sul resto dello schermo; il pannello resta invece con i
 colori del tema di partenza, così rimane leggibile anche dopo un colore sbagliato.
 
-- `↑` `↓` scelgono la voce; `←` `→` regolano tonalità, saturazione o luminosità (`Tab` sceglie
-  quale, con `Shift` il passo è più grande); `Invio` scrive il colore come `#rrggbb`, e lo si
-  vede mentre lo si scrive.
+- `↑` `↓` scelgono la voce; `Invio` apre la **tavolozza** sotto l'elenco (sempre visibile, se
+  l'altezza basta): una riga con i colori già usati dal tema, una di grigi e dodici tinte in sei
+  luminosità. Le frecce si muovono tra i colori e il resto dello schermo mostra subito quello
+  evidenziato; `Invio` lo sceglie, `Esc` torna al colore di prima. Un clic su un colore lo dà
+  subito alla voce.
+- Per i ritocchi: `←` `→` regolano tonalità, saturazione o luminosità (`Tab` sceglie quale, con
+  `Shift` il passo è più grande); `#` scrive il colore come `#rrggbb`, e lo si vede mentre lo si
+  scrive.
 - `Canc` riporta la voce al colore di partenza, `Ctrl+Z` annulla l'ultima modifica, `Spazio`
   sullo sfondo usa quello del terminale.
 - `Ctrl+S` chiede il nome e salva il tema in `~/.config/xted/themes/NOME`, mettendolo in uso
@@ -1159,8 +1164,9 @@ ogni altra riga è un tasto scritto come in `[keys]`.
 
 xted non parla da solo con i servizi di AI: usa un programma che legge la richiesta su stdin e
 scrive la risposta su stdout, indicato con `ai =` nel file `config` dell'utente (mai da un
-`.xted` di progetto). Senza questa chiave i comandi dell'AI dicono come impostarla e non mandano
-nulla a nessuno. Chiavi, modello e connessione restano al programma:
+`.xted` di progetto). Senza alcuna configurazione il primo comando dell'AI propone `claude -p`
+(Claude Code) e, se si accetta, lo scrive nel `config` come modello `claude`; altrimenti dice come
+impostarla e non manda nulla a nessuno. Chiavi, modello e connessione restano al programma:
 
 ```
 ai = claude -p                      # Claude Code

@@ -214,7 +214,7 @@ void command_run(Editor *e, int idx)
         return;
     c = &commands[idx];
     if (c->modifies && e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("File is read-only (Alt+S to save under another name)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
     buf_undo_close(e->buf);

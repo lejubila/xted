@@ -887,7 +887,7 @@ void edit_paste_entry(Editor *e, size_t idx)
     if (idx >= e->clip.count)
         return;
     if (e->doc->readonly) {
-        editor_set_msg(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
+        editor_set_err(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
     /* it becomes the latest copy: the next Ctrl+V, and the other programs, have it */
@@ -1503,9 +1503,9 @@ void edit_filter_cmd(Editor *e, const char *cmd)
     r = shell_capture(argv, e->root, in, n, &out, &err, FILTER_TIMEOUT_MS, FILTER_MAX_OUTPUT,
                       &st);
     if (r == -1) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot start the command"));
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot start the command"));
     } else if (r == -2) {
-        editor_set_msg(e, MSG_TTL_MS, tr("The command took more than %d s: text unchanged"),
+        editor_set_err(e, MSG_TTL_MS, tr("The command took more than %d s: text unchanged"),
                        FILTER_TIMEOUT_MS / 1000);
     } else if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
         size_t k = 0;
@@ -1513,10 +1513,10 @@ void edit_filter_cmd(Editor *e, const char *cmd)
         while (k < err.len && err.p[k] != '\n')
             k++;
         if (k > 0)
-            editor_set_msg(e, MSG_TTL_MS, tr("The command failed: %.*s"), (int)(k > 120 ? 120 : k),
+            editor_set_err(e, MSG_TTL_MS, tr("The command failed: %.*s"), (int)(k > 120 ? 120 : k),
                            err.p);
         else
-            editor_set_msg(e, MSG_TTL_MS, tr("The command exited with an error: text unchanged"));
+            editor_set_err(e, MSG_TTL_MS, tr("The command exited with an error: text unchanged"));
     } else {
         size_t ny = y0, nx = x0;
 

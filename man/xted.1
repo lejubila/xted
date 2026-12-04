@@ -379,8 +379,10 @@ buttons on the right go back and forward in the history of the jumps, save, undo
 The list of the themes: the highlighted one is shown at once, Enter keeps it, Esc goes
 back to the one in use.
 \(lqEdit theme\(rq opens a panel on the right with the colours of the theme in use and two pages of
-sample text (PHP code, and Markdown below it): Up and Down choose a colour, Left and Right change its hue, saturation or lightness
-(Tab chooses which, Shift for bigger steps), Enter types it as #rrggbb, Del takes it back, Ctrl+Z
+sample text (PHP code, and Markdown below it): Up and Down choose a colour, Enter opens the palette under the list (the colours of the theme,
+greys, twelve hues in six lightnesses: the arrows show each one on the screen, Enter keeps it, Esc
+goes back; a click on a colour gives it at once), Left and Right change its hue, saturation or
+lightness (Tab chooses which, Shift for bigger steps), # types it as #rrggbb, Del takes it back, Ctrl+Z
 undoes, Space on the background uses the terminal's own. The rest of the screen shows the changes
 at once, the panel keeps the colours it started with. Ctrl+S saves the theme under a name in
 .I themes/
@@ -617,7 +619,11 @@ Read only from the user's file, never from a
 .BR .xted ;
 with no
 .B ai
-nothing is ever sent.
+(and no
+.BR [ai] )
+the first AI command offers
+.B claude \-p
+and writes it if taken; otherwise nothing is ever sent.
 The value can also be the name of a model of the
 .B [ai]
 section, whose lines are

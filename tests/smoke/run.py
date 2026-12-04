@@ -583,7 +583,7 @@ def theme_editor():
           "Theme: light-mine" in text() and "Comments" in text() and "[Theme preview]" in text(),
           text())
     red = (255, 0, 0)
-    r.type(DOWN, ENTER, "\x7f" * 7, "#ff0000")
+    r.type(DOWN, "#", "\x7f" * 7, "#ff0000")
     s = r.screen()
     check("a colour typed is shown at once on the rest of the screen, not on the panel",
           s.back[5][2] == red and s.back[5][100] != red, str((s.back[5][2], s.back[5][100])))
@@ -591,6 +591,22 @@ def theme_editor():
     check("Enter keeps it", "#ff0000" in text() and r.screen().back[5][2] == red, text())
     r.type(ctrl("z"))
     check("Ctrl+Z: the colour of before", r.screen().back[5][2] != red, text())
+    # the palette: Enter, the arrows show each colour on the screen, Enter keeps one
+    before = r.screen().back[5][2]
+    r.type(ENTER)
+    check("Enter opens the palette under the list, the colour of the entry chosen",
+          "[]" in text() and "choose" in text() and r.screen().back[5][2] == before, text())
+    r.type(DOWN, DOWN, DOWN, DOWN)
+    picked = r.screen().back[5][2]
+    check("an arrow shows the colour of the cell on the rest of the screen",
+          picked != before, str((picked, before)))
+    r.type(ESC)
+    check("Esc gives back the colour of before",
+          r.screen().back[5][2] == before and "[]" not in text(), text())
+    r.type(ENTER, DOWN, DOWN, DOWN, DOWN, ENTER)
+    check("Enter keeps the colour chosen", r.screen().back[5][2] == picked and
+          "palette" in text(), text())
+    r.type(ctrl("z"))
     r.type(ctrl("s"))
     check("Ctrl+S asks for a name", "Theme name: light-mine" in text(), text())
     r.type(ENTER)
@@ -789,7 +805,15 @@ def ai():
     text = lambda: "\n".join(r.screen().lines())
     lines = lambda: r.screen().lines()
     r.type(f2)
-    check("with no «ai =» F2 says how to set it", "No AI command" in text(), text())
+    check("with no «ai =» F2 offers claude -p", "use «claude -p»" in text(), text())
+    r.type("n")
+    check("refused, it says how to set it", "No AI command: set" in text(), text())
+    r.type(f2, "y")
+    cfg = b.read(".cfg/xted/config")
+    check("taken, claude -p is saved as a model and F2 goes on",
+          "ai = claude\n" in cfg and "[ai]\nclaude = claude -p\n" in cfg and
+          "Change with the AI:" in text(), cfg + text())
+    r.type(ESC)                             # nothing is sent
     quit_(r)
     b.write(".cfg/xted/config", "ai = sh %s\n" % fake)
     r = b.run(["a.c"], rows=24, cols=100)
@@ -1245,8 +1269,19 @@ def keys_row():
     r.wait(0.3)
     check("they stay, with no time limit", "Ctrl+S save" in last(), last())
     r.type(ctrl("s"), 0.3)
-    check("a message goes on the left, the keys stay on the right", last().startswith("1 lines") and
+    check("a message goes on the left, the keys stay on the right", last().startswith(" 1 lines") and
           "written" in last() and "Ctrl+Q quit" in last(), last())
+    s = r.screen()
+    y, text_bg, keys_x = s.rows - 1, s.back[s.rows - 1][s.cols - 1], last().index("Ctrl+Q")
+    note = s.back[y][0]
+    check("the message is a block in a colour of its own, the keys are not",
+          note is not None and note != text_bg and s.back[y][1] == note
+          and s.back[y][keys_x] == text_bg, repr((note, text_bg, s.back[y][keys_x])))
+    r.type(ctrl("g"), "x", ENTER, 0.3)
+    s = r.screen()
+    check("an error has a colour of its own",
+          last().startswith(" Invalid format") and s.back[y][1] not in (None, note, text_bg),
+          repr((last(), s.back[y][1], note)))
     time.sleep(5.6)
     r.wait(0.3)
     check("and when it is gone they come back", "Ctrl+S save" in last(), last())
@@ -1384,7 +1419,7 @@ def context_keys():
     b = Box()
     b.write("a.txt", "text here\nthe end\n")
     b.write("b.txt", "other\n")
-    r = b.run(["a.txt", "b.txt"], cols=120)
+    r = b.run(["a.txt", "b.txt"], cols=124)
     last = lambda: r.screen().lines()[-1]
     check("editing: the keys of editing", "Ctrl+S save" in last() and "Ctrl+F find" in last(), last())
     click_label(r, "Ctrl+F find")

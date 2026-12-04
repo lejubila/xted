@@ -193,7 +193,7 @@ void editor_cmd_macro_repeat(Editor *e)
         return;
     times = strtol(ans, &end, 10);
     if (times < 0 || end == ans || *end) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Not a number of times"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("Not a number of times"));
         return;
     }
     runs = editor_macro_play_times(e, (size_t)times);
@@ -282,7 +282,7 @@ void editor_cmd_macro_save(Editor *e)
         return;
     }
     if (!e->cfgdir) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
         return;
     }
     if (!editor_prompt(e, tr("Name of the macro: "), "", name, sizeof name))
@@ -291,7 +291,7 @@ void editor_cmd_macro_save(Editor *e)
         if (name[i] == '/' || name[i] == '\\' || name[i] == ':')
             break;
     if (name[i] || name[0] == '.') {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("A name without / \\ : and not starting with ."));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("A name without / \\ : and not starting with ."));
         return;
     }
     path = macro_path(e, name);
@@ -317,7 +317,7 @@ void editor_cmd_macro_save(Editor *e)
     if (ok)
         editor_set_msg(e, MSG_TTL_MS, tr("Macro «%s» saved"), name);
     else
-        editor_set_msg(e, MSG_TTL_MS, tr("cannot write %s: %s"), path, strerror(errno));
+        editor_set_err(e, MSG_TTL_MS, tr("cannot write %s: %s"), path, strerror(errno));
     free(text);
     free(path);
 }
@@ -373,7 +373,7 @@ static void list_open(Editor *e, const char *sel)
 void editor_cmd_macro_list(Editor *e)
 {
     if (!e->cfgdir) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("No configuration folder (HOME is not set)"));
         return;
     }
     list_open(e, NULL);
@@ -391,7 +391,7 @@ static int load(Editor *e, const char *name)
     size_t got;
 
     if (!f) {
-        editor_set_msg(e, MSG_TTL_MS, tr("cannot read %s: %s"), path, strerror(errno));
+        editor_set_err(e, MSG_TTL_MS, tr("cannot read %s: %s"), path, strerror(errno));
         free(path);
         return -1;
     }
@@ -400,7 +400,7 @@ static int load(Editor *e, const char *name)
     fclose(f);
     memset(&m, 0, sizeof m);
     if (macro_parse(&m, t.p ? t.p : "", t.len, &line, err, sizeof err) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, "%s:%zu: %s", path, line, err);
+        editor_set_err(e, MSG_TTL_MS, "%s:%zu: %s", path, line, err);
         macro_free(&m);
         sbuf_free(&t);
         free(path);
@@ -447,7 +447,7 @@ int editor_macro_list_key(Editor *e, Key k)
     path = macro_path(e, name);
     if (path && editor_ask(e, tr("Delete the macro? (y/n)"), "sn") == 's') {
         if (remove(path) != 0)
-            editor_set_msg(e, MSG_TTL_MS, tr("cannot delete %s: %s"), path, strerror(errno));
+            editor_set_err(e, MSG_TTL_MS, tr("cannot delete %s: %s"), path, strerror(errno));
         list_open(e, NULL);
     }
     free(path);

@@ -14,15 +14,31 @@
  * Shift the bigger one */
 static const int step[3][2] = { { 20, 150 }, { 10, 100 }, { 10, 100 } };
 
-void ted_geom(const Editor *e, int *x0, int *y0, int *h, int *listh)
+void ted_layout(const Editor *e, TedGeom *g)
 {
-    *x0 = e->cols - TED_W;
-    *y0 = e->text_y;
-    *h = e->rows - EDITOR_BOTTOM(e) - e->text_y;
-    /* the title, then the list, then a rule, the hue line, a sample and a state line */
-    *listh = *h - 5;
-    if (*listh < 1)
-        *listh = 1;
+    const ThemeEdit *t = e->ted;
+    int P = TED_PAL_ROWS;
+
+    g->x0 = e->cols - TED_W;
+    g->y0 = e->text_y;
+    g->h = e->rows - EDITOR_BOTTOM(e) - e->text_y;
+    g->hsl_y = g->h - 3;
+    g->one = 0;
+    /* the title, the list, a rule, the palette, then the three lines at the bottom */
+    g->listh = g->h - 5 - P;
+    if (g->listh >= 3 && e->color_depth != COLOR_NONE) {
+        g->pal_rows = P;
+    } else if (t && t->mode == TED_PALETTE && g->h - 5 - P >= 1) {
+        g->listh = 1;                   /* the palette in place of the list */
+        g->one = 1;
+        g->pal_rows = P;
+    } else {
+        g->listh = g->h - 5;
+        g->pal_rows = 0;
+    }
+    if (g->listh < 1)
+        g->listh = 1;
+    g->pal_y = 2 + g->listh;
 }
 
 static int same_rgb(Rgb a, Rgb b)
@@ -76,6 +92,160 @@ static void set_color(Editor *e, ThemeEdit *t, size_t key, Rgb c)
     if (key == 1)
         t->work.has_bg = 1;
     render_invalidate(e->render);
+}
+
+/* The palette: the colours of the theme being changed, the greys, the hues. */
+static void pal_refresh(ThemeEdit *t)
+{
+    static const int light[6] = { 250, 380, 500, 620, 740, 860 };
+    static const int sat[6] = { 650, 750, 800, 800, 750, 700 };
+    size_t i, j, n = 0;
+    int r, c;
+
+    memset(t->pal_ok, 0, sizeof t->pal_ok);
+    for (i = 0; i < theme_nkeys() && n < TED_PAL_COLS; i++) {
+        Rgb v = *theme_slot(&t->work, i);
+
+        if (i == 1 && !t->work.has_bg)
+            continue;
+        for (j = 0; j < n && !same_rgb(t->pal[j], v); j++)
+            ;
+        if (j == n) {
+            t->pal[n] = v;
+            t->pal_ok[n++] = 1;
+        }
+    }
+    for (c = 0; c < TED_PAL_COLS; c++) {
+        unsigned char v = (unsigned char)(c * 255 / (TED_PAL_COLS - 1));
+        Rgb g;
+
+        g.r = g.g = g.b = v;
+        t->pal[TED_PAL_COLS + c] = g;
+        t->pal_ok[TED_PAL_COLS + c] = 1;
+        for (r = 0; r < 6; r++) {
+            size_t k = (size_t)(2 + r) * TED_PAL_COLS + (size_t)c;
+
+            t->pal[k] = theme_hsl_rgb(c * 3600 / TED_PAL_COLS, sat[r], light[r]);
+            t->pal_ok[k] = 1;
+        }
+    }
+}
+
+static long rgb_dist(Rgb a, Rgb b)
+{
+    long dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+
+    return dr * dr + dg * dg + db * db;
+}
+
+/* The palette shown: the colour of the cell chosen goes on the screen. */
+static void pal_show(Editor *e, ThemeEdit *t)
+{
+    set_color(e, t, t->sel, t->pal[t->psel]);
+}
+
+static void pal_open(Editor *e, ThemeEdit *t)
+{
+    Rgb cur = *theme_slot(&t->work, t->sel);
+    long best = -1, d;
+    size_t i;
+    TedGeom g;
+
+    if (e->color_depth == COLOR_NONE) {
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The terminal shows no colours: # writes one"));
+        return;
+    }
+    t->mode = TED_PALETTE;
+    ted_layout(e, &g);
+    if (g.pal_rows == 0) {
+        t->mode = TED_LIST;
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("The window is too low for the palette"));
+        return;
+    }
+    pal_refresh(t);
+    for (i = 0; i < TED_PAL_N; i++)
+        if (t->pal_ok[i] && (best < 0 || (d = rgb_dist(t->pal[i], cur)) < best)) {
+            best = rgb_dist(t->pal[i], cur);
+            t->psel = i;
+        }
+    t->pal_before = cur;
+    t->pal_before_bg = t->work.has_bg;
+    t->adj = -1;
+    pal_show(e, t);
+    render_invalidate(e->render);
+}
+
+/* Out of the palette: with the colour chosen (one step back), or with the one of before. */
+static void pal_close(Editor *e, ThemeEdit *t, int keep)
+{
+    Rgb c = t->pal[t->psel];
+
+    t->mode = TED_LIST;
+    set_color(e, t, t->sel, t->pal_before);
+    t->work.has_bg = t->pal_before_bg;
+    if (keep && (!same_rgb(c, t->pal_before) || (t->sel == 1 && !t->pal_before_bg))) {
+        push_undo(t, t->sel);
+        set_color(e, t, t->sel, c);
+    }
+    t->adj = -1;
+    load_hsl(t);
+    render_invalidate(e->render);
+}
+
+/* An arrow in the palette: to the next cell in use that way. */
+static void pal_move(ThemeEdit *t, int dx, int dy)
+{
+    int r = (int)(t->psel / TED_PAL_COLS), c = (int)(t->psel % TED_PAL_COLS), k;
+
+    if (dx) {
+        for (c += dx; c >= 0 && c < TED_PAL_COLS; c += dx)
+            if (t->pal_ok[r * TED_PAL_COLS + c]) {
+                t->psel = (size_t)(r * TED_PAL_COLS + c);
+                return;
+            }
+        return;
+    }
+    r += dy;
+    if (r < 0 || r >= TED_PAL_ROWS)
+        return;
+    /* the same column, or the last cell of a shorter row */
+    for (k = c; k >= 0 && !t->pal_ok[r * TED_PAL_COLS + k]; k--)
+        ;
+    if (k >= 0)
+        t->psel = (size_t)(r * TED_PAL_COLS + k);
+}
+
+static void type_color(Editor *e, ThemeEdit *t);
+
+static int pal_key(Editor *e, ThemeEdit *t, Key k)
+{
+    switch (k.code) {
+    case KEY_LEFT: pal_move(t, -1, 0); break;
+    case KEY_RIGHT: pal_move(t, 1, 0); break;
+    case KEY_UP: pal_move(t, 0, -1); break;
+    case KEY_DOWN: pal_move(t, 0, 1); break;
+    case KEY_HOME: t->psel -= t->psel % TED_PAL_COLS; break;
+    case KEY_END:
+        while (t->psel % TED_PAL_COLS < TED_PAL_COLS - 1 && t->pal_ok[t->psel + 1])
+            t->psel++;
+        break;
+    case KEY_ENTER:
+    case KEY_TAB:
+        pal_close(e, t, 1);
+        return 1;
+    case '#':
+        pal_close(e, t, 0);
+        type_color(e, t);
+        return 1;
+    case KEY_ESC:
+    case CTRL('q'):
+        pal_close(e, t, 0);
+        return 1;
+    default:
+        return 1;
+    }
+    pal_show(e, t);
+    return 1;
 }
 
 static void move_sel(ThemeEdit *t, long to, int listh)
@@ -230,7 +400,7 @@ void editor_cmd_theme_edit(Editor *e)
     if (e->ted)
         return;
     if (e->cols < TED_W + 30 || e->rows < 14) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("The window is too small for the theme editor"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("The window is too small for the theme editor"));
         return;
     }
     t = xmalloc(sizeof *t);
@@ -247,6 +417,7 @@ void editor_cmd_theme_edit(Editor *e)
         snprintf(t->name, sizeof t->name, tr("%s-mine"), t->orig_name);
     t->adj = -1;
     load_hsl(t);
+    pal_refresh(t);
     e->ted = t;
     e->theme = &t->work;
     editor_store_view(e);
@@ -384,7 +555,7 @@ static void save(Editor *e, ThemeEdit *t)
             return;
     }
     if (editor_ted_save(e, name, err, sizeof err) < 0)
-        editor_set_msg(e, MSG_TTL_MS, tr("The theme was not saved: %s"), err);
+        editor_set_err(e, MSG_TTL_MS, tr("The theme was not saved: %s"), err);
     else
         editor_set_msg(e, MSG_TTL_MS, tr("Theme «%s» saved, and in use"), name);
 }
@@ -401,11 +572,15 @@ static void quit_panel(Editor *e, ThemeEdit *t)
 int editor_ted_key(Editor *e, Key k)
 {
     ThemeEdit *t = e->ted;
-    int x0, y0, h, listh, shift = (k.mods & MOD_SHIFT) != 0;
+    int shift = (k.mods & MOD_SHIFT) != 0, listh;
+    TedGeom g;
 
     if (!t)
         return 0;
-    ted_geom(e, &x0, &y0, &h, &listh);
+    if (t->mode == TED_PALETTE)
+        return pal_key(e, t, k);
+    ted_layout(e, &g);
+    listh = g.listh;
     switch (k.code) {
     case KEY_UP: move_sel(t, (long)t->sel - 1, listh); break;
     case KEY_DOWN: move_sel(t, (long)t->sel + 1, listh); break;
@@ -418,7 +593,8 @@ int editor_ted_key(Editor *e, Key k)
     case KEY_TAB:
         t->chan = (t->chan + (shift ? 2 : 1)) % 3;
         break;
-    case KEY_ENTER: type_color(e, t); break;
+    case KEY_ENTER: pal_open(e, t); break;
+    case '#': type_color(e, t); break;
     case KEY_DEL: reset(e, t); break;
     case ' ':
         /* the background: the theme's own, or the terminal's */
@@ -438,24 +614,49 @@ int editor_ted_key(Editor *e, Key k)
     default:
         break;
     }
+    if (e->ted && t->mode == TED_LIST)
+        pal_refresh(t);
     return 1;
 }
 
 void editor_ted_mouse(Editor *e, const MouseEv *ev)
 {
     ThemeEdit *t = e->ted;
-    int x0, y0, h, listh, r;
+    int r, cx, cell;
+    TedGeom g;
 
-    ted_geom(e, &x0, &y0, &h, &listh);
-    if (ev->kind == MOUSE_WHEEL_UP || ev->kind == MOUSE_WHEEL_DOWN) {
-        move_sel(t, (long)t->sel + (ev->kind == MOUSE_WHEEL_UP ? -1 : 1), listh);
+    ted_layout(e, &g);
+    r = ev->y - g.y0;
+    cx = ev->x - g.x0;
+    cell = -1;
+    if (g.pal_rows && r >= g.pal_y && r < g.pal_y + g.pal_rows && cx >= 1 &&
+        cx < TED_PAL_X(TED_PAL_COLS) && (cx - 1) % 3 < 2)
+        cell = (r - g.pal_y) * TED_PAL_COLS + (cx - 1) / 3;
+    if (ev->kind == MOUSE_PRESS && ev->button == 0 && cell >= 0 && t->pal_ok[cell]) {
+        /* a colour clicked: the entry chosen has it, one step back */
+        if (t->mode != TED_PALETTE) {
+            t->pal_before = *theme_slot(&t->work, t->sel);
+            t->pal_before_bg = t->work.has_bg;
+        }
+        t->psel = (size_t)cell;
+        pal_close(e, t, 1);
+        pal_refresh(t);
         return;
     }
-    if (ev->kind != MOUSE_PRESS || ev->button != 0 || ev->x < x0)
+    if (t->mode == TED_PALETTE) {
+        if (ev->kind != MOUSE_PRESS)
+            return;
+        pal_close(e, t, 0);             /* elsewhere: the palette is left */
+        ted_layout(e, &g);
+    }
+    if (ev->kind == MOUSE_WHEEL_UP || ev->kind == MOUSE_WHEEL_DOWN) {
+        move_sel(t, (long)t->sel + (ev->kind == MOUSE_WHEEL_UP ? -1 : 1), g.listh);
         return;
-    r = ev->y - y0;
-    if (r >= 1 && r <= listh && t->top + (size_t)(r - 1) < theme_nkeys())
-        move_sel(t, (long)(t->top + (size_t)(r - 1)), listh);
-    else if (r == listh + 2)
-        t->chan = (ev->x - x0) * 3 / TED_W;     /* the hue line: a third each */
+    }
+    if (ev->kind != MOUSE_PRESS || ev->button != 0 || ev->x < g.x0)
+        return;
+    if (r >= 1 && r <= g.listh && t->top + (size_t)(r - 1) < theme_nkeys())
+        move_sel(t, (long)(t->top + (size_t)(r - 1)), g.listh);
+    else if (r == g.hsl_y)
+        t->chan = cx * 3 / TED_W;               /* the hue line: a third each */
 }

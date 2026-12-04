@@ -1289,11 +1289,18 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         }
         return hint_key(h, n, max, KEY_ESC, N_("cancel"));
     }
+    if (e->ted && e->ted->mode == TED_PALETTE) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("choose"));
+        n = hint_key(h, n, max, KEY_TAB, N_("adjust"));
+        n = hint_key(h, n, max, '#', N_("#hex"));
+        return hint_key(h, n, max, KEY_ESC, N_("cancel"));
+    }
     if (e->ted) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("palette"));
         n = hint_key(h, n, max, KEY_LEFT, "");
         n = hint_key(h, n, max, KEY_RIGHT, N_("adjust"));
         n = hint_key(h, n, max, KEY_TAB, N_("H/S/L"));
-        n = hint_key(h, n, max, KEY_ENTER, N_("#hex"));
+        n = hint_key(h, n, max, '#', N_("#hex"));
         n = hint_key(h, n, max, KEY_DEL, N_("reset"));
         n = hint_add(h, n, max, "save", N_("save"));
         n = hint_add(h, n, max, "undo", N_("undo"));
@@ -1596,6 +1603,47 @@ static void keybar_row(SBuf *o, const Editor *e)
     sbuf_adds(o, "\x1b[K");
 }
 
+static int rgb_light(Rgb c)
+{
+    return c.r * 299 + c.g * 587 + c.b * 114 > 140 * 1000;
+}
+
+/* The message as a block that stands out from the keys beside it: bold, on the colour of the
+ * theme's keywords (of removed lines for an error), the text the darker or the lighter of the
+ * theme's two colours, whichever reads; reverse video without colours. Returns its width. */
+static size_t msg_block(SBuf *o, const Editor *e, size_t cols)
+{
+    const Theme *t = e->theme;
+    size_t used;
+
+    if (cols < 3)
+        return fit_cols(o, e->msg, strlen(e->msg), cols);
+    if (e->color_depth == COLOR_NONE) {
+        sbuf_adds(o, "\x1b[7m\x1b[1m");
+    } else {
+        Rgb back = e->msg_err ? t->git_del : t->cls[SC_KEYWORD], ink;
+        Rgb dark = { 0x10, 0x10, 0x10 }, light = { 0xf0, 0xf0, 0xf0 };
+
+        if (t->has_bg) {
+            int fl = rgb_light(t->fg), bl = rgb_light(t->bg);
+
+            if (fl != bl) {
+                dark = fl ? t->bg : t->fg;
+                light = fl ? t->fg : t->bg;
+            }
+        }
+        ink = rgb_light(back) ? dark : light;
+        theme_bg(o, e->color_depth, back);
+        theme_fg(o, e->color_depth, ink);
+        sbuf_adds(o, "\x1b[1m");
+    }
+    sbuf_adds(o, " ");
+    used = fit_cols(o, e->msg, strlen(e->msg), cols - 2) + 2;
+    sbuf_adds(o, " \x1b[0m");
+    base_on(o, e, t->bg);
+    return used;
+}
+
 static void message_row(SBuf *o, const Editor *e, int *pcol)
 {
     size_t cols = (size_t)e->cols;
@@ -1677,7 +1725,7 @@ static void message_row(SBuf *o, const Editor *e, int *pcol)
         }
     } else if (e->msg[0]) {
         /* the message on the left, the keys on the right when there is room */
-        size_t used = fit_cols(o, e->msg, strlen(e->msg), cols);
+        size_t used = msg_block(o, e, cols);
 
         if (used + 3 < cols && e->keybar == KEYBAR_MESSAGE)
             keys_row(o, e, used, cols, 1, e->rows - 1);
@@ -2152,17 +2200,18 @@ static int ted_is_back(size_t i)
  * shown in it, the swatches and the sample, are those of the theme being changed. */
 static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r)
 {
-    int x0, y0, h, listh, u = pe->glyphs != GLYPHS_ASCII;
+    int u = pe->glyphs != GLYPHS_ASCII, pal = t->mode == TED_PALETTE;
     size_t used = 0, W = TED_W, i;
     char buf[200];
+    TedGeom g;
 
-    ted_geom(pe, &x0, &y0, &h, &listh);
+    ted_layout(pe, &g);
     if (r == 0) {
         bar(o, pe, BAR_ON);
         snprintf(buf, sizeof buf, " %s: %s", tr("Theme"), t->name);
         used = fit_cols(o, buf, strlen(buf), W);
-    } else if (r <= listh) {
-        i = t->top + (size_t)(r - 1);
+    } else if (r <= g.listh) {
+        i = g.one ? t->sel : t->top + (size_t)(r - 1);
         row_on(o, pe, i == t->sel);
         if (i < theme_nkeys()) {
             const Rgb *c = theme_slot((Theme *)&t->work, i);
@@ -2189,11 +2238,52 @@ static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r)
             sbuf_adds(o, buf);
             used = W;
         }
-    } else if (r == listh + 1) {
+    } else if (r == g.listh + 1) {
         base_on(o, pe, pe->theme->bg);
         for (used = 0; used < W; used++)
             sbuf_adds(o, u ? "\xe2\x94\x80" : "-");
-    } else if (r == listh + 2) {
+    } else if (g.pal_rows && r >= g.pal_y && r < g.pal_y + g.pal_rows) {
+        /* a row of the palette: the cell chosen marked [], the colour of the entry with a dot */
+        Rgb cur = pal ? t->pal_before : *theme_slot((Theme *)&t->work, t->sel);
+        size_t k0 = (size_t)(r - g.pal_y) * TED_PAL_COLS, k;
+
+        base_on(o, pe, pe->theme->bg);
+        sbuf_adds(o, " ");
+        used = 1;
+        for (k = k0; k < k0 + TED_PAL_COLS; k++) {
+            Rgb c = t->pal[k];
+            const char *mark = "  ";
+
+            if (!t->pal_ok[k]) {
+                sbuf_adds(o, "   ");
+                used += 3;
+                continue;
+            }
+            if (pal && k == t->psel)
+                mark = "[]";
+            else if (c.r == cur.r && c.g == cur.g && c.b == cur.b)
+                mark = u ? " \xe2\x80\xa2" : " *";
+            theme_bg(o, pe->color_depth, c);
+            if (strcmp(mark, "  ") != 0) {
+                Rgb ink;
+                int lum = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+
+                ink.r = ink.g = ink.b = (unsigned char)(lum > 128 ? 0 : 255);
+                theme_fg(o, pe->color_depth, ink);
+            }
+            sbuf_adds(o, mark);
+            sbuf_adds(o, "\x1b[0m");
+            base_on(o, pe, pe->theme->bg);
+            sbuf_adds(o, " ");
+            used += 3;
+        }
+    } else if (r == g.hsl_y && pal) {
+        Rgb c = t->pal[t->psel];
+
+        base_on(o, pe, pe->theme->bg);
+        snprintf(buf, sizeof buf, " #%02x%02x%02x", c.r, c.g, c.b);
+        used = fit_cols(o, buf, strlen(buf), W);
+    } else if (r == g.hsl_y) {
         static const char *const nm[3] = { N_("H"), N_("S"), N_("L") };
         int v[3], k;
 
@@ -2216,7 +2306,7 @@ static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r)
             }
         }
         used = W;
-    } else if (r == listh + 3) {
+    } else if (r == g.hsl_y + 1) {
         const Rgb *c = theme_slot((Theme *)&t->work, t->sel);
         const char *s = tr("Sample text");
 
@@ -2235,8 +2325,8 @@ static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r)
         used = 1 + fit_cols(o, buf, strlen(buf), W - 2);
         sbuf_adds(o, "\x1b[0m");
         base_on(o, pe, pe->theme->bg);
-    } else if (r == listh + 4) {
-        const char *s = t->sel == 1 ? tr("Space: the terminal's background") : "";
+    } else if (r == g.hsl_y + 2) {
+        const char *s = t->sel == 1 && !pal ? tr("Space: the terminal's background") : "";
 
         base_on(o, pe, pe->theme->bg);
         sbuf_adds(o, " ");
@@ -2508,11 +2598,16 @@ void render_frame(Render *r, const Editor *e)
         cr = e->rows;
         cc = pcol + 1;
     } else if (e->ted) {
-        int x0, y0, h, listh;
+        TedGeom g;
 
-        ted_geom(e, &x0, &y0, &h, &listh);
-        cr = y0 + 2 + (int)(e->ted->sel - e->ted->top);
-        cc = x0 + 2;
+        ted_layout(e, &g);
+        if (e->ted->mode == TED_PALETTE) {
+            cr = g.y0 + g.pal_y + (int)(e->ted->psel / TED_PAL_COLS) + 1;
+            cc = g.x0 + TED_PAL_X((int)(e->ted->psel % TED_PAL_COLS)) + 1;
+        } else {
+            cr = g.y0 + 2 + (g.one ? 0 : (int)(e->ted->sel - e->ted->top));
+            cc = g.x0 + 2;
+        }
     } else {
         size_t row = 0, col = 0;
 

@@ -266,6 +266,7 @@ typedef struct Editor {
 
     char msg[256];
     long long msg_until;    /* monotonic ms when msg expires; 0 = sticky */
+    int msg_err;            /* msg reports a failure: drawn in the colour of errors */
 
     int prompt_on;
     char prompt_label[64];
@@ -335,6 +336,7 @@ void editor_store_view(Editor *e);
 
 /* Shows a message on the last row; ttl_ms == 0 keeps it until replaced. */
 void editor_set_msg(Editor *e, long ttl_ms, const char *fmt, ...) XTED_PRINTF(3, 4);
+void editor_set_err(Editor *e, long ttl_ms, const char *fmt, ...) XTED_PRINTF(3, 4);
 /* Display column of the cursor within its line. */
 size_t editor_cursor_col(const Editor *e);
 /* The cell at row, col of pane w's text (seen through v): its line and byte; 0 when the text

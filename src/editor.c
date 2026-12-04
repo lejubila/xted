@@ -49,6 +49,19 @@ void editor_set_msg(Editor *e, long ttl_ms, const char *fmt, ...)
     vsnprintf(e->msg, sizeof e->msg, fmt, ap);
     va_end(ap);
     e->msg_until = ttl_ms ? mono_ms() + ttl_ms : 0;
+    e->msg_err = 0;
+}
+
+/* A message that reports a failure, as editor_set_msg but in the colour of errors. */
+void editor_set_err(Editor *e, long ttl_ms, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    vsnprintf(e->msg, sizeof e->msg, fmt, ap);
+    va_end(ap);
+    e->msg_until = ttl_ms ? mono_ms() + ttl_ms : 0;
+    e->msg_err = 1;
 }
 
 static Line *cur_line(Editor *e)
@@ -398,7 +411,7 @@ static void note_doc(Editor *e, const Doc *d)
     if (d->buf.is_new)
         editor_set_msg(e, MSG_TTL_MS, tr("New file"));
     else if (d->buf.has_nul)
-        editor_set_msg(e, MSG_TTL_MS, tr("Warning: the file contains NUL bytes (binary?)"));
+        editor_set_err(e, MSG_TTL_MS, tr("Warning: the file contains NUL bytes (binary?)"));
     else if (d->readonly)
         editor_set_msg(e, MSG_TTL_MS, tr("File is read-only"));
 }
@@ -569,7 +582,7 @@ void editor_load_config(Editor *e)
     for (i = 0; i < e->ndocs; i++)
         apply_cfg(e, e->docs[i]);
     if (e->cfg.nerrors > 0)
-        editor_set_msg(e, 0, "config: %s%s", e->cfg.first_error,
+        editor_set_err(e, 0, "config: %s%s", e->cfg.first_error,
                        e->cfg.nerrors > 1 ? tr(" (and other errors)") : "");
 }
 
@@ -938,7 +951,7 @@ static void open_remote(Editor *e)
             e->sidebar_focus = 0;
             ok++;
         } else {
-            editor_set_msg(e, MSG_TTL_MS, "%s: %s", f[i].path, err);
+            editor_set_err(e, MSG_TTL_MS, "%s: %s", f[i].path, err);
         }
         free(f[i].path);
     }
@@ -1313,7 +1326,7 @@ static int on_disk_change(Editor *e, Doc *d)
         return 0;
     if (st == DISK_MISSING) {
         d->disk_known = 0;
-        editor_set_msg(e, MSG_TTL_MS, tr("«%s» no longer exists on disk"), doc_base_name(d));
+        editor_set_err(e, MSG_TTL_MS, tr("«%s» no longer exists on disk"), doc_base_name(d));
         return 0;
     }
     snprintf(q, sizeof q, tr("«%s» changed on disk%s. Reload? (r = reload, i = ignore)"),
@@ -1321,7 +1334,7 @@ static int on_disk_change(Editor *e, Doc *d)
     c = ask(e, q, "ri");
     if (c == 'r') {
         if (doc_reload(d, err, sizeof err) < 0) {
-            editor_set_msg(e, MSG_TTL_MS, tr("Reload failed: %s"), err);
+            editor_set_err(e, MSG_TTL_MS, tr("Reload failed: %s"), err);
             return 0;
         }
         view_clamp(&d->buf, &e->layout.active->view);
@@ -1460,9 +1473,9 @@ static void git_report(Editor *e, int r, const Doc *d, const char *err)
     if (r == 0)
         editor_set_msg(e, MSG_TTL_MS, tr("«%s» is not tracked by Git"), doc_base_name(d));
     else if (r == -1)
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Git cannot be run: is it installed?"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("Git cannot be run: is it installed?"));
     else
-        editor_set_msg(e, MSG_TTL_MS, tr("Git: %s"), err);
+        editor_set_err(e, MSG_TTL_MS, tr("Git: %s"), err);
 }
 
 void editor_cmd_git_blame(Editor *e)
@@ -1671,7 +1684,7 @@ void editor_cmd_json_check(Editor *e)
         editor_set_msg(e, MSG_TTL_MS, "%s", tr("JSON: valid"));
     } else {
         json_error(e, &je, 1, msg, sizeof msg);
-        editor_set_msg(e, MSG_TTL_MS, "%s", msg);
+        editor_set_err(e, MSG_TTL_MS, "%s", msg);
     }
     free(t);
 }
@@ -1703,12 +1716,12 @@ static void json_rewrite(Editor *e, int compact)
     free(t);
     if (r < 0) {
         json_error(e, &je, 1, msg, sizeof msg);
-        editor_set_msg(e, MSG_TTL_MS, "%s", msg);
+        editor_set_err(e, MSG_TTL_MS, "%s", msg);
         sbuf_free(&o);
         return;
     }
     if (r > 0) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", tr("JSON with comments: not rewritten, they would be lost"));
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("JSON with comments: not rewritten, they would be lost"));
         sbuf_free(&o);
         return;
     }
@@ -1876,7 +1889,7 @@ void editor_cmd_format(Editor *e)
         editor_set_msg(e, MSG_TTL_MS, tr("No formatter for %s (key format)"),
                        syn_name(e->doc->syn));
     else if (r == -2)
-        editor_set_msg(e, MSG_TTL_MS, tr("Formatting failed: %s"), msg);
+        editor_set_err(e, MSG_TTL_MS, tr("Formatting failed: %s"), msg);
     else if (r == 1)
         editor_set_msg(e, MSG_TTL_MS, tr("Formatted with %s"), name);
     else
@@ -1956,7 +1969,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         return -1;
     n = doc_save(d, target, err, sizeof err);
     if (n < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
+        editor_set_err(e, MSG_TTL_MS, tr("Save error: %s"), err);
         return -1;
     }
     if (target || was_new) {
@@ -1969,7 +1982,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     if (target && !e->skip_format) {
         fr = format_doc(e, d, d->buf.path, fname, sizeof fname, fmsg, sizeof fmsg);
         if (fr == 1 && (enc_ready(e, d) < 0 || (n = doc_save(d, NULL, err, sizeof err)) < 0)) {
-            editor_set_msg(e, MSG_TTL_MS, tr("Save error: %s"), err);
+            editor_set_err(e, MSG_TTL_MS, tr("Save error: %s"), err);
             return -1;
         }
     }
@@ -1982,7 +1995,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
         editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written, formatted with %s"),
                        d->buf.nlines, n, fname);
     else if (fr == -2)
-        editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written without formatting: %s"),
+        editor_set_err(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written without formatting: %s"),
                        d->buf.nlines, n, fmsg);
     else
         editor_set_msg(e, MSG_TTL_MS, tr("%zu lines, %ld bytes written"), d->buf.nlines, n);
@@ -1994,7 +2007,7 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
 
         if (json_check(t, tn, json_lenient(d), &je) < 0) {
             json_error(e, &je, 0, msg, sizeof msg);
-            editor_set_msg(e, MSG_TTL_MS, "%s", msg);
+            editor_set_err(e, MSG_TTL_MS, "%s", msg);
         }
         free(t);
     }
@@ -2038,7 +2051,7 @@ static void cmd_save_all(Editor *e)
                 continue;
             }
             if (doc_save(d, NULL, err, sizeof err) < 0) {
-                editor_set_msg(e, MSG_TTL_MS, tr("Error on «%s»: %s"), doc_base_name(d), err);
+                editor_set_err(e, MSG_TTL_MS, tr("Error on «%s»: %s"), doc_base_name(d), err);
                 return;
             }
             diff_after_save(e, d);
@@ -2072,7 +2085,7 @@ static void cmd_open(Editor *e)
         return;
     buf_undo_close(e->buf);
     if (!editor_open_doc(e, path, err, sizeof err))
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
 }
 
 static void switch_doc(Editor *e, Doc *d)
@@ -2573,7 +2586,7 @@ static void enc_choose(Editor *e, int enc)
         d->enc_force = enc;
         if (doc_reload(d, err, sizeof err) < 0) {
             d->enc_force = old;
-            editor_set_msg(e, MSG_TTL_MS, tr("Reload failed: %s"), err);
+            editor_set_err(e, MSG_TTL_MS, tr("Reload failed: %s"), err);
             return;
         }
         view_clamp(&d->buf, &e->layout.active->view);
@@ -2588,7 +2601,7 @@ static void enc_choose(Editor *e, int enc)
         d->buf.enc = enc;
         if (!buf_enc_check(&d->buf, &y, &x)) {
             d->buf.enc = old;
-            editor_set_msg(e, MSG_TTL_MS, tr("%s cannot write a character of line %zu, column %zu"),
+            editor_set_err(e, MSG_TTL_MS, tr("%s cannot write a character of line %zu, column %zu"),
                            buf_enc_name(enc), y + 1,
                            utf8_cols(d->buf.lines[y].s, d->buf.lines[y].len, x, d->tabw) + 1);
             return;
@@ -2716,7 +2729,7 @@ static void picker_accept(Editor *e)
 
         buf_undo_close(e->buf);
         if (!editor_open_doc(e, path, err, sizeof err))
-            editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+            editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
         free(path);
     }
 }
@@ -2835,7 +2848,7 @@ static void browser_make(Editor *e, int folder)
         return;
     }
     if (stat(path, &st) == 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("«%s» exists already"), path);
+        editor_set_err(e, MSG_TTL_MS, tr("«%s» exists already"), path);
         tree_refresh(&e->tree, path);
         return;
     }
@@ -2844,7 +2857,7 @@ static void browser_make(Editor *e, int folder)
     if (ds && ds != dir) {
         *ds = '\0';
         if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
-            editor_set_msg(e, MSG_TTL_MS, tr("The folder «%s» does not exist"), dir);
+            editor_set_err(e, MSG_TTL_MS, tr("The folder «%s» does not exist"), dir);
             free(dir);
             return;
         }
@@ -2852,7 +2865,7 @@ static void browser_make(Editor *e, int folder)
     free(dir);
     if (folder) {
         if (sys_mkdir(path, 0777) < 0) {
-            editor_set_msg(e, MSG_TTL_MS, tr("Cannot create «%s»: %s"), path, strerror(errno));
+            editor_set_err(e, MSG_TTL_MS, tr("Cannot create «%s»: %s"), path, strerror(errno));
             return;
         }
         tree_refresh(&e->tree, path);
@@ -2861,13 +2874,13 @@ static void browser_make(Editor *e, int folder)
     }
     fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
     if (fd < 0 || close(fd) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot create «%s»: %s"), path, strerror(errno));
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot create «%s»: %s"), path, strerror(errno));
         return;
     }
     tree_refresh(&e->tree, path);
     buf_undo_close(e->buf);
     if (!editor_open_doc(e, path, err, sizeof err)) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
         return;
     }
     e->sidebar_focus = 0;                   /* to write in it */
@@ -2910,9 +2923,9 @@ static void browser_rename(Editor *e)
     }
     sys_path_fix(to);
     if (stat(to, &st) == 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("«%s» exists already"), to);
+        editor_set_err(e, MSG_TTL_MS, tr("«%s» exists already"), to);
     } else if (!sys_realpath(from, old_real) || sys_rename(from, to) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, tr("Cannot rename «%s»: %s"), from, strerror(errno));
+        editor_set_err(e, MSG_TTL_MS, tr("Cannot rename «%s»: %s"), from, strerror(errno));
     } else {
         if (sys_realpath(to, new_real))
             docs_moved(e, old_real, new_real);
@@ -2949,7 +2962,7 @@ static void browser_delete(Editor *e)
         mine[i] = r && !dir && e->docs[i]->buf.path && sys_realpath(e->docs[i]->buf.path, other) &&
                   strcmp(other, real) == 0;
     if ((dir ? sys_rmdir(path) : unlink(path)) < 0) {
-        editor_set_msg(e, MSG_TTL_MS, dir && (errno == ENOTEMPTY || errno == EEXIST)
+        editor_set_err(e, MSG_TTL_MS, dir && (errno == ENOTEMPTY || errno == EEXIST)
                                           ? tr("«%s» is not empty") : tr("Cannot delete «%s»: %s"),
                        path, strerror(errno));
         free(mine);
@@ -3025,7 +3038,7 @@ static int handle_tree(Editor *e, Key k)
             if (editor_open_doc(e, path, err, sizeof err))
                 e->sidebar_focus = 0;
             else
-                editor_set_msg(e, MSG_TTL_MS, "%s: %s", path, err);
+                editor_set_err(e, MSG_TTL_MS, "%s: %s", path, err);
             free(path);
         }
         break;
@@ -4331,7 +4344,7 @@ static void handle_key_now(Editor *e, Key k)
     cmd = k.code == KEY_CMD ? (k.mods >= 0 && (size_t)k.mods < ncommands ? k.mods : -1) : keymap_find(&e->km, k);
     mod = cmd >= 0 ? commands[cmd].modifies : modifies(k);
     if (e->doc->readonly && mod) {
-        editor_set_msg(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
+        editor_set_err(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
         return;
     }
     /* editing a folded line opens it: the edit must not leave the cursor in a fold */
@@ -4927,7 +4940,7 @@ static void recent_open(Editor *e, size_t idx)
     buf_undo_close(e->buf);
     d = editor_open_doc(e, r->path, err, sizeof err);
     if (!d) {
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", r->path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", r->path, err);
         return;
     }
     if (!open && d == e->doc) {
@@ -5072,7 +5085,7 @@ static void rec_attach(Editor *e, Doc *d, int ask)
     d->rec_state = REC_NONE;
     if (recover_lock(d->rec_key) < 0) {
         d->rec_state = REC_BUSY;
-        editor_set_msg(e, MSG_TTL_MS, tr("«%s» is open in another xted too"), doc_base_name(d));
+        editor_set_err(e, MSG_TTL_MS, tr("«%s» is open in another xted too"), doc_base_name(d));
         return;
     }
     if (recover_read(d->rec_key, &ri, NULL, NULL) == 0) {
@@ -5291,7 +5304,7 @@ static void rec_open(Editor *e, size_t idx)
     buf_undo_close(e->buf);
     d = editor_open_doc(e, ri.path, err, sizeof err);
     if (!d)
-        editor_set_msg(e, MSG_TTL_MS, "%s: %s", ri.path, err);
+        editor_set_err(e, MSG_TTL_MS, "%s: %s", ri.path, err);
     else if (d->rec_state == REC_HOLD)
         d->rec_state = REC_ASK;             /* open already, the question left for later */
     recover_info_free(&ri);
@@ -5988,7 +6001,7 @@ void editor_cmd_save_settings(Editor *e)
         snprintf(keys + strlen(keys), sizeof keys - strlen(keys), "%s%s", keys[0] ? "," : "", more);
     if (e->ndests == 0) {
         picker_close(&e->picker);
-        editor_set_msg(e, MSG_TTL_MS, tr("No destination available for these settings"));
+        editor_set_err(e, MSG_TTL_MS, tr("No destination available for these settings"));
         return;
     }
     picker_filter(&e->picker);
@@ -6024,7 +6037,7 @@ static void save_settings_to(Editor *e, size_t idx)
     err[0] = '\0';
     if (dst->kind == DEST_USER) {
         if (!e->cfgdir) {
-            editor_set_msg(e, MSG_TTL_MS, tr("No configuration folder (HOME is not set)"));
+            editor_set_err(e, MSG_TTL_MS, tr("No configuration folder (HOME is not set)"));
             return;
         }
         snprintf(file, sizeof file, "%s/config", e->cfgdir);
@@ -6068,12 +6081,12 @@ static void save_settings_to(Editor *e, size_t idx)
             }
         }
         if (r == 0 && written == 0) {
-            editor_set_msg(e, MSG_TTL_MS, tr(".editorconfig cannot hold these settings"));
+            editor_set_err(e, MSG_TTL_MS, tr(".editorconfig cannot hold these settings"));
             return;
         }
     }
     if (r < 0) {
-        editor_set_msg(e, MSG_TTL_MS, "%s", err);
+        editor_set_err(e, MSG_TTL_MS, "%s", err);
         return;
     }
     for (i = 0; i < p.nl; i++)

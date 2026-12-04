@@ -12,6 +12,13 @@
 #define TED_W 38                /* the columns of the panel */
 
 enum { TED_HUE, TED_SAT, TED_LIGHT };
+enum { TED_LIST, TED_PALETTE };
+
+/* The palette under the list: a row of the colours of the theme, one of greys, then six rows of
+ * twelve hues from dark to light. A cell not used (the theme has fewer colours) is not ok. */
+#define TED_PAL_COLS 12
+#define TED_PAL_ROWS 8
+#define TED_PAL_N (TED_PAL_COLS * TED_PAL_ROWS)
 
 typedef struct {
     size_t key;                 /* theme_key index */
@@ -31,6 +38,12 @@ typedef struct ThemeEdit {
     TedUndo *undo;
     size_t nundo, capundo;
     long adj;                   /* the entry the last undo step is for while adjusting, or -1 */
+    int mode;                   /* TED_LIST, or TED_PALETTE: the arrows move in the palette */
+    Rgb pal[TED_PAL_N];
+    unsigned char pal_ok[TED_PAL_N];
+    size_t psel;                /* the cell chosen in the palette */
+    Rgb pal_before;             /* the colour before the palette, and the background's state */
+    int pal_before_bg;
     int typing;                 /* a colour is being typed: shown as it becomes one */
     Rgb before;                 /* the colour before the typing, and the background's state */
     int before_bg;
@@ -41,8 +54,19 @@ typedef struct ThemeEdit {
 
 struct Editor;
 
-/* The geometry of the panel: its first column and row, its rows and those of the list. */
-void ted_geom(const struct Editor *e, int *x0, int *y0, int *h, int *listh);
+/* The geometry of the panel (rows from its top): the title, the list from row 1 (listh rows; one:
+ * only the entry chosen, when the palette needs the room), a rule, the palette (pal_rows rows from
+ * pal_y, 0 when there is no room), and at the bottom the H/S/L line, a sample, a state line. */
+typedef struct {
+    int x0, y0, h;
+    int listh, one;
+    int pal_y, pal_rows;
+    int hsl_y;
+} TedGeom;
+
+void ted_layout(const struct Editor *e, TedGeom *g);
+/* The column of the cell col of the palette, from the panel's left. */
+#define TED_PAL_X(col) (1 + 3 * (col))
 /* 1 when the entry i differs from the theme it started from. */
 int ted_changed(const ThemeEdit *t, size_t i);
 
