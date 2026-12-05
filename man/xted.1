@@ -299,11 +299,14 @@ plays, Del deletes); all in the Macro menu.
 The AI, through the program of
 .B ai
 (see CONFIGURATION).
-F2 asks what to change in the selection, or in the function at the cursor, and shows the
-change proposed in an \(lq[AI] proposal\(rq pane of differences: Enter applies it (one Ctrl+Z
-takes it back), Esc discards it; Up and Down in the prompt bring back the instructions given.
-Shift+F2 opens the \(lq[AI]\(rq chat pane and asks a message; there Enter on a code block puts
-it in the file at its cursor, elsewhere it asks a new message.
+What is asked is written in a pane of its own under the text, a Markdown document with many
+lines, copy and paste: Alt+Enter sends it, Esc closes the pane and keeps the text for the next
+time (also in the session), Alt+Up and Alt+Down bring back the messages and instructions given.
+F2 opens it for what to change in the selection, or in the function at the cursor, and shows
+the change proposed in an \(lq[AI] proposal\(rq pane of differences: Enter applies it (one
+Ctrl+Z takes it back), Esc discards it.
+Shift+F2 opens the \(lq[AI]\(rq chat pane with the pane for a message under it; in the chat
+Enter on a code block puts it in the file at its cursor, elsewhere it opens a new message.
 F4, with the chat open, moves it beside the text or back below it, keeping all it holds (key
 .BR ai_chat ).
 The AI menu also has \(lqExplain with the AI\(rq, \(lqDocument with the AI\(rq, \(lqFix the

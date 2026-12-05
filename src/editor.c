@@ -2173,7 +2173,7 @@ static int confirm_discard(Editor *e, Doc *d, int *all)
     char q[300];
     int c;
 
-    if (!d->buf.modified)
+    if (!d->buf.modified || d->scratch)    /* a pane of xted's own, never a file */
         return 1;
     if (e->doc != d)
         show_doc(e, d);
@@ -3226,10 +3226,13 @@ void editor_save_session(Editor *e)
             char *t = buf_get_range(cb, 0, 0, cb->nlines - 1, cb->lines[cb->nlines - 1].len, &tl);
             long ctx = -1;
 
+            const char *dr = e->ai.draft ? e->ai.draft : "";   /* ai_shutdown left it there */
+
             for (i = 0; i < e->ndocs; i++)
                 if (e->docs[i] == e->ai.ctx)
                     ctx = docmap[i];
-            session_set_chat(&s, ctx, e->ai.conv.p ? e->ai.conv.p : "", e->ai.conv.len, t, tl);
+            session_set_chat(&s, ctx, e->ai.conv.p ? e->ai.conv.p : "", e->ai.conv.len, t, tl,
+                             dr, strlen(dr));
             free(t);
         }
     }
@@ -3280,7 +3283,7 @@ int editor_restore_session(Editor *e)
     if (opened > 0 && s.chat)
         editor_ai_restore(e, s.chat_ctx >= 0 && (size_t)s.chat_ctx < s.n ? docs_by_entry[s.chat_ctx]
                                                                           : NULL,
-                          s.conv, s.convlen, s.chat_text, s.chat_textlen);
+                          s.conv, s.convlen, s.chat_text, s.chat_textlen, s.draft, s.draftlen);
     if (opened > 0 && s.layout) {
         const char *p = s.layout;
         int count = 0;
@@ -3556,7 +3559,7 @@ static int handle_multi(Editor *e, Key k)
         int cut = id[1] == 'u';
 
         if (t) {
-            edit_store_clip(e, t, n, cut ? tr("Cut") : tr("Copied"));
+            edit_store_clip(e, t, n, cut ? tr("Cut text") : tr("Copied"));
             if (cut) {
                 cur_each(e, cut_one, NULL);
                 buf_undo_close(e->buf);

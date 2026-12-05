@@ -302,11 +302,14 @@ della selezione; un solo Ctrl+Z annulla un'intera riproduzione.
 L'AI, attraverso il programma di
 .B ai
 (vedi CONFIGURAZIONE).
-F2 chiede che cosa cambiare nella selezione, o nella funzione al cursore, e mostra la modifica
-proposta in un pannello di differenze \(lq[AI] proposta\(rq: Invio la applica (un Ctrl+Z la
-annulla), Esc la scarta; Su e Giù nel prompt richiamano le istruzioni date.
-Shift+F2 apre il pannello della chat \(lq[AI]\(rq e chiede un messaggio; lì Invio su un blocco di
-codice lo mette nel file al suo cursore, altrove chiede un nuovo messaggio.
+Ciò che si chiede si scrive in un pannello apposito sotto il testo, un documento Markdown con
+più righe, copia e incolla: Alt+Invio lo invia, Esc chiude il pannello e tiene il testo per la
+volta dopo (anche nella sessione), Alt+Su e Alt+Giù richiamano i messaggi e le istruzioni date.
+F2 lo apre per che cosa cambiare nella selezione, o nella funzione al cursore, e mostra la
+modifica proposta in un pannello di differenze \(lq[AI] proposta\(rq: Invio la applica (un
+Ctrl+Z la annulla), Esc la scarta.
+Shift+F2 apre il pannello della chat \(lq[AI]\(rq con sotto quello per un messaggio; nella chat
+Invio su un blocco di codice lo mette nel file al suo cursore, altrove apre un nuovo messaggio.
 F4, con la chat aperta, la sposta di lato al testo o di nuovo sotto, senza perderne il
 contenuto (chiave
 .BR ai_chat ).

@@ -76,10 +76,13 @@ static char *dup_bytes(const char *p, size_t n)
 }
 
 void session_set_chat(Session *s, long ctx, const char *conv, size_t convlen, const char *text,
-                      size_t textlen)
+                      size_t textlen, const char *draft, size_t draftlen)
 {
     free(s->conv);
     free(s->chat_text);
+    free(s->draft);
+    s->draft = dup_bytes(draft, draftlen);
+    s->draftlen = draftlen;
     s->chat = 1;
     s->chat_ctx = ctx;
     s->conv = dup_bytes(conv, convlen);
@@ -129,9 +132,11 @@ int session_save(const char *file, const Session *s)
                 s->e[i].path);
     /* the chat last, as counted bytes: its text has any character, newlines too */
     if (s->chat) {
-        fprintf(f, "chat\t%ld\t%zu\t%zu\n", s->chat_ctx, s->convlen, s->chat_textlen);
+        fprintf(f, "chat\t%ld\t%zu\t%zu\t%zu\n", s->chat_ctx, s->convlen, s->chat_textlen,
+                s->draftlen);
         fwrite(s->conv, 1, s->convlen, f);
         fwrite(s->chat_text, 1, s->chat_textlen, f);
+        fwrite(s->draft, 1, s->draftlen, f);
     }
     return fclose(f) == 0 ? 0 : -1;
 }
@@ -167,16 +172,19 @@ int session_load(const char *file, Session *s)
             s->layout = xstrdup(line + 7);
         } else if (strncmp(line, "chat\t", 5) == 0) {
             long ctx;
-            size_t cl, tl;
+            size_t cl, tl, dl = 0;
 
-            if (sscanf(line + 5, "%ld\t%zu\t%zu", &ctx, &cl, &tl) == 3 && cl < (1u << 30) &&
-                tl < (1u << 30)) {
-                char *c = xmalloc(cl + 1), *t = xmalloc(tl + 1);
+            /* the length of the draft came later: a session of 0.20 has three numbers */
+            if (sscanf(line + 5, "%ld\t%zu\t%zu\t%zu", &ctx, &cl, &tl, &dl) >= 3 &&
+                cl < (1u << 30) && tl < (1u << 30) && dl < (1u << 30)) {
+                char *c = xmalloc(cl + 1), *t = xmalloc(tl + 1), *d = xmalloc(dl + 1);
 
-                if (fread(c, 1, cl, f) == cl && fread(t, 1, tl, f) == tl)
-                    session_set_chat(s, ctx, c, cl, t, tl);
+                if (fread(c, 1, cl, f) == cl && fread(t, 1, tl, f) == tl &&
+                    fread(d, 1, dl, f) == dl)
+                    session_set_chat(s, ctx, c, cl, t, tl, d, dl);
                 free(c);
                 free(t);
+                free(d);
             }
             break;                      /* the bytes of the chat end the file */
         } else if (sscanf(line, "buf\t%zu\t%zu\t%zu\t%n", &y, &x, &ro, &off) >= 3 && off > 0 &&
@@ -200,5 +208,6 @@ void session_free(Session *s)
     free(s->layout);
     free(s->conv);
     free(s->chat_text);
+    free(s->draft);
     memset(s, 0, sizeof *s);
 }

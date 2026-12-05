@@ -61,7 +61,8 @@ Convert indentation to tabs	Converti l'indentazione in tabulatori
 Copied	Copiato
 Copy	Copia
 Cursors and blocks	Cursori e blocchi
-Cut	Tagliato
+Cut	Taglia
+Cut text	Tagliato
 Definition	Definizione
 Delete lines	Elimina righe
 Detect indentation style	Rileva lo stile di indentazione
@@ -126,7 +127,7 @@ Matching bracket	Parentesi corrispondente
 Mouse	Mouse
 Mouse off	Mouse disattivato
 Mouse on	Mouse attivo
-Move line down	Sposta riga in giu
+Move line down	Sposta riga in giù
 Move line up	Sposta riga in su
 New file	Nuovo file
 Next buffer	Buffer successivo
@@ -728,14 +729,12 @@ The AI command ended with code %d (its output is in the pane; Esc closes it)	Il 
 Enter applies the change, Esc discards it	Invio applica la modifica, Esc la scarta
 The AI command ended with code %d	Il comando dell'AI è terminato con il codice %d
 Enter in the chat: a new message, or on a code block puts it in the file	Invio nella chat: un nuovo messaggio, o su un blocco di codice lo mette nel file
-Message to the AI: 	Messaggio all'AI: 
 The code block is empty	Il blocco di codice è vuoto
 No file to put the code in	Nessun file in cui mettere il codice
 Code put in «%s» (Ctrl+Z takes it back)	Codice messo in «%s» (Ctrl+Z lo toglie)
 Proposal discarded	Proposta scartata
 line %zu	riga %zu
 lines %zu-%zu	righe %zu-%zu
-Change with the AI: 	Modifica con l'AI: 
 Explain this code.	Spiega questo codice.
 No error to fix: go to one with F8 first	Nessun errore da correggere: prima vai a uno con F8
 The AI is not answering	L'AI non sta rispondendo
@@ -745,6 +744,12 @@ discard	scarta
 message, or code into the file	messaggio, o codice nel file
 new chat	nuova chat
 AI model…	Modello AI…
+[AI] message	[AI] messaggio
+[AI] change: %s	[AI] modifica: %s
+Alt+Enter sends; Esc closes, and the text stays for the next time	Alt+Invio invia; Esc chiude, e il testo resta per la prossima volta
+Write the message first	Scrivi prima il messaggio
+send	invia
+previous	precedente
 AI chat beside the text	Chat dell'AI di lato al testo
 AI chat below the text	Chat dell'AI sotto il testo
 Open the AI chat first (Shift+F2)	Apri prima la chat dell'AI (Shift+F2)

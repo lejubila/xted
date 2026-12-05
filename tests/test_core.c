@@ -3159,9 +3159,10 @@ static void test_session(void)
           r.e[0].rowoff == 1 && strcmp(r.e[1].path, "/tmp/x.txt") == 0);
     session_free(&r);
     /* the AI chat: counted bytes, newlines and all */
-    session_set_chat(&s, 1, "User: a\n\n", 9, "> a\n\nb\n```\nx\n```", 17);
+    session_set_chat(&s, 1, "User: a\n\n", 9, "> a\n\nb\n```\nx\n```", 17, "dr\naft", 6);
     CHECK(session_save(file, &s) == 0);
     CHECK(session_load(file, &r) == 0 && r.n == 2 && r.chat && r.chat_ctx == 1);
+    CHECK(r.draftlen == 6 && memcmp(r.draft, "dr\naft", 6) == 0);
     CHECK(r.convlen == 9 && memcmp(r.conv, "User: a\n\n", 9) == 0 && r.chat_textlen == 17 &&
           memcmp(r.chat_text, "> a\n\nb\n```\nx\n```", 17) == 0);
     session_free(&r);
@@ -3426,7 +3427,7 @@ static void test_session_layout(void)
         e.rows = 30;
         e.cols = 100;
         CHECK(editor_open_doc(&e, p1, err, sizeof err) != NULL);
-        editor_ai_restore(&e, e.docs[0], conv, strlen(conv), text, strlen(text));
+        editor_ai_restore(&e, e.docs[0], conv, strlen(conv), text, strlen(text), "bozza\n", 6);
         editor_split(&e, 1);
         editor_activate(&e, e.ai.chatdoc);
         e.cy = 2;
@@ -3442,6 +3443,7 @@ static void test_session_layout(void)
         CHECK(layout_wins(&e.layout, w, 8) == 2 && w[0]->doc == e.docs[0] &&
               w[1]->doc == e.ai.chatdoc && e.layout.root->vertical);
         CHECK(e.layout.active == w[1] && e.doc == e.ai.chatdoc && e.cy == 2);
+        CHECK(e.ai.draft && strcmp(e.ai.draft, "bozza\n") == 0);    /* not sent yet */
         /* closed before leaving: not kept */
         editor_cmd_ai_chat(&e);
         CHECK(!editor_ai_chat_shown(&e));
@@ -5522,6 +5524,36 @@ static void test_ai(void)
         k.code = KEY_ESC;
         prop = e.ai.prop;
         CHECK(e.doc == prop && ai_key(&e, k) && !e.ai.prop && e.doc == src);
+
+        /* F2 writes the instruction in a pane of its own, lines and pastes too; Esc keeps the
+         * text, Alt+Enter sends it from the file; Alt+Up and Alt+Down go through the earlier */
+        e.sel_on = 0;
+        e.cy = 4;
+        e.cx = 0;
+        play_src(&e, "cmd ai_ask\ntype make it\nenter\npaste UPPER\\ncase\n");
+        CHECK(e.ai.compose && e.doc == e.ai.compose && e.ai.cmode == AI_COMPOSE_CHANGE &&
+              layout_count(&e.layout) == 2 && strstr(e.ai.compose->title, "line 5") != NULL);
+        CHECK(buf_is(&e.ai.compose->buf, "make it\nUPPER\ncase"));
+        play_src(&e, "esc\n");
+        CHECK(e.doc == src && layout_count(&e.layout) == 1 && e.cy == 4 && !e.ai.compose &&
+              e.ndocs == 1 && e.ai.draft && strcmp(e.ai.draft, "make it\nUPPER\ncase") == 0);
+        play_src(&e, "cmd ai_ask\nalt+enter\n");
+        CHECK(e.ai.on && e.ai.prop && e.ai.src == src &&
+              strcmp(e.ai.title, "make it UPPER case") == 0);
+        CHECK(e.ai.nhist > 0 && strcmp(e.ai.hist[e.ai.nhist - 1], "make it\nUPPER\ncase") == 0 &&
+              !e.ai.compose && !e.ai.draft && e.doc == e.ai.prop);
+        wait_ai(&e);
+        k.code = KEY_ESC;
+        CHECK(ai_key(&e, k) && !e.ai.prop && e.doc == src);
+        play_src(&e, "cmd ai_ask\ntype draft\nalt+up\n");
+        CHECK(buf_is(&e.ai.compose->buf, "make it\nUPPER\ncase"));
+        play_src(&e, "alt+down\n");
+        CHECK(buf_is(&e.ai.compose->buf, "draft"));
+        play_src(&e, "esc\n");
+        CHECK(e.doc == src && layout_count(&e.layout) == 1 && strcmp(e.ai.draft, "draft") == 0);
+        play_src(&e, "cmd ai_ask\n");
+        CHECK(e.ai.compose && buf_is(&e.ai.compose->buf, "draft") && !e.ai.draft);
+        play_src(&e, "esc\n");
 
         /* the chat: the answer, and Enter on its code puts it in the file */
         e.sel_on = 0;

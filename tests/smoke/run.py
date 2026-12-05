@@ -801,7 +801,7 @@ def ai():
                    " sed '1d;$d' | tr a-z A-Z\n"
                    "   echo '```' ;;\n"
                    "esac\n")
-    f2, sf2 = "\x1bOQ", "\x1b[1;2Q"
+    f2, sf2, send = "\x1bOQ", "\x1b[1;2Q", "\x1b\r"     # send: Alt+Enter
     r = b.run(["a.c"], rows=24, cols=100)
     text = lambda: "\n".join(r.screen().lines())
     lines = lambda: r.screen().lines()
@@ -813,15 +813,18 @@ def ai():
     cfg = b.read(".cfg/xted/config")
     check("taken, claude -p is saved as a model and F2 goes on",
           "ai = claude\n" in cfg and "[ai]\nclaude = claude -p\n" in cfg and
-          "Change with the AI:" in text(), cfg + text())
+          "[AI] change:" in text(), cfg + text())
     r.type(ESC)                             # nothing is sent
     quit_(r)
     b.write(".cfg/xted/config", "ai = sh %s\n" % fake)
     r = b.run(["a.c"], rows=24, cols=100)
     r.type(DOWN, DOWN, f2)
-    check("F2 asks what to do with the function at the cursor",
-          "Change with the AI:" in text() and "lines 1-4" in text(), text())
-    r.type("upper", ENTER, 0.5)
+    check("F2 opens a pane to write what to do with the function at the cursor",
+          "[AI] change: lines 1-4" in text() and "Alt+Enter send" in text(), text())
+    r.type("upper", 0.3)
+    check("the instruction is written in the pane, the file below stays as it was",
+          "upper" in text() and "int f(void)" in text(), text())
+    r.type(send, 0.5)
     check("the proposal shows the differences in a pane",
           "[AI] proposal" in text() and "@@ upper @@" in text() and "-int f(void)" in text() and
           "+INT F(VOID)" in text() and "Enter applies the change" in text(), text())
@@ -832,10 +835,10 @@ def ai():
     r.type(ctrl("z"))
     check("one Ctrl+Z takes it back", lines()[:3] == ["int f(void)", "{", "    return 0;"],
           text())
-    r.type(f2, "x", ENTER, 0.5, ESC)
+    r.type(f2, "x", send, 0.5, ESC)
     check("Esc discards a proposal", "Proposal discarded" in text() and
           lines()[0] == "int f(void)" and "[AI] proposal" not in text(), text())
-    r.type("\x1b[1;5H", sf2, "hi", ENTER, 0.5)
+    r.type("\x1b[1;5H", sf2, "hi", send, 0.5)
     check("Shift+F2 sends a message to the chat, shown in a pane",
           "> hi" in text() and "reply" in text() and "code();" in text(), text())
     r.type("\x1bo", UP, UP, ENTER)
@@ -859,8 +862,21 @@ def ai():
     r = b.run([], rows=24, cols=100)
     check("the chat open at exit comes back in the session, where it was",
           hi() == below and "reply 1" in text() and "code();" in text(), text())
-    r.type(sf2, "again", ENTER, 0.5, "\x1bo", "\x1b[1;5F", 0.2)
+    r.type(sf2, "again", send, 0.5, "\x1bo", "\x1b[1;5F", 0.2)
     check("and goes on with the same conversation", "reply 2" in text(), text())
+    # from the chat (the focus is there), Enter out of a code block: a message of many lines,
+    # with a paste; Esc keeps it for the next time
+    r.type(ENTER, "line one", ENTER, "\x1b[200~two\nthree\x1b[201~", 0.3)
+    check("Enter in the chat: the message has many lines and pastes",
+          "[AI] message" in text() and "line one" in text() and "three" in text(), text())
+    r.type(ESC, 0.3)
+    check("Esc closes the pane, and no tab is left of it", "[AI] message" not in text(), text())
+    r.type(ENTER, 0.3)
+    check("and the text is there again", "line one" in text() and "three" in text(), text())
+    r.type(send, 0.5, "\x1bo", "\x1b[1;5F", 0.2)
+    check("Alt+Enter sends it all, every line quoted in the chat",
+          "> line one" in text() and "> two" in text() and "> three" in text() and
+          "reply 3" in text(), text())
     quit_(r, discard=True)
     b.close()
 
@@ -873,7 +889,7 @@ def ai_models():
     two = b.write("two.sh", "cat >/dev/null; printf '```\\nTWO\\n```\\n'\n")
     three = b.write("three.sh", "cat >/dev/null; printf '```\\nTHREE\\n```\\n'\n")
     b.write(".cfg/xted/config", "ai = one\n\n[ai]\none = sh %s\ntwo = sh %s\n" % (one, two))
-    f2, ins = "\x1bOQ", "\x1b[2~"
+    f2, ins, send = "\x1bOQ", "\x1b[2~", "\x1b\r"
     r = b.run(["a.c"], rows=24, cols=110)
     text = lambda: "\n".join(r.screen().lines())
     r.type("\x1bx", "AI model", ENTER)
@@ -881,14 +897,14 @@ def ai_models():
           "\u25cf one" in text() and "two" in text() and "Ctrl+E" in text(), text())
     r.type(DOWN, ENTER)
     check("Enter uses the model highlighted", "AI model: two" in text(), text())
-    r.type(f2, "x", ENTER, 0.5)
+    r.type(f2, "x", send, 0.5)
     check("F2 asks the model chosen", "+TWO" in text(), text())
     r.type(ESC, 0.2, "\x1bx", "AI model", ENTER, ins, "three", ENTER, "sh " + three, ENTER)
     check("Ins adds a model to the list", "three" in text() and "sh " + three in text(), text())
     cfg = b.read(".cfg/xted/config")
     check("the configuration keeps the models and the one in use",
           "ai = two\n" in cfg and "three = sh " + three in cfg and "one = sh " in cfg, cfg)
-    r.type(ENTER, f2, "y", ENTER, 0.5)
+    r.type(ENTER, f2, "y", send, 0.5)
     check("the new model answers", "+THREE" in text(), text())
     quit_(r, discard=True)
     b.close()

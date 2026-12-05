@@ -1202,15 +1202,19 @@ oppure la funzione o il metodo in cui è il cursore. Viene scritta in un file te
 cartella di stato di xted e tolta alla fine. La risposta arriva mentre si continua a scrivere
 (la barra di stato mostra `AI…`).
 
-- **`F2` «Modifica con l'AI…»** chiede che cosa fare («aggiungi la gestione degli errori»,
-  «traduci i commenti in inglese»); `Su` e `Giù` richiamano le istruzioni già date. La proposta
+- **Messaggi e istruzioni** si scrivono in un pannello sotto il testo, un documento Markdown
+  vero: più righe, selezione, copia e incolla, annulla. **`Alt+Invio`** invia; `Esc` chiude il
+  pannello e tiene il testo per la volta dopo (anche dopo un riavvio, con la chat);
+  `Alt+Su` e `Alt+Giù` richiamano i messaggi e le istruzioni già dati.
+- **`F2` «Modifica con l'AI…»** apre il pannello per scrivere che cosa fare («aggiungi la
+  gestione degli errori», «traduci i commenti in inglese»). La proposta
   compare in un pannello «[AI] proposta» come differenze (`-` le righe tolte, `+` quelle nuove):
   `Invio` la applica, con un solo `Ctrl+Z` per tornare indietro, `Esc` la scarta (e ferma l'AI se
   sta ancora rispondendo). Se nel frattempo il file è cambiato, la proposta non si applica.
-- **`Shift+F2` «Chat con l'AI»** apre sotto un pannello «[AI]» e chiede un messaggio; la
+- **`Shift+F2` «Chat con l'AI»** apre sotto un pannello «[AI]», con quello per il messaggio; la
   conversazione resta e accompagna i messaggi seguenti, insieme al file da cui la si è aperta.
   Nel pannello, `Invio` su un blocco di codice della risposta lo inserisce nel file al cursore;
-  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude. Se è aperta quando si
+  altrove apre un nuovo messaggio. `Shift+F2` dal pannello lo chiude. Se è aperta quando si
   esce, la sessione la conserva e la riapre al prossimo avvio. Con la chat aperta,
   **`F4`** la sposta di lato al testo o di nuovo sotto, con tutto ciò che contiene; la scelta
   si conserva con «Salva le impostazioni…» (`ai_chat = side`).

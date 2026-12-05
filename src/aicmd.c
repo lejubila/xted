@@ -27,8 +27,10 @@
 
 static int is_ai_doc(const Editor *e, const Doc *d)
 {
-    return d && (d == e->ai.chatdoc || d == e->ai.prop);
+    return d && (d == e->ai.chatdoc || d == e->ai.prop || d == e->ai.compose);
 }
+
+static void compose_open(Editor *e, int mode, const char *info);
 
 static int doc_open(const Editor *e, const Doc *d)
 {
@@ -341,23 +343,6 @@ static void hist_add(Ai *a, const char *s)
     }
     a->hist = xrealloc(a->hist, (a->nhist + 1) * sizeof *a->hist);
     a->hist[a->nhist++] = xstrdup(s);
-}
-
-/* A line asked on the message row, with Up and Down through the earlier ones. */
-static size_t ask_text(Editor *e, const char *label, const char *info, char *out, size_t cap)
-{
-    size_t n;
-
-    e->prompt_hist = e->ai.hist;
-    e->prompt_nhist = e->ai.nhist;
-    snprintf(e->prompt_info, sizeof e->prompt_info, "%s", info ? info : "");
-    n = editor_prompt(e, label, "", out, cap);
-    e->prompt_hist = NULL;
-    e->prompt_nhist = 0;
-    e->prompt_info[0] = '\0';
-    if (n > 0)
-        hist_add(&e->ai, out);
-    return n;
 }
 
 /* ---- the part of the text --------------------------------------------------- */
@@ -728,7 +713,14 @@ static void send(Editor *e, const char *msg, int scope)
     sbuf_addf(&a->conv, "User: %s\n\n", msg);
     if (c->buf.nlines > 1 || c->buf.lines[0].len > 0)
         sbuf_add(&t, "\n", 1);
-    sbuf_addf(&t, "> %s\n\n", msg);
+    /* the message quoted, every line of it */
+    sbuf_adds(&t, "> ");
+    for (; *msg; msg++) {
+        sbuf_add(&t, msg, 1);
+        if (*msg == '\n')
+            sbuf_adds(&t, "> ");
+    }
+    sbuf_adds(&t, "\n\n");
     put(e, c, t.p, t.len, 0);
     sbuf_free(&t);
 }
@@ -765,13 +757,12 @@ static void chat_enter(Editor *e)
     Ai *a = &e->ai;
     Doc *c = a->chatdoc, *dst = a->ctx;
     size_t y0, y1, n;
-    char msg[512], *code;
+    char *code;
     Win *w[64];
     size_t nw, i;
 
     if (!ai_block_at(&c->buf, e->cy, &y0, &y1)) {
-        if (ask_text(e, tr("Message to the AI: "), NULL, msg, sizeof msg) > 0)
-            send(e, msg, 0);
+        compose_open(e, AI_COMPOSE_CHAT, NULL);
         return;
     }
     if (y1 <= y0) {
@@ -801,6 +792,164 @@ static void chat_enter(Editor *e)
     e->want_col = editor_cursor_col(e);
     editor_set_msg(e, MSG_TTL_MS, tr("Code put in «%s» (Ctrl+Z takes it back)"),
                    doc_base_name(dst));
+}
+
+/* ---- the pane where a message or an instruction is written ---------------------- */
+
+/* The text of the pane as a string (buf_get_range gives bytes with no NUL). */
+static char *compose_text(const Ai *a, size_t *n)
+{
+    char *t = doc_all(a->compose, n), *s = xmalloc(*n + 1);
+
+    memcpy(s, t, *n);
+    s[*n] = '\0';
+    free(t);
+    return s;
+}
+
+/* Prose more than code: the suggestions would take Enter at the end of a word. */
+static Doc *compose_doc(Editor *e, const char *title)
+{
+    Doc *d = new_doc(e, title, "Markdown");
+
+    d->readonly = 0;
+    d->autosuggest = 0;
+    return d;
+}
+
+/* Opens "[AI] message" under the chat (mode AI_COMPOSE_CHAT) or under the file to change
+ * (AI_COMPOSE_CHANGE, info the lines it is about): a Markdown document of its own, so that the
+ * text can have many lines, copy and paste; the text left there by Esc is found again. */
+static void compose_open(Editor *e, int mode, const char *info)
+{
+    Ai *a = &e->ai;
+    Doc *d;
+    Win *host;
+    char title[120];
+
+    if (mode == AI_COMPOSE_CHAT)
+        snprintf(title, sizeof title, "%s", tr("[AI] message"));
+    else
+        snprintf(title, sizeof title, tr("[AI] change: %s"), info ? info : "");
+    if (e->doc != a->compose)
+        a->cfrom = e->doc;
+    a->cmode = mode;
+    a->hidx = a->nhist;
+    if (!a->compose) {
+        a->compose = compose_doc(e, title);
+        if (a->draft) {
+            put(e, a->compose, a->draft, strlen(a->draft), 1);
+            free(a->draft);
+            a->draft = NULL;
+        }
+    } else {
+        free(a->compose->title);
+        a->compose->title = xstrdup(title);
+    }
+    d = a->compose;
+    if ((host = win_of(e, d)) != NULL) {
+        editor_focus(e, host);
+    } else {
+        host = mode == AI_COMPOSE_CHAT && a->chatdoc ? win_of(e, a->chatdoc) : NULL;
+        if (host && host != e->layout.active)
+            editor_focus(e, host);
+        host = e->layout.active;
+        /* about six rows of text under the pane; in this pane when there is no room */
+        editor_split_at(e, 0, host->h > 16 ? (host->h - 8) * 100 / host->h : 50);
+        editor_activate(e, d);
+        e->cy = d->buf.nlines - 1;
+        e->cx = d->buf.lines[e->cy].len;
+    }
+    editor_relayout(e);
+    editor_set_msg(e, MSG_TTL_MS, "%s",
+                   tr("Alt+Enter sends; Esc closes, and the text stays for the next time"));
+}
+
+/* Back where the pane was opened from (or to the chat). The document goes, not to stay among
+ * the tabs; with keep its text is the draft that the next pane starts from. */
+static void compose_close(Editor *e, int keep)
+{
+    Ai *a = &e->ai;
+    Doc *d = a->compose;
+
+    if (d) {
+        size_t n;
+        char *t = compose_text(a, &n);
+
+        free(a->draft);
+        a->draft = NULL;
+        if (keep && n > 0)
+            a->draft = t;
+        else
+            free(t);
+        hide(e, d);
+        editor_close_doc(e, d);         /* ai_doc_removed forgets it */
+    }
+    if (a->cfrom && doc_open(e, a->cfrom))
+        go_to(e, a->cfrom);
+    else if (a->cmode == AI_COMPOSE_CHAT && a->chatdoc)
+        go_to(e, a->chatdoc);
+}
+
+static void compose_send(Editor *e)
+{
+    Ai *a = &e->ai;
+    size_t n, s = 0, i;
+    char *t = compose_text(a, &n);
+
+    while (n > 0 && (t[n - 1] == '\n' || t[n - 1] == ' ' || t[n - 1] == '\t'))
+        n--;
+    while (s < n && t[s] == '\n')
+        s++;
+    t[n] = '\0';
+    if (s == n) {
+        free(t);
+        editor_set_msg(e, MSG_TTL_MS, "%s", tr("Write the message first"));
+        return;
+    }
+    hist_add(a, t + s);
+    compose_close(e, 0);
+    if (a->cmode == AI_COMPOSE_CHAT) {
+        send(e, t + s, 0);
+    } else {
+        char title[160];
+
+        /* the instruction on one line, at the top of the proposal */
+        snprintf(title, sizeof title, "%s", t + s);
+        for (i = 0; title[i]; i++)
+            if (title[i] == '\n' || title[i] == '\t')
+                title[i] = ' ';
+        change(e, t + s, title, 0);
+    }
+    free(t);
+}
+
+/* Alt+Up and Alt+Down: the messages and instructions given before, then the draft again. */
+static void compose_hist(Editor *e, int dir)
+{
+    Ai *a = &e->ai;
+    const char *s;
+
+    if (dir < 0) {
+        if (a->hidx == 0 || a->nhist == 0)
+            return;
+        if (a->hidx >= a->nhist) {
+            size_t n;
+
+            free(a->draft);
+            a->draft = compose_text(a, &n);
+            a->hidx = a->nhist;
+        }
+        a->hidx--;
+    } else {
+        if (a->hidx >= a->nhist)
+            return;
+        a->hidx++;
+    }
+    s = a->hidx < a->nhist ? a->hist[a->hidx] : a->draft ? a->draft : "";
+    put(e, a->compose, s, strlen(s), 1);
+    e->cy = e->buf->nlines - 1;
+    e->cx = e->buf->lines[e->cy].len;
 }
 
 /* ---- the event loop ----------------------------------------------------------- */
@@ -861,6 +1010,22 @@ int ai_key(Editor *e, Key k)
 {
     Ai *a = &e->ai;
 
+    if (a->compose && e->doc == a->compose && k.mods == MOD_ALT) {
+        if (k.code == KEY_ENTER)
+            compose_send(e);
+        else if (k.code == KEY_UP || k.code == KEY_DOWN)
+            compose_hist(e, k.code == KEY_UP ? -1 : 1);
+        else
+            return 0;
+        return 1;
+    }
+    /* Esc closes the pane, unless it has something else to end first */
+    if (a->compose && e->doc == a->compose && k.code == KEY_ESC && !k.mods) {
+        if (e->sel_on || e->nxc || e->comp.on || e->snip.on)
+            return 0;
+        compose_close(e, 1);
+        return 1;
+    }
     if (k.mods || (k.code != KEY_ENTER && k.code != KEY_ESC))
         return 0;
     if (a->prop && e->doc == a->prop) {
@@ -904,6 +1069,10 @@ void ai_doc_removed(Editor *e, Doc *d)
         a->chatdoc = NULL;
         a->conv.len = 0;
     }
+    if (d == a->compose)
+        a->compose = NULL;
+    if (d == a->cfrom)
+        a->cfrom = NULL;
     if (d == a->src)
         a->src = NULL;
     if (d == a->ctx)
@@ -917,14 +1086,23 @@ void ai_shutdown(Editor *e)
     kill_job(e);
     if (e->ai.prop)
         hide(e, e->ai.prop);
+    if (e->ai.compose)
+        compose_close(e, 1);            /* its text goes in the session as the draft */
 }
 
 void editor_ai_restore(Editor *e, Doc *ctx, const char *conv, size_t convlen, const char *text,
-                       size_t textlen)
+                       size_t textlen, const char *draft, size_t draftlen)
 {
     Ai *a = &e->ai;
 
     put(e, chat_doc(e), text, textlen, 1);
+    free(a->draft);
+    a->draft = NULL;
+    if (draftlen > 0) {
+        a->draft = xmalloc(draftlen + 1);
+        memcpy(a->draft, draft, draftlen);
+        a->draft[draftlen] = '\0';
+    }
     a->conv.len = 0;
     sbuf_add(&a->conv, conv, convlen);
     a->ctx = ctx;
@@ -943,6 +1121,7 @@ void ai_free(Editor *e)
     free(a->hist);
     free(a->old);
     free(a->neu);
+    free(a->draft);
     memset(a, 0, sizeof *a);
 }
 
@@ -950,7 +1129,7 @@ void ai_free(Editor *e)
 
 void editor_cmd_ai_ask(Editor *e)
 {
-    char instr[512], info[64];
+    char info[64];
     size_t y0, x0, y1, x1;
 
     if (is_ai_doc(e, e->doc) || e->doc->scratch || e->doc->readonly) {
@@ -965,15 +1144,12 @@ void editor_cmd_ai_ask(Editor *e)
         snprintf(info, sizeof info, tr("line %zu"), y0 + 1);
     else
         snprintf(info, sizeof info, tr("lines %zu-%zu"), y0 + 1, y1 + 1);
-    if (ask_text(e, tr("Change with the AI: "), info, instr, sizeof instr) == 0)
-        return;
-    change(e, instr, instr, 0);
+    compose_open(e, AI_COMPOSE_CHANGE, info);
 }
 
 void editor_cmd_ai_chat(Editor *e)
 {
     Ai *a = &e->ai;
-    char msg[512];
 
     if (a->chatdoc && e->doc == a->chatdoc) {
         hide(e, a->chatdoc);
@@ -986,8 +1162,7 @@ void editor_cmd_ai_chat(Editor *e)
     if (!is_ai_doc(e, e->doc) && e->doc != e->run.out)
         a->ctx = e->doc;
     show(e, chat_doc(e), 0, chat_side(e));
-    if (ask_text(e, tr("Message to the AI: "), NULL, msg, sizeof msg) > 0)
-        send(e, msg, 0);
+    compose_open(e, AI_COMPOSE_CHAT, NULL);
 }
 
 void editor_cmd_ai_explain(Editor *e)

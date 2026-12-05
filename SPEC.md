@@ -202,9 +202,12 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   `ollama run …`: legge la richiesta su stdin e risponde su stdout; senza la chiave il primo
   comando propone `claude -p` e lo scrive solo se accettato, altrimenti non si invia nulla). La richiesta ha la selezione, o la definizione al cursore, e il file (al più
   `ai_context` righe intorno, 2000); la risposta arriva senza bloccare l'editor.
+  - Messaggi e istruzioni si scrivono in un pannello «[AI] messaggio» sotto il testo
+    (documento Markdown: più righe, copia e incolla, senza suggerimenti automatici): Alt+Invio
+    invia, Esc chiude e tiene il testo come bozza (anche nella sessione), Alt+Su e Alt+Giù
+    richiamano quelli dati.
   - F2 «Modifica con l'AI…»: un'istruzione, e la proposta in un pannello di differenze
-    («[AI] proposta»: Invio applica in un solo annullamento, Esc scarta); Su e Giù nel prompt
-    richiamano le istruzioni date.
+    («[AI] proposta»: Invio applica in un solo annullamento, Esc scarta).
   - Shift+F2 «Chat con l'AI»: un pannello «[AI]» con la conversazione; Invio su un blocco di
     codice lo mette nel file, altrove scrive un nuovo messaggio. F4 (solo con la chat aperta)
     la sposta di lato al testo o sotto, senza perderne il contenuto; `ai_chat = below|side`.

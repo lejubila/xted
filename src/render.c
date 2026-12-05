@@ -1358,6 +1358,16 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
             n = hint_key(h, n, max, KEY_ENTER, N_("apply"));
         return hint_key(h, n, max, KEY_ESC, e->ai.on ? N_("stop") : N_("discard"));
     }
+    if (e->ai.compose && e->doc == e->ai.compose) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("send"));
+        if (n <= max)
+            h[n - 1].mods = MOD_ALT;
+        n = hint_key(h, n, max, KEY_ESC, N_("close"));
+        n = hint_key(h, n, max, KEY_UP, N_("previous"));
+        if (n <= max)
+            h[n - 1].mods = MOD_ALT;
+        return n;
+    }
     if (e->ai.chatdoc && e->doc == e->ai.chatdoc) {
         n = hint_key(h, n, max, KEY_ENTER, N_("message, or code into the file"));
         if (e->ai.on)

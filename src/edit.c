@@ -835,7 +835,7 @@ void edit_cut(Editor *e)
 {
     int had_sel = edit_sel_active(e);
 
-    copy_to_clip(e, tr("Cut"));
+    copy_to_clip(e, tr("Cut text"));
     begin(e);
     if (had_sel) {
         delete_selection(e);

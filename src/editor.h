@@ -135,7 +135,14 @@ typedef struct {
     SBuf conv;              /* the chat so far: "User: ...", "Assistant: ..." */
     char **hist;            /* the instructions and messages given, the oldest first */
     size_t nhist;
+    Doc *compose;           /* "[AI] message": where a message or an instruction is written */
+    int cmode;              /* what it writes: AI_COMPOSE_CHAT or AI_COMPOSE_CHANGE */
+    Doc *cfrom;             /* the document it was opened from: what is written goes from there */
+    size_t hidx;            /* Alt+Up/Down: the entry of hist shown, nhist for the draft */
+    char *draft;            /* the text written, kept while Alt+Up shows the earlier ones */
 } Ai;
+
+enum { AI_COMPOSE_CHAT, AI_COMPOSE_CHANGE };
 
 /* Mouse state kept between events (see mouse.c). */
 typedef struct {
@@ -506,9 +513,10 @@ void ai_pump(Editor *e);
 int ai_key(Editor *e, Key k);
 void ai_doc_removed(Editor *e, Doc *d);
 void ai_shutdown(Editor *e);
-/* The AI chat of a session again: its text, the conversation, the file it is about (or NULL). */
+/* The AI chat of a session again: its text, the conversation, the file it is about (or NULL),
+ * the message not sent yet. */
 void editor_ai_restore(Editor *e, Doc *ctx, const char *conv, size_t convlen, const char *text,
-                       size_t textlen);
+                       size_t textlen, const char *draft, size_t draftlen);
 void ai_free(Editor *e);
 /* The next key, from a macro being played or the terminal (drawing the screen while waiting).
  * Returns -1 at the end of the input. */
