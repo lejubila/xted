@@ -794,7 +794,8 @@ def ai():
     fake = b.write("fake.sh",
                    "in=$(cat)\n"
                    "case \"$in\" in\n"
-                   "*'=== CONVERSATION'*) printf 'reply\\n```\\ncode();\\n```\\n' ;;\n"
+                   "*'=== CONVERSATION'*) printf 'reply %s\\n```\\ncode();\\n```\\n'"
+                   " \"$(printf '%s\\n' \"$in\" | grep -c '^User:')\" ;;\n"
                    "*) echo 'Here it is:'; echo '```c'\n"
                    "   printf '%s\\n' \"$in\" | sed -n '/^=== PART/,/^=== END PART/p' |"
                    " sed '1d;$d' | tr a-z A-Z\n"
@@ -854,6 +855,12 @@ def ai():
     check("the focus stays in the file", lines()[2].startswith("xint f(void)"), text())
     r.type(f4, 0.3)
     check("F4 again puts it back below", hi() == below and "reply" in text(), text())
+    quit_(r, discard=True)
+    r = b.run([], rows=24, cols=100)
+    check("the chat open at exit comes back in the session, where it was",
+          hi() == below and "reply 1" in text() and "code();" in text(), text())
+    r.type(sf2, "again", ENTER, 0.5, "\x1bo", "\x1b[1;5F", 0.2)
+    check("and goes on with the same conversation", "reply 2" in text(), text())
     quit_(r, discard=True)
     b.close()
 

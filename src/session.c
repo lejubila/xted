@@ -65,6 +65,29 @@ void session_add(Session *s, const char *path, size_t y, size_t x, size_t rowoff
     s->n++;
 }
 
+static char *dup_bytes(const char *p, size_t n)
+{
+    char *d = xmalloc(n + 1);
+
+    if (n)
+        memcpy(d, p, n);
+    d[n] = '\0';
+    return d;
+}
+
+void session_set_chat(Session *s, long ctx, const char *conv, size_t convlen, const char *text,
+                      size_t textlen)
+{
+    free(s->conv);
+    free(s->chat_text);
+    s->chat = 1;
+    s->chat_ctx = ctx;
+    s->conv = dup_bytes(conv, convlen);
+    s->convlen = convlen;
+    s->chat_text = dup_bytes(text, textlen);
+    s->chat_textlen = textlen;
+}
+
 /* mkdir -p for the directory part of path. */
 static int make_parents(const char *path)
 {
@@ -104,6 +127,12 @@ int session_save(const char *file, const Session *s)
     for (i = 0; i < s->n; i++)
         fprintf(f, "buf\t%zu\t%zu\t%zu\t%s\n", s->e[i].y, s->e[i].x, s->e[i].rowoff,
                 s->e[i].path);
+    /* the chat last, as counted bytes: its text has any character, newlines too */
+    if (s->chat) {
+        fprintf(f, "chat\t%ld\t%zu\t%zu\n", s->chat_ctx, s->convlen, s->chat_textlen);
+        fwrite(s->conv, 1, s->convlen, f);
+        fwrite(s->chat_text, 1, s->chat_textlen, f);
+    }
     return fclose(f) == 0 ? 0 : -1;
 }
 
@@ -136,6 +165,20 @@ int session_load(const char *file, Session *s)
         } else if (strncmp(line, "layout ", 7) == 0) {
             free(s->layout);
             s->layout = xstrdup(line + 7);
+        } else if (strncmp(line, "chat\t", 5) == 0) {
+            long ctx;
+            size_t cl, tl;
+
+            if (sscanf(line + 5, "%ld\t%zu\t%zu", &ctx, &cl, &tl) == 3 && cl < (1u << 30) &&
+                tl < (1u << 30)) {
+                char *c = xmalloc(cl + 1), *t = xmalloc(tl + 1);
+
+                if (fread(c, 1, cl, f) == cl && fread(t, 1, tl, f) == tl)
+                    session_set_chat(s, ctx, c, cl, t, tl);
+                free(c);
+                free(t);
+            }
+            break;                      /* the bytes of the chat end the file */
         } else if (sscanf(line, "buf\t%zu\t%zu\t%zu\t%n", &y, &x, &ro, &off) >= 3 && off > 0 &&
                    line[off]) {
             session_add(s, line + off, y, x, ro);
@@ -155,5 +198,7 @@ void session_free(Session *s)
         free(s->e[i].path);
     free(s->e);
     free(s->layout);
+    free(s->conv);
+    free(s->chat_text);
     memset(s, 0, sizeof *s);
 }

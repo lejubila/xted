@@ -506,6 +506,9 @@ void ai_pump(Editor *e);
 int ai_key(Editor *e, Key k);
 void ai_doc_removed(Editor *e, Doc *d);
 void ai_shutdown(Editor *e);
+/* The AI chat of a session again: its text, the conversation, the file it is about (or NULL). */
+void editor_ai_restore(Editor *e, Doc *ctx, const char *conv, size_t convlen, const char *text,
+                       size_t textlen);
 void ai_free(Editor *e);
 /* The next key, from a macro being played or the terminal (drawing the screen while waiting).
  * Returns -1 at the end of the input. */

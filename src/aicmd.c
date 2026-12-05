@@ -910,13 +910,24 @@ void ai_doc_removed(Editor *e, Doc *d)
         a->ctx = NULL;
 }
 
+/* At exit, before the session is written: the chat pane stays, so that the session keeps it;
+ * a proposal does not outlive the text it was made for. */
 void ai_shutdown(Editor *e)
 {
     kill_job(e);
     if (e->ai.prop)
         hide(e, e->ai.prop);
-    if (e->ai.chatdoc)
-        hide(e, e->ai.chatdoc);
+}
+
+void editor_ai_restore(Editor *e, Doc *ctx, const char *conv, size_t convlen, const char *text,
+                       size_t textlen)
+{
+    Ai *a = &e->ai;
+
+    put(e, chat_doc(e), text, textlen, 1);
+    a->conv.len = 0;
+    sbuf_add(&a->conv, conv, convlen);
+    a->ctx = ctx;
 }
 
 void ai_free(Editor *e)

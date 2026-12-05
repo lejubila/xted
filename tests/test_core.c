@@ -3158,6 +3158,13 @@ static void test_session(void)
     CHECK(strcmp(r.e[0].path, "/tmp/a b.c") == 0 && r.e[0].y == 3 && r.e[0].x == 4 &&
           r.e[0].rowoff == 1 && strcmp(r.e[1].path, "/tmp/x.txt") == 0);
     session_free(&r);
+    /* the AI chat: counted bytes, newlines and all */
+    session_set_chat(&s, 1, "User: a\n\n", 9, "> a\n\nb\n```\nx\n```", 17);
+    CHECK(session_save(file, &s) == 0);
+    CHECK(session_load(file, &r) == 0 && r.n == 2 && r.chat && r.chat_ctx == 1);
+    CHECK(r.convlen == 9 && memcmp(r.conv, "User: a\n\n", 9) == 0 && r.chat_textlen == 17 &&
+          memcmp(r.chat_text, "> a\n\nb\n```\nx\n```", 17) == 0);
+    session_free(&r);
     session_free(&s);
 
     memset(&s, 0, sizeof s);
@@ -3409,6 +3416,41 @@ static void test_session_layout(void)
     CHECK(e.layout.active == w[2] && e.cy == 1 && e.cx == 1);
     CHECK(e.layout.root->vertical && !e.layout.root->b->vertical);
     editor_free(&e);
+
+    /* an AI chat in a pane beside a.c comes back with its text, conversation and cursor */
+    {
+        static const char conv[] = "User: hi\n\nAssistant: yo\n\n";
+        static const char text[] = "> hi\n\nyo \xc3\xa8\n\tcode\n";
+
+        editor_init(&e);
+        e.rows = 30;
+        e.cols = 100;
+        CHECK(editor_open_doc(&e, p1, err, sizeof err) != NULL);
+        editor_ai_restore(&e, e.docs[0], conv, strlen(conv), text, strlen(text));
+        editor_split(&e, 1);
+        editor_activate(&e, e.ai.chatdoc);
+        e.cy = 2;
+        editor_save_session(&e);
+        editor_free(&e);
+
+        editor_init(&e);
+        e.rows = 30;
+        e.cols = 100;
+        CHECK(editor_restore_session(&e) == 1 && e.ai.chatdoc && e.ai.ctx == e.docs[0]);
+        CHECK(buf_is(&e.ai.chatdoc->buf, text) && e.ai.conv.len == strlen(conv) &&
+              memcmp(e.ai.conv.p, conv, e.ai.conv.len) == 0);
+        CHECK(layout_wins(&e.layout, w, 8) == 2 && w[0]->doc == e.docs[0] &&
+              w[1]->doc == e.ai.chatdoc && e.layout.root->vertical);
+        CHECK(e.layout.active == w[1] && e.doc == e.ai.chatdoc && e.cy == 2);
+        /* closed before leaving: not kept */
+        editor_cmd_ai_chat(&e);
+        CHECK(!editor_ai_chat_shown(&e));
+        editor_save_session(&e);
+        editor_free(&e);
+        editor_init(&e);
+        CHECK(editor_restore_session(&e) == 1 && !e.ai.chatdoc && layout_count(&e.layout) == 1);
+        editor_free(&e);
+    }
 
     setenv("XDG_STATE_HOME", state_base, 1);
     rm_rf(dir);

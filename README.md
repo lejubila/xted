@@ -226,7 +226,7 @@ xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
 
 - `xted app.c:120` apre il file e porta il cursore alla riga 120 (`:120:5` anche la colonna).
 - Senza argomenti riapre i file e la posizione del cursore della sessione precedente di
-  quella cartella.
+  quella cartella, con i pannelli e la chat dell'AI se era aperta.
 - Più file diventano più buffer, mostrati in tab.
 - Per uscire: `Ctrl+Q` (chiede conferma se ci sono file non salvati).
 - Se non c'è nulla da riaprire compare una schermata iniziale con nome, versione, crediti e i
@@ -360,7 +360,8 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   lo salva. Se la codifica non può scrivere un carattere (un'emoji in Windows-1252), il
   salvataggio chiede se salvare in UTF-8.
 - **UTF-8 completo**, con larghezza corretta dei caratteri larghi (CJK, emoji).
-- **Sessione** per cartella (file aperti e cursore), in `$XDG_STATE_HOME/xted/sessions/`.
+- **Sessione** per cartella (file aperti e cursore, pannelli, la chat dell'AI se aperta: il suo
+  testo e la conversazione, che prosegue), in `$XDG_STATE_HOME/xted/sessions/`.
 
 ### Editing
 
@@ -1209,7 +1210,8 @@ cartella di stato di xted e tolta alla fine. La risposta arriva mentre si contin
 - **`Shift+F2` «Chat con l'AI»** apre sotto un pannello «[AI]» e chiede un messaggio; la
   conversazione resta e accompagna i messaggi seguenti, insieme al file da cui la si è aperta.
   Nel pannello, `Invio` su un blocco di codice della risposta lo inserisce nel file al cursore;
-  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude. Con la chat aperta,
+  altrove chiede un nuovo messaggio. `Shift+F2` dal pannello lo chiude. Se è aperta quando si
+  esce, la sessione la conserva e la riapre al prossimo avvio. Con la chat aperta,
   **`F4`** la sposta di lato al testo o di nuovo sotto, con tutto ciò che contiene; la scelta
   si conserva con «Salva le impostazioni…» (`ai_chat = side`).
 - **«Spiega con l'AI»** manda alla chat la selezione o la funzione al cursore; **«Documenta con

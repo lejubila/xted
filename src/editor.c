@@ -3064,11 +3064,13 @@ static void ser_layout(SBuf *b, const Node *n, const int *docmap, const Editor *
     if (n->win) {
         const View *v = &n->win->view;
         const Doc *md_src = n->win->doc->md ? n->win->doc->md->src : NULL;
-        int idx = docmap[doc_index(e, md_src ? md_src : n->win->doc)];
+        int chat = n->win->doc == e->ai.chatdoc;
+        int idx = chat ? 0 : docmap[doc_index(e, md_src ? md_src : n->win->doc)];
 
-        /* a Markdown preview is written as the preview of its source: P<doc> */
-        sbuf_addf(b, "%c%d,%zu,%zu,%zu,%zu ", md_src ? 'P' : 'W', idx < 0 ? 0 : idx, v->cy, v->cx,
-                  v->rowoff, v->coloff);
+        /* a Markdown preview is written as the preview of its source: P<doc>; the AI chat as
+         * A0, its text kept apart in the session */
+        sbuf_addf(b, "%c%d,%zu,%zu,%zu,%zu ", chat ? 'A' : md_src ? 'P' : 'W', idx < 0 ? 0 : idx,
+                  v->cy, v->cx, v->rowoff, v->coloff);
         return;
     }
     sbuf_addf(b, "%c%d ", n->vertical ? 'V' : 'H', (n->frac + 5) / 10);
@@ -3077,7 +3079,7 @@ static void ser_layout(SBuf *b, const Node *n, const int *docmap, const Editor *
 }
 
 typedef struct PNode {
-    int vertical, pct, leaf, preview;
+    int vertical, pct, leaf, preview, chat;
     long doc;
     size_t y, x, ro, co;
     struct PNode *a, *b;
@@ -3104,7 +3106,7 @@ static PNode *parse_layout(const char **p, int depth, int *count)
         return NULL;
     n = xmalloc(sizeof *n);
     memset(n, 0, sizeof *n);
-    if (**p == 'W' || **p == 'P') {
+    if (**p == 'W' || **p == 'P' || **p == 'A') {
         if (sscanf(*p + 1, "%ld,%zu,%zu,%zu,%zu%n", &n->doc, &n->y, &n->x, &n->ro, &n->co,
                    &used) < 5) {
             free(n);
@@ -3112,6 +3114,7 @@ static PNode *parse_layout(const char **p, int depth, int *count)
         }
         n->leaf = 1;
         n->preview = **p == 'P';
+        n->chat = **p == 'A';
         *p += 1 + used;
         return n;
     }
@@ -3140,6 +3143,8 @@ static int build_layout(Editor *e, const PNode *n, Doc *const *opened, size_t no
                                                                            : e->doc;
         if (n->preview && w->doc->syn && strcmp(syn_name(w->doc->syn), "Markdown") == 0)
             w->doc = preview_doc(e, w->doc);
+        if (n->chat && e->ai.chatdoc)
+            w->doc = e->ai.chatdoc;
         memset(&w->view, 0, sizeof w->view);
         w->view.cy = n->y;
         w->view.cx = n->x;
@@ -3215,6 +3220,18 @@ void editor_save_session(Editor *e)
             if (w[k] == e->layout.active)
                 s.activewin = k;
         s.sidebar = e->sidebar_on;
+        if (editor_ai_chat_shown(e)) {
+            const Buffer *cb = &e->ai.chatdoc->buf;
+            size_t tl;
+            char *t = buf_get_range(cb, 0, 0, cb->nlines - 1, cb->lines[cb->nlines - 1].len, &tl);
+            long ctx = -1;
+
+            for (i = 0; i < e->ndocs; i++)
+                if (e->docs[i] == e->ai.ctx)
+                    ctx = docmap[i];
+            session_set_chat(&s, ctx, e->ai.conv.p ? e->ai.conv.p : "", e->ai.conv.len, t, tl);
+            free(t);
+        }
     }
     session_save(file, &s);
     session_free(&s);
@@ -3260,6 +3277,10 @@ int editor_restore_session(Editor *e)
     }
     if (active)
         editor_activate(e, active);
+    if (opened > 0 && s.chat)
+        editor_ai_restore(e, s.chat_ctx >= 0 && (size_t)s.chat_ctx < s.n ? docs_by_entry[s.chat_ctx]
+                                                                          : NULL,
+                          s.conv, s.convlen, s.chat_text, s.chat_textlen);
     if (opened > 0 && s.layout) {
         const char *p = s.layout;
         int count = 0;

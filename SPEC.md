@@ -68,7 +68,8 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   20 volte il tempo dell'ultima scrittura) e tolta al salvataggio o all'uscita; riaprendo il file
   dopo un crash xted propone di recuperarla (Ctrl+Z torna al file), «Recupera file…» elenca le
   copie rimaste; un file già aperto in un altro xted viene segnalato; `recover = off` le spegne.
-- **Sessione** per cartella: file aperti e posizione del cursore.
+- **Sessione** per cartella: file aperti e posizione del cursore, pannelli, e la chat dell'AI
+  se è aperta all'uscita (testo, conversazione, file di riferimento; la proposta di F2 no).
 - **File recenti** (Alt+Shift+P): gli ultimi 100 file aperti in qualsiasi cartella, dal più
   recente, riaperti dove era il cursore; condivisi tra gli xted aperti; `recent_files = off` non
   li tiene.
