@@ -5498,6 +5498,7 @@ void editor_cmd_help(Editor *e)
         kw = 30;
     sbuf_addf(&t, tr("xted %s: help\n"), XTED_VERSION);
     sbuf_addf(&t, tr("Copyright (C) %s %s, %s license\n"), XTED_YEAR, XTED_AUTHOR, XTED_LICENSE);
+    sbuf_addf(&t, "%s   %s\n", XTED_SITE, XTED_REPO);
     sbuf_adds(&t, tr("\nF1 shows this page, Ctrl+W closes it, Ctrl+F searches in it. Every key can be\n"
                      "changed in the [keys] section of the configuration (see Files below).\n"));
     for (i = 0; i < ncommands; i++) {
@@ -5596,6 +5597,7 @@ void editor_cmd_about(Editor *e)
     sbuf_addf(&t, tr("Copyright (C) %s %s\n"), XTED_YEAR, XTED_AUTHOR);
     sbuf_addf(&t, tr("%s license: free to use, copy, change and distribute, keeping this notice.\n"),
               XTED_LICENSE);
+    sbuf_addf(&t, tr("\nSite: %s\nSource code: %s\n"), XTED_SITE, XTED_REPO);
     sbuf_adds(&t, tr("\nCtrl+W closes this page, F1 shows the help.\n"));
     sbuf_add(&t, "", 1);
     editor_info_page(e, "[About]", t.p);

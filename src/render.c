@@ -522,10 +522,10 @@ static int intro_line(const Editor *e, int r, int h, char *out, size_t n)
         { "help", N_("help") }, { "palette", N_("commands") }, { "open", N_("open") },
         { "quick_open", N_("find a file") },
     };
-    int top = (h - 6) / 2, i = r - top;
+    int top = (h - 7) / 2, i = r - top;
 
     out[0] = '\0';
-    if (h < 8 || i < 0 || i > 5)
+    if (h < 9 || i < 0 || i > 6)
         return 0;
     if (i == 0)
         snprintf(out, n, "xted %s", XTED_VERSION);
@@ -533,7 +533,9 @@ static int intro_line(const Editor *e, int r, int h, char *out, size_t n)
         snprintf(out, n, "%s", tr("a text editor for the terminal"));
     else if (i == 3)
         snprintf(out, n, tr("Copyright (C) %s %s, %s license"), XTED_YEAR, XTED_AUTHOR, XTED_LICENSE);
-    else if (i == 5) {
+    else if (i == 4)
+        snprintf(out, n, "%s", XTED_SITE);
+    else if (i == 6) {
         size_t j, len = 0;
 
         for (j = 0; j < sizeof k / sizeof k[0]; j++) {

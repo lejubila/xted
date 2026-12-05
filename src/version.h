@@ -7,5 +7,7 @@
 #define XTED_YEAR "2026"
 #define XTED_AUTHOR "David Bigagli"
 #define XTED_LICENSE "MIT"
+#define XTED_SITE "https://xted.dev"
+#define XTED_REPO "https://github.com/lejubila/xted"
 
 #endif

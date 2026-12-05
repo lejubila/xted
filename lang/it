@@ -343,6 +343,7 @@ A text editor for the terminal, written in C99 with only the POSIX C library.\n\
 Copyright (C) %s %s\n	Copyright (C) %s %s\n
 %s license: free to use, copy, change and distribute, keeping this notice.\n	Licenza %s: libero di usarlo, copiarlo, modificarlo e distribuirlo, mantenendo questa nota.\n
 \nCtrl+W closes this page, F1 shows the help.\n	\nCtrl+W chiude questa pagina, F1 mostra la guida.\n
+\nSite: %s\nSource code: %s\n	\nSito: %s\nCodice sorgente: %s\n
 find a file	trova un file
 a text editor for the terminal	un editor di testo per il terminale
 Copyright (C) %s %s, %s license	Copyright (C) %s %s, licenza %s

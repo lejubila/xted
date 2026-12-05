@@ -1335,14 +1335,15 @@ def version_and_credits():
     import subprocess
     out = subprocess.run([EXE, "--version"], capture_output=True, text=True, env=dict(os.environ, LANG="C", LC_ALL=""))
     check("xted --version prints the version and the credits",
-          out.returncode == 0 and out.stdout.startswith("xted 0.20.0\nCopyright (C) 2026 David Bigagli\nMIT license"),
+          out.returncode == 0 and out.stdout.startswith("xted 0.20.0\nCopyright (C) 2026 David Bigagli\nMIT license")
+          and "https://xted.dev\nhttps://github.com/lejubila/xted\n" in out.stdout,
           out.stdout)
     b = Box()
     r = b.run([], cols=100)
     t = r.screen().text()
     check("with nothing to open the start screen shows name, version, credits and keys",
           "xted 0.20.0" in t and "a text editor for the terminal" in t and "Copyright (C) 2026 David Bigagli" in t
-          and "F1 help" in t, t)
+          and "https://xted.dev" in t and "F1 help" in t, t)
     # the terminal reports the focus (ESC [ I) as soon as xted starts: that is no key
     r.type("\x1b[I", 0.3, "\x1b[O", 0.2, "\x1b[I", 0.3)
     check("the focus events the terminal sends leave the start screen", "xted 0.20.0" in r.screen().text(),
@@ -1353,7 +1354,8 @@ def version_and_credits():
     r.type(alt("x"), "About", 0.3, ENTER, 0.3)
     t = r.screen().text()
     check("About xted shows the version and the credits in a page of its own",
-          "[About]" in t and "xted 0.20.0" in t and "MIT license" in t, t[:800])
+          "[About]" in t and "xted 0.20.0" in t and "MIT license" in t and
+          "https://xted.dev" in t and "https://github.com/lejubila/xted" in t, t[:800])
     r.type(ctrl("w"), ctrl("q"), 0.3, "n", 0.3)
     b.write("a.txt", "x\n")
     r = b.run(["a.txt"])

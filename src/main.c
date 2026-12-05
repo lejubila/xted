@@ -188,6 +188,7 @@ int main(int argc, char **argv)
             printf(tr("Copyright (C) %s %s\n"), XTED_YEAR, XTED_AUTHOR);
             printf(tr("%s license: free to use, copy, change and distribute, keeping this notice.\n"),
                    XTED_LICENSE);
+            printf("%s\n%s\n", XTED_SITE, XTED_REPO);
             return 0;
         }
         if (strcmp(argv[i], "--remote") == 0) {
