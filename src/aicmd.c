@@ -861,8 +861,8 @@ static void compose_open(Editor *e, int mode, const char *info)
         e->cx = d->buf.lines[e->cy].len;
     }
     editor_relayout(e);
-    editor_set_msg(e, MSG_TTL_MS, "%s",
-                   tr("Alt+Enter sends; Esc closes, and the text stays for the next time"));
+    editor_set_msg(e, MSG_TTL_MS, "%s", tr("Alt+Enter or Ctrl+Enter sends; "
+                                           "Esc closes, and the text stays for the next time"));
 }
 
 /* Back where the pane was opened from (or to the chat). The document goes, not to stay among
@@ -1010,6 +1010,13 @@ int ai_key(Editor *e, Key k)
 {
     Ai *a = &e->ai;
 
+    /* Ctrl+Enter too, for Windows Terminal, which keeps Alt+Enter for full screen: the console
+     * gives it as ^J (code 10), and a click on the hint as Enter with Ctrl */
+    if (a->compose && e->doc == a->compose
+        && ((k.code == 10 && !k.mods) || (k.code == KEY_ENTER && k.mods == MOD_CTRL))) {
+        compose_send(e);
+        return 1;
+    }
     if (a->compose && e->doc == a->compose && k.mods == MOD_ALT) {
         if (k.code == KEY_ENTER)
             compose_send(e);

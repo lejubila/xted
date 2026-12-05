@@ -873,8 +873,8 @@ def ai():
     check("Esc closes the pane, and no tab is left of it", "[AI] message" not in text(), text())
     r.type(ENTER, 0.3)
     check("and the text is there again", "line one" in text() and "three" in text(), text())
-    r.type(send, 0.5, "\x1bo", "\x1b[1;5F", 0.2)
-    check("Alt+Enter sends it all, every line quoted in the chat",
+    r.type("\n", 0.5, "\x1bo", "\x1b[1;5F", 0.2)
+    check("Ctrl+Enter (^J, as Windows Terminal sends it) sends it all, every line quoted",
           "> line one" in text() and "> two" in text() and "> three" in text() and
           "reply 3" in text(), text())
     quit_(r, discard=True)

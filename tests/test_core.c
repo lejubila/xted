@@ -5553,7 +5553,17 @@ static void test_ai(void)
         CHECK(e.doc == src && layout_count(&e.layout) == 1 && strcmp(e.ai.draft, "draft") == 0);
         play_src(&e, "cmd ai_ask\n");
         CHECK(e.ai.compose && buf_is(&e.ai.compose->buf, "draft") && !e.ai.draft);
-        play_src(&e, "esc\n");
+        /* Ctrl+Enter sends too (Windows Terminal keeps Alt+Enter): ^J from the console, Enter
+         * with Ctrl from a click on the hint */
+        play_src(&e, "ctrl+j\n");
+        CHECK(e.ai.on && e.ai.prop && strcmp(e.ai.title, "draft") == 0 && !e.ai.compose);
+        wait_ai(&e);
+        k.code = KEY_ESC;
+        CHECK(ai_key(&e, k) && !e.ai.prop && e.doc == src);
+        play_src(&e, "cmd ai_ask\ntype again\nctrl+enter\n");
+        CHECK(e.ai.on && e.ai.prop && strcmp(e.ai.title, "again") == 0 && !e.ai.compose);
+        wait_ai(&e);
+        CHECK(ai_key(&e, k) && !e.ai.prop && e.doc == src);
 
         /* the chat: the answer, and Enter on its code puts it in the file */
         e.sel_on = 0;

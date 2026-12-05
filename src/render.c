@@ -1360,8 +1360,13 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     }
     if (e->ai.compose && e->doc == e->ai.compose) {
         n = hint_key(h, n, max, KEY_ENTER, N_("send"));
+        /* Windows Terminal keeps Alt+Enter for full screen */
         if (n <= max)
+#ifdef _WIN32
+            h[n - 1].mods = MOD_CTRL;
+#else
             h[n - 1].mods = MOD_ALT;
+#endif
         n = hint_key(h, n, max, KEY_ESC, N_("close"));
         n = hint_key(h, n, max, KEY_UP, N_("previous"));
         if (n <= max)

@@ -1203,8 +1203,9 @@ cartella di stato di xted e tolta alla fine. La risposta arriva mentre si contin
 (la barra di stato mostra `AI…`).
 
 - **Messaggi e istruzioni** si scrivono in un pannello sotto il testo, un documento Markdown
-  vero: più righe, selezione, copia e incolla, annulla. **`Alt+Invio`** invia; `Esc` chiude il
-  pannello e tiene il testo per la volta dopo (anche dopo un riavvio, con la chat);
+  vero: più righe, selezione, copia e incolla, annulla. **`Alt+Invio`** invia (anche
+  **`Ctrl+Invio`**, che serve su Windows Terminal, dove Alt+Invio mette a schermo intero);
+  `Esc` chiude il pannello e tiene il testo per la volta dopo (anche dopo un riavvio, con la chat);
   `Alt+Su` e `Alt+Giù` richiamano i messaggi e le istruzioni già dati.
 - **`F2` «Modifica con l'AI…»** apre il pannello per scrivere che cosa fare («aggiungi la
   gestione degli errori», «traduci i commenti in inglese»). La proposta

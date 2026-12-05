@@ -746,7 +746,7 @@ new chat	nuova chat
 AI model…	Modello AI…
 [AI] message	[AI] messaggio
 [AI] change: %s	[AI] modifica: %s
-Alt+Enter sends; Esc closes, and the text stays for the next time	Alt+Invio invia; Esc chiude, e il testo resta per la prossima volta
+Alt+Enter or Ctrl+Enter sends; Esc closes, and the text stays for the next time	Alt+Invio o Ctrl+Invio invia; Esc chiude, e il testo resta per la prossima volta
 Write the message first	Scrivi prima il messaggio
 send	invia
 previous	precedente
