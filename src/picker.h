@@ -1,6 +1,8 @@
 #ifndef XTED_PICKER_H
 #define XTED_PICKER_H
 
+#include "term.h"
+
 #include <stddef.h>
 
 #define PICKER_QMAX 256
@@ -22,6 +24,7 @@ typedef struct {
     size_t nshown;
     char query[PICKER_QMAX];
     size_t qlen;
+    size_t qback;           /* bytes of the query after the cursor */
     size_t sel;             /* position in shown */
     size_t top;             /* first visible position in shown */
     int loading;            /* items are still being added: the renderer shows an indicator */
@@ -36,6 +39,9 @@ void picker_filter(Picker *p);
 /* Filters again after items were added while the list is open: the highlighted item stays
  * highlighted if the user has moved to one. */
 void picker_refilter(Picker *p);
+/* A key in the query (lineedit.h): the list is filtered again when the text changes. */
+int picker_key(Picker *p, Key k);
+/* Text at the cursor of the query, or Backspace there, as picker_key with those keys. */
 void picker_type(Picker *p, unsigned cp);
 void picker_backspace(Picker *p);
 void picker_move(Picker *p, long delta);

@@ -15,7 +15,7 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vt import Run, ESC, UP, DOWN, RIGHT, HOME, END, ENTER, ctrl, alt  # noqa: E402
+from vt import Run, ESC, UP, DOWN, RIGHT, LEFT, HOME, END, ENTER, BS, ctrl, alt  # noqa: E402
 
 EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].isidentifier() else "./xted")
 ONLY = [a for a in sys.argv[1:] if a.isidentifier()]
@@ -177,6 +177,28 @@ def search_bar():
     check("the search bar counts the matches", "1/2" in t, t[-200:])
     check("the search bar shows the keys it takes", "Alt+C" in t and "Alt+W" in t and "Esc" in t)
     r.type(ESC)
+    quit_(r)
+    b.close()
+
+
+@scenario
+def field_editing():
+    b = Box()
+    b.write("s.txt", "alpha beta\nbeta gamma\n")
+    r = b.run(["s.txt"], cols=100)
+    r.type(ctrl("f"), "gmma", LEFT, LEFT, LEFT, "a", 0.3)
+    sc = r.screen()
+    check("the search bar: a letter typed in the middle of the text", "Find: gamma" in sc.text()
+          and "1/1" in sc.text(), sc.text()[-200:])
+    check("and the cursor stays where it is typing", sc.r == 23 and sc.c == len("Find: ga"),
+          (sc.r, sc.c))
+    # Save as proposes the name of the file: changed in the middle and at the end, not retyped
+    r.type(ESC, alt("s"), 0.3, HOME, "note", END, "\x1b[1;5D", "\x1b[3;5~", "md", 0.3)
+    t = r.screen().lines()[-1]
+    check("a prompt: Home, End, Ctrl+Left and Ctrl+Del in the name", t.startswith(
+        "Save as: notes.md "), t)
+    r.type(ENTER, 0.5)
+    check("and the name is the one corrected", b.read("notes.md") == "alpha beta\nbeta gamma\n")
     quit_(r)
     b.close()
 

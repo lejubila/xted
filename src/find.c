@@ -3,6 +3,7 @@
 #include "i18n.h"
 #include "edit.h"
 #include "files.h"
+#include "lineedit.h"
 #include "utf8.h"
 
 #include <stdio.h>
@@ -192,6 +193,7 @@ void find_open(Editor *e, int replace)
         }
     }
     e->prompt_len = n = strlen(e->prompt_text);
+    e->prompt_back = 0;
     (void)n;
     e->prompt_on = 1;
     snprintf(e->prompt_label, sizeof e->prompt_label, "%s",
@@ -214,30 +216,13 @@ void find_files_open(Editor *e)
     f->hit_valid = 0;
     snprintf(e->prompt_text, sizeof e->prompt_text, "%s", f->pat);
     e->prompt_len = strlen(e->prompt_text);
+    e->prompt_back = 0;
     e->prompt_on = 1;
     snprintf(e->prompt_label, sizeof e->prompt_label, tr("Find in files: "));
     if (e->prompt_len > 0)
         refresh(e);
     else
         set_info(e, "");
-}
-
-static void text_input(Editor *e, Key k)
-{
-    char b[4];
-    size_t n = (size_t)utf8_encode(k.code, b);
-
-    if (e->prompt_len + n < sizeof e->prompt_text) {
-        memcpy(e->prompt_text + e->prompt_len, b, n);
-        e->prompt_len += n;
-        e->prompt_text[e->prompt_len] = '\0';
-    }
-}
-
-static int printable(Key k)
-{
-    return k.code >= 0x20 && k.code < KEY_SPECIAL && k.code != 0x7F &&
-           !(k.code >= 0x80 && k.code < 0xA0) && !(k.mods & (MOD_ALT | MOD_CTRL));
 }
 
 /* ---- replace ----------------------------------------------------------- */
@@ -249,6 +234,7 @@ static void confirm_prompt(Editor *e)
     snprintf(e->prompt_label, sizeof e->prompt_label,
              tr("Replace? (y = yes, n = no, a = all, Esc = done) "));
     e->prompt_len = 0;
+    e->prompt_back = 0;
     e->prompt_text[0] = '\0';
     snprintf(tail, sizeof tail, tr("%zu replaced"), e->find.nrepl);
     snprintf(e->prompt_info, sizeof e->prompt_info, "%s", tail);
@@ -485,14 +471,7 @@ void find_handle_key(Editor *e, Key k)
         refresh(e);
         return;
     }
-    if (k.code == KEY_BACKSPACE || k.code == 8) {
-        if (e->prompt_len) {
-            e->prompt_len = utf8_prev(e->prompt_text, e->prompt_len);
-            e->prompt_text[e->prompt_len] = '\0';
-        }
-    } else if (printable(k)) {
-        text_input(e, k);
-    } else if (k.code == KEY_DOWN || k.code == KEY_UP) {
+    if (k.code == KEY_DOWN || k.code == KEY_UP) {
         if (f->mode == FIND_SEARCH)
             step(e, k.code == KEY_DOWN);
         return;
@@ -517,6 +496,7 @@ void find_handle_key(Editor *e, Key k)
             snprintf(e->prompt_label, sizeof e->prompt_label, tr("Replace with: "));
             snprintf(e->prompt_text, sizeof e->prompt_text, "%s", f->repl);
             e->prompt_len = strlen(e->prompt_text);
+            e->prompt_back = 0;
             e->prompt_info[0] = '\0';
         } else {
             if (!f->hit_valid) {
@@ -528,9 +508,10 @@ void find_handle_key(Editor *e, Key k)
             close_bar(e);
         }
         return;
-    } else {
-        return;
     }
+    if (editor_field_key(e, e->prompt_text, sizeof e->prompt_text, &e->prompt_len,
+                         &e->prompt_back, k) != LE_CHANGED)
+        return;
     if (f->mode != FIND_WITH)
         refresh(e);
 }

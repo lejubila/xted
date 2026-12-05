@@ -282,7 +282,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   Salva, Annulla, Ripeti, Cerca. Col mouse e da tastiera.
 - **Riga dei messaggi** per prompt, conferme ed errori: un messaggio è un blocco in grassetto nel
   colore delle parole chiave del tema, un errore nel colore delle righe tolte (video inverso senza
-  colori), così si stacca dai tasti accanto.
+  colori), così si stacca dai tasti accanto. Il testo di prompt, barra di ricerca e ricerca delle
+  liste ha un cursore (`lineedit.c`): frecce e Ctrl+frecce, Home, Fine, Backspace e Canc (Ctrl:
+  una parola), incolla della prima riga.
 - **Scorrimento** con margine e orizzontale per le righe lunghe; righello a una colonna *(da fare)*.
 - **A capo visivo** (Alt+Shift+Z, `wrap` per linguaggio, attivo per Markdown e testo): le righe
   lunghe continuano sotto, a capo dopo uno spazio, rientrate come la riga o la voce di elenco;

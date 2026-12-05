@@ -13,6 +13,7 @@
 #include "config.h"
 #include "editorconfig.h"
 #include "indent.h"
+#include "lineedit.h"
 #include "cursors.h"
 #include "find.h"
 #include "fold.h"
@@ -1092,6 +1093,29 @@ static int ask(Editor *e, const char *question, const char *keys)
     }
 }
 
+int editor_field_key(Editor *e, char *s, size_t cap, size_t *len, size_t *back, Key k)
+{
+    size_t cur = *len - (*back < *len ? *back : *len);
+    int r;
+
+    if (k.code == KEY_PASTE) {
+        size_t n;
+        const char *t = term_paste_text(&n);
+
+        r = le_insert(s, cap, len, &cur, t, n);
+    } else if (keymap_find(&e->km, k) == command_by_id("paste") && k.code != KEY_ENTER) {
+        const ClipEntry *c;
+
+        edit_clip_sync(e);
+        c = clip_get(&e->clip, 0);
+        r = c ? le_insert(s, cap, len, &cur, c->text, c->n) : LE_MOVED;
+    } else {
+        r = le_key(s, cap, len, &cur, k);
+    }
+    *back = *len - cur;
+    return r;
+}
+
 /* Single-line text input on the message row. Returns the length, 0 if
  * cancelled. */
 static size_t prompt(Editor *e, const char *label, const char *init, char *out, size_t outsz)
@@ -1103,6 +1127,7 @@ static size_t prompt(Editor *e, const char *label, const char *init, char *out, 
     snprintf(e->prompt_label, sizeof e->prompt_label, "%s", label);
     snprintf(e->prompt_text, sizeof e->prompt_text, "%s", init ? init : "");
     e->prompt_len = strlen(e->prompt_text);
+    e->prompt_back = 0;
 
     for (;;) {
         Key k;
@@ -1124,21 +1149,10 @@ static size_t prompt(Editor *e, const char *label, const char *init, char *out, 
             snprintf(e->prompt_text, sizeof e->prompt_text, "%s",
                      hi < e->prompt_nhist ? e->prompt_hist[hi] : "");
             e->prompt_len = strlen(e->prompt_text);
-        } else if (k.code == KEY_BACKSPACE || k.code == 8) {
-            if (e->prompt_len) {
-                e->prompt_len = utf8_prev(e->prompt_text, e->prompt_len);
-                e->prompt_text[e->prompt_len] = '\0';
-            }
-        } else if (k.code >= 0x20 && k.code < KEY_SPECIAL && k.code != 0x7F &&
-                   !(k.mods & (MOD_ALT | MOD_CTRL))) {
-            char b[4];
-            size_t n = (size_t)utf8_encode(k.code, b);
-
-            if (e->prompt_len + n < sizeof e->prompt_text) {
-                memcpy(e->prompt_text + e->prompt_len, b, n);
-                e->prompt_len += n;
-                e->prompt_text[e->prompt_len] = '\0';
-            }
+            e->prompt_back = 0;
+        } else {
+            editor_field_key(e, e->prompt_text, sizeof e->prompt_text, &e->prompt_len,
+                             &e->prompt_back, k);
         }
     }
     e->prompt_on = 0;
@@ -2763,11 +2777,9 @@ static void handle_picker(Editor *e, Key k)
         picker_move(p, -PICKER_ROWS);
     } else if (k.code == KEY_PGDN) {
         picker_move(p, PICKER_ROWS);
-    } else if (k.code == KEY_BACKSPACE || k.code == 8) {
-        picker_backspace(p);
-        editor_keys_typed(e);
-    } else if (is_printable(k.code) && !(k.mods & (MOD_ALT | MOD_CTRL))) {
-        picker_type(p, k.code);
+    } else if (editor_field_key(e, p->query, sizeof p->query, &p->qlen, &p->qback, k)
+               == LE_CHANGED) {
+        picker_filter(p);
         editor_keys_typed(e);
     }
     theme_preview(e);

@@ -23,6 +23,7 @@
 #include "layout.h"
 #include "search.h"
 #include "picker.h"
+#include "lineedit.h"
 #include "run.h"
 #include "session.h"
 #include "recent.h"
@@ -5319,6 +5320,92 @@ static void play_src(Editor *e, const char *src)
     editor_macro_play_times(e, 1);
 }
 
+static int le_at(char *s, size_t *len, size_t *cur, uint32_t code, int mods)
+{
+    Key k;
+
+    k.code = code;
+    k.mods = mods;
+    return le_key(s, 32, len, cur, k);
+}
+
+/* The fields of one line (the prompt, the search bar, the query of a list) have a cursor:
+ * arrows, words, Home and End, Del, typing and pasting in the middle. */
+static void test_fields(void)
+{
+    char s[32] = "caff\xc3\xa8 latte", big[8] = "";
+    size_t len = strlen(s), cur = len, blen = 0, bcur = 0;
+    Editor e;
+    Picker p;
+    size_t y0, x0, y1, x1, i;
+
+    CHECK(le_at(s, &len, &cur, KEY_LEFT, MOD_CTRL) == LE_MOVED && cur == 7);
+    CHECK(le_at(s, &len, &cur, KEY_LEFT, 0) == LE_MOVED && cur == 6);
+    CHECK(le_at(s, &len, &cur, KEY_LEFT, 0) == LE_MOVED && cur == 4);     /* è is two bytes */
+    CHECK(le_at(s, &len, &cur, 'x', 0) == LE_CHANGED && cur == 5 &&
+          strcmp(s, "caffx\xc3\xa8 latte") == 0 && len == 13);
+    CHECK(le_at(s, &len, &cur, KEY_DEL, 0) == LE_CHANGED && strcmp(s, "caffx latte") == 0);
+    CHECK(le_at(s, &len, &cur, KEY_BACKSPACE, MOD_CTRL) == LE_CHANGED && cur == 0 &&
+          strcmp(s, " latte") == 0);
+    CHECK(le_at(s, &len, &cur, KEY_BACKSPACE, 0) == LE_MOVED && len == 6);
+    CHECK(le_at(s, &len, &cur, KEY_DEL, MOD_CTRL) == LE_CHANGED && strcmp(s, "") == 0 &&
+          len == 0);
+    CHECK(le_at(s, &len, &cur, 's', MOD_CTRL) == LE_NONE &&
+          le_at(s, &len, &cur, 'b', MOD_ALT) == LE_NONE &&
+          le_at(s, &len, &cur, KEY_UP, 0) == LE_NONE);
+    CHECK(le_insert(s, sizeof s, &len, &cur, "a\tb\x01" "c\nrest", 10) == LE_CHANGED &&
+          strcmp(s, "a bc") == 0 && cur == 4);
+    CHECK(le_at(s, &len, &cur, KEY_HOME, 0) == LE_MOVED && cur == 0 &&
+          le_at(s, &len, &cur, KEY_END, 0) == LE_MOVED && cur == 4 &&
+          le_at(s, &len, &cur, KEY_RIGHT, 0) == LE_MOVED && cur == 4);
+    /* what does not fit is dropped, never half a character */
+    CHECK(le_insert(big, sizeof big, &blen, &bcur, "ab\xc3\xa8\xc3\xa8\xc3\xa8", 8) ==
+          LE_CHANGED && strcmp(big, "ab\xc3\xa8\xc3\xa8") == 0 && blen == 6 && bcur == 6);
+
+    /* the search bar: a word corrected in the middle, then a paste of the clipboard (its
+     * first line) and of the terminal */
+    ed_load(&e, "say hello\nwor ld\n");
+    e.rows = 24;
+    e.cols = 80;
+    play_src(&e, "cmd find\ntype hllo\nhome\nright\ntype e\nenter\n");
+    edit_sel_range(&e, &y0, &x0, &y1, &x1);
+    CHECK(strcmp(e.find.pat, "hello") == 0 && e.sel_on && y0 == 0 && x0 == 4 && x1 == 9);
+    clip_push(&e.clip, strdup("wor\nld"), 6, 0);
+    play_src(&e, "cmd find\nctrl+a\nend\nctrl+backspace\nctrl+v\nesc\n");
+    CHECK(strcmp(e.prompt_text, "wor") == 0);
+    play_src(&e, "cmd find\nhome\nctrl+del\npaste ab\\ncd\nesc\n");
+    CHECK(strcmp(e.prompt_text, "ab") == 0);
+    /* a prompt: Go to line, the number corrected before Enter */
+    e.sel_on = 0;
+    play_src(&e, "cmd goto_line\ntype 9\nleft\nbackspace\ntype 2\nright\nbackspace\nenter\n");
+    CHECK(e.cy == 1);
+    editor_free(&e);
+
+    /* the query of a list */
+    memset(&p, 0, sizeof p);
+    picker_open(&p, "Test");
+    picker_add(&p, "editor.c");
+    picker_add(&p, "render.c");
+    picker_filter(&p);
+    picker_type(&p, 'e');
+    picker_type(&p, 'i');
+    {
+        Key k;
+
+        k.code = KEY_LEFT;
+        k.mods = 0;
+        CHECK(picker_key(&p, k) == LE_MOVED && p.qback == 1);
+    }
+    picker_type(&p, 'd');
+    CHECK(strcmp(p.query, "edi") == 0 && p.qback == 1 && p.nshown == 1);
+    for (i = 0; i < 3; i++)
+        picker_backspace(&p);
+    CHECK(strcmp(p.query, "i") == 0 && p.qback == 1 && p.nshown == 1);
+    picker_open(&p, "Again");
+    CHECK(p.qlen == 0 && p.qback == 0);
+    picker_free(&p);
+}
+
 /* The AI models of [ai]: which command is in use; the list adds, chooses (the command of "ai ="
  * becomes a model), changes and removes, writing the user's configuration. */
 static void test_ai_models(void)
@@ -10170,6 +10257,7 @@ int main(void)
     test_macros();
     test_ai();
     test_ai_models();
+    test_fields();
     test_config();
     test_config_apply();
     test_user_themes_syntax();

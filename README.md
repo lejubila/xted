@@ -748,6 +748,11 @@ scritta subito in `[keys]` della configurazione dell'utente, solo dove differisc
 Dentro la barra di ricerca: `Alt+C` maiuscole, `Alt+W` parola intera, `Alt+R` regex, `Esc`
 annulla, `Invio` conferma.
 
+Il testo della barra di ricerca, dei prompt (nome del file, vai alla riga…) e della ricerca delle
+liste si corregge dove si vuole: frecce, `Ctrl+Sinistra`/`Ctrl+Destra` per parole, `Home`,
+`Fine`, `Backspace` e `Canc` (con `Ctrl` una parola); `Ctrl+V` incolla la prima riga degli
+appunti, e anche l'incolla del terminale prende la prima riga.
+
 ### Modifica
 
 | Tasto | Comando |

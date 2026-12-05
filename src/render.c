@@ -1670,19 +1670,20 @@ static void message_row(SBuf *o, const Editor *e, int *pcol)
     if (e->prompt_on) {
         const char *t = e->prompt_text;
         size_t tl = e->prompt_len, start = 0;
+        size_t cur = tl - (e->prompt_back < tl ? e->prompt_back : tl);
         size_t lw = fit_cols(o, e->prompt_label, strlen(e->prompt_label), cols);
         size_t avail = cols > lw + 1 ? cols - lw - 1 : 0;
-        size_t tw = utf8_cols(t, tl, tl, 8);
+        size_t cw = utf8_cols(t, cur, cur, 8), tw;
 
-        /* too long for the row: show the tail, where the user is typing */
-        while (tw > avail && start < tl) {
+        /* too long for the row: start later, so that the cursor stays in view */
+        while (cw > avail && start < cur) {
             uint32_t cp;
 
             start += (size_t)utf8_decode(t + start, tl - start, &cp);
-            tw -= (size_t)cp_width(cp);
+            cw -= (size_t)cp_width(cp);
         }
-        fit_cols(o, t + start, tl - start, avail);
-        *pcol = (int)(lw + tw);
+        tw = fit_cols(o, t + start, tl - start, avail);
+        *pcol = (int)(lw + cw);
         {
             size_t iw = utf8_cols(e->prompt_info, strlen(e->prompt_info), strlen(e->prompt_info), 8);
             size_t used = lw + (tw < avail ? tw : avail), room, hw, i, n = 0;
@@ -2609,7 +2610,9 @@ void render_frame(Render *r, const Editor *e)
         cr = e->rows - EDITOR_BOTTOM(e) + 1 - render_picker_height(e);
         cc = 1 + 1 + (int)utf8_cols(e->picker.title, strlen(e->picker.title),
                                      strlen(e->picker.title), 8) + 3 +
-             (int)utf8_cols(e->picker.query, e->picker.qlen, e->picker.qlen, 8);
+             (int)utf8_cols(e->picker.query, e->picker.qlen,
+                            e->picker.qlen - (e->picker.qback < e->picker.qlen ?
+                                              e->picker.qback : e->picker.qlen), 8);
         if (cc > e->cols)
             cc = e->cols;
     } else if (e->prompt_on && pcol >= 0) {

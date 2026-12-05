@@ -280,6 +280,7 @@ typedef struct Editor {
     char prompt_label[64];
     char prompt_text[512];
     size_t prompt_len;
+    size_t prompt_back;     /* bytes after the cursor: 0, the end, whenever the text is set */
     char prompt_info[64];   /* shown at the right end of the prompt row */
     char *const *prompt_hist;   /* Up and Down in the prompt go through these (or NULL) */
     size_t prompt_nhist;
@@ -337,6 +338,10 @@ int editor_ask(Editor *e, const char *question, const char *keys);
 /* Single-line text input on the message row (init is the starting text).
  * Returns the length, 0 if cancelled. */
 size_t editor_prompt(Editor *e, const char *label, const char *init, char *out, size_t outsz);
+/* A key in a text field of one line (the prompt, the search bar, the query of a list): back is
+ * the bytes after the cursor; also the paste of the terminal and the key of paste. LE_* of
+ * lineedit.h. */
+int editor_field_key(Editor *e, char *s, size_t cap, size_t *len, size_t *back, Key k);
 /* Display column of a cursor of any pane. */
 size_t editor_view_col(const Buffer *b, const View *v, int tabw);
 /* Makes the live view and the pane's copy agree. */

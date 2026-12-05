@@ -1,5 +1,6 @@
 #include "picker.h"
 #include "fuzzy.h"
+#include "lineedit.h"
 #include "utf8.h"
 #include "util.h"
 
@@ -23,6 +24,7 @@ void picker_open(Picker *p, const char *title)
     snprintf(p->title, sizeof p->title, "%s", title);
     p->query[0] = '\0';
     p->qlen = 0;
+    p->qback = 0;
     p->nshown = 0;
     p->sel = p->top = 0;
     p->loading = 0;
@@ -88,26 +90,33 @@ void picker_refilter(Picker *p)
         picker_select_item(p, (size_t)keep);
 }
 
+int picker_key(Picker *p, Key k)
+{
+    size_t cur = p->qlen - (p->qback < p->qlen ? p->qback : p->qlen);
+    int r = le_key(p->query, sizeof p->query, &p->qlen, &cur, k);
+
+    p->qback = p->qlen - cur;
+    if (r == LE_CHANGED)
+        picker_filter(p);
+    return r;
+}
+
 void picker_type(Picker *p, unsigned cp)
 {
-    char b[4];
-    int n = utf8_encode(cp, b);
+    Key k;
 
-    if (p->qlen + (size_t)n >= sizeof p->query)
-        return;
-    memcpy(p->query + p->qlen, b, (size_t)n);
-    p->qlen += (size_t)n;
-    p->query[p->qlen] = '\0';
-    picker_filter(p);
+    k.code = cp;
+    k.mods = 0;
+    picker_key(p, k);
 }
 
 void picker_backspace(Picker *p)
 {
-    if (p->qlen == 0)
-        return;
-    p->qlen = utf8_prev(p->query, p->qlen);
-    p->query[p->qlen] = '\0';
-    picker_filter(p);
+    Key k;
+
+    k.code = KEY_BACKSPACE;
+    k.mods = 0;
+    picker_key(p, k);
 }
 
 int picker_is_head(const Picker *p, size_t pos)
