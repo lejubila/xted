@@ -1,5 +1,6 @@
 #include "sys.h"
 #include "doc.h"
+#include "hex.h"
 #include "md.h"
 #include "editorconfig.h"
 #include "i18n.h"
@@ -36,6 +37,10 @@ void doc_free(Doc *d)
     if (d->md) {
         md_free(d->md);
         free(d->md);
+    }
+    if (d->hex) {
+        hex_free(d->hex);
+        free(d->hex);
     }
     free(d);
 }
@@ -129,9 +134,34 @@ int doc_reload(Doc *d, char *err, size_t errlen)
         snprintf(err, errlen, tr("no file name"));
         return -1;
     }
-    r = doc_load(d, path, err, errlen);
+    r = d->hex ? doc_load_hex(d, path, HEX_MEM_MAX, err, errlen)
+               : doc_load(d, path, err, errlen);
     free(path);
     return r;
+}
+
+int doc_load_hex(Doc *d, const char *path, size_t limit, char *err, size_t errlen)
+{
+    char *p = xstrdup(path);
+    int ins;
+
+    if (!d->hex) {
+        d->hex = xmalloc(sizeof *d->hex);
+        hex_init(d->hex);
+    }
+    ins = d->hex->ins;
+    if (hex_load(d->hex, p, limit, err, errlen) < 0) {
+        free(p);
+        return -1;
+    }
+    d->hex->ins = ins;
+    free(d->buf.path);
+    d->buf.path = p;
+    d->buf.modified = 0;
+    d->buf.is_new = 0;
+    record_disk(d);
+    d->readonly |= d->hex->big;
+    return 0;
 }
 
 const char *doc_base_name(const Doc *d)

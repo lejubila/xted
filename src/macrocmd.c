@@ -113,7 +113,7 @@ static void marks_merge(Editor *e, UndoMark *m, size_t n)
 
     for (i = 0; i < e->ndocs; i++)
         for (k = 0; k < n; k++)
-            if (m[k].doc == e->docs[i]) {
+            if (m[k].doc == e->docs[i] && !e->docs[i]->hex) {
                 undo_merge(&e->docs[i]->buf.undo, m[k].cur);
                 e->docs[i]->buf.modified =
                     e->docs[i]->buf.undo.cur != e->docs[i]->buf.undo.saved_at;

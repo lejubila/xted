@@ -19,6 +19,7 @@
 #include "fold.h"
 #include "fuzzy.h"
 #include "git.h"
+#include "hex.h"
 #include "langs.h"
 #include "layout.h"
 #include "search.h"
@@ -461,8 +462,10 @@ static void test_recover(void)
     in.size = 4;
     in.y = 1;
     in.x = 2;
+    in.hex = 0;
     CHECK(recover_write(key, &in, "uno\ndue", 7) == 0);
     CHECK(recover_read(key, &ri, &t, &n) == 0 && strcmp(ri.path, path) == 0 && ri.when == 1000 &&
+          !ri.hex &&
           ri.mtime == 7 && ri.size == 4 && ri.y == 1 && ri.x == 2 && n == 7 &&
           memcmp(t, "uno\ndue", 7) == 0);
     free(t);
@@ -7533,7 +7536,7 @@ static void test_i18n(void)
     char dir[64], path[200], codes[16][16], real[160];
     char *old = getenv("LC_ALL"), saved[64] = "";
     FILE *f;
-    char line[1024];
+    char line[2048];
     size_t n;
     Editor e;
 
@@ -9695,6 +9698,438 @@ static void test_md_preview_pane(void)
     rm_rf(dir);
 }
 
+/* xted --cat and --view: the preview printed, plain or styled; the viewer takes only the keys
+ * that read. */
+static void test_md_cat_view(void)
+{
+    Editor e;
+    Buffer src;
+    SBuf out = SBUF_INIT;
+    size_t y = 0, x = 0;
+    const char *md = "# T\n\nA **b** c.\n\n```\nint x;\n```\n";
+
+    editor_init(&e);
+    buf_init(&src);
+    buf_insert_text(&src, &y, &x, md, strlen(md));
+    editor_md_print(&e, &src, 20, 0, &out);
+    sbuf_add(&out, "", 1);
+    CHECK(strncmp(out.p, "T\n", 2) == 0 && strstr(out.p, "\nA b c.\n") &&
+          strstr(out.p, " int x;\n") && !strchr(out.p, '\x1b'));
+    CHECK(!strstr(out.p, " \n"));                   /* no padding without the background */
+    out.len = 0;
+    e.color_depth = COLOR_TRUE;
+    editor_md_print(&e, &src, 20, 1, &out);
+    sbuf_add(&out, "", 1);
+    CHECK(strstr(out.p, "\x1b[1mb\x1b[22m") && strstr(out.p, "\x1b[38;2;") &&
+          strstr(out.p, "\x1b[48;2;"));             /* bold, a colour, the code's background */
+    out.len = 0;
+    e.color_depth = COLOR_NONE;
+    editor_md_print(&e, &src, 20, 1, &out);
+    sbuf_add(&out, "", 1);
+    CHECK(strstr(out.p, "\x1b[1mb") && !strstr(out.p, "\x1b[38;") && !strstr(out.p, "\x1b[48;"));
+    out.len = 0;
+    buf_free(&src);
+    editor_free(&e);
+
+    md_doc_load(&e, md);
+    e.rows = 20;
+    e.cols = 60;
+    {
+        Doc *src_doc = e.doc;
+
+        editor_md_viewer(&e, src_doc);
+        CHECK(e.viewer && e.doc->md && e.doc->md->src == src_doc && e.doc->readonly &&
+              e.tab_y < 0 && e.menu_y < 0);
+        editor_render_prepare(&e);
+        CHECK(line_is(e.buf, 0, "T"));
+        play_src(&e, "type xyz\nbackspace\nalt+x\nctrl+o\nf10\n");
+        CHECK(!e.picker.on && e.menu.open < 0 && e.ndocs == 2 && !e.quit &&
+              src_doc->buf.gen == e.doc->md->gen && e.msg[0] == '\0');
+        play_src(&e, "space\n");
+        play_src(&e, "ctrl+f\ntype int\nenter\n");
+        CHECK(e.cy > 0 && e.find.mode == FIND_OFF);
+        play_src(&e, "q\n");
+        CHECK(e.quit);
+    }
+    editor_free(&e);
+
+    /* a source: as it is into a file, coloured with its tabs as spaces on a terminal */
+    {
+        char dir[64], err[128], ac[128], bm[128], nc[128];
+        unsigned long gen;
+        const char *c = "int main(void)\r\n{\r\n\treturn 0; /* x */\r\n}";
+        Doc *d;
+
+        CHECK(make_dir(dir, sizeof dir) != NULL);
+        put_file(dir, "a.c", c);
+        put_file(dir, "b.md", md);
+        put_file(dir, ".editorconfig", "root = true\n[*]\ntab_width = 3\n");
+        snprintf(ac, sizeof ac, "%s/a.c", dir);
+        snprintf(bm, sizeof bm, "%s/b.md", dir);
+        snprintf(nc, sizeof nc, "%s/none.c", dir);
+        editor_init(&e);
+        d = editor_view_load(&e, ac, NULL, err, sizeof err);
+        CHECK(d && d->readonly && d->syn && strcmp(syn_name(d->syn), "C") == 0 &&
+              !editor_view_md(d, NULL));
+        editor_view_print(&e, d, NULL, 20, 0, &out);
+        CHECK(out.len == strlen(c) && memcmp(out.p, c, out.len) == 0);
+        out.len = 0;
+        e.color_depth = COLOR_TRUE;
+        editor_view_print(&e, d, NULL, 20, 1, &out);
+        sbuf_add(&out, "", 1);
+        CHECK(strstr(out.p, "\x1b[38;2;") && strstr(out.p, "\n   \x1b[38;2;") &&
+              !strchr(out.p, '\t') && !strchr(out.p, '\r') &&
+              strcmp(out.p + out.len - 3, "}\n") == 0);
+        doc_free(d);
+        out.len = 0;
+        e.color_depth = COLOR_NONE;
+        d = editor_view_load(&e, ac, NULL, err, sizeof err);
+        editor_view_print(&e, d, NULL, 20, 1, &out);
+        sbuf_add(&out, "", 1);
+        CHECK(!strchr(out.p, '\x1b') && strstr(out.p, "\n   return"));
+        doc_free(d);
+        /* --lang: Markdown as a source, a name that is no language, and no file */
+        CHECK(!editor_view_load(&e, ac, "nolanguage", err, sizeof err) &&
+              strstr(err, "nolanguage"));
+        CHECK(!editor_view_load(&e, nc, NULL, err, sizeof err));
+        d = editor_view_load(&e, bm, NULL, err, sizeof err);
+        CHECK(d && editor_view_md(d, NULL) && !editor_view_md(d, "Markdown"));
+        doc_free(d);
+        d = editor_view_load(&e, bm, "text", err, sizeof err);
+        CHECK(d && !d->syn && !editor_view_md(d, "text"));
+        doc_free(d);
+        /* the viewer of a source: the document itself, the cursor moves, nothing changes */
+        d = editor_view_load(&e, ac, NULL, err, sizeof err);
+        e.rows = 20;
+        e.cols = 60;
+        gen = d->buf.gen;
+        editor_viewer(&e, d, NULL);
+        CHECK(e.viewer && e.doc == d && !d->md && e.ndocs == 1 && e.tab_y < 0 && e.menu_y < 0);
+        editor_render_prepare(&e);
+        play_src(&e, "type xyz\nenter\ndown\nshift+end\n");
+        CHECK(e.cy == 1 && e.sel_on && d->buf.gen == gen && line_is(&d->buf, 0, "int main(void)"));
+        play_src(&e, "q\n");
+        CHECK(e.quit);
+        editor_free(&e);
+        rm_rf(dir);
+    }
+    sbuf_free(&out);
+}
+
+/* The hex editor: the bytes (gap buffer, undo, save, marks, search, big files) and the editor
+ * around them (switching, keys, copy and paste, find, go to an offset, the menu). */
+static void test_hex(void)
+{
+    char dir[64], path[256], big[256], err[128], *f;
+    unsigned char b[16], pat[8];
+    size_t off, n, i;
+    HexBuf h;
+    int was;
+    Editor e;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    snprintf(path, sizeof path, "%s/a.bin", dir);
+    write_file(path, "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09", 10);
+    hex_init(&h);
+    CHECK(hex_load(&h, path, HEX_MEM_MAX, err, sizeof err) == 0 && hex_size(&h) == 10 &&
+          !h.big && hex_get(&h, 9) == 9 && hex_get(&h, 10) == -1 && !hex_dirty(&h));
+    /* insert, delete, overwrite: the gap goes where the change is; a group each */
+    CHECK(hex_replace(&h, 5, 0, (const unsigned char *)"AB", 2) == 0);
+    hex_close(&h);
+    hex_replace(&h, 0, 2, NULL, 0);
+    hex_close(&h);
+    hex_replace(&h, 10, 0, (const unsigned char *)"Z", 1);
+    hex_replace(&h, 0, 1, (const unsigned char *)"\xff", 1);     /* the same group */
+    n = hex_read(&h, 0, b, sizeof b);
+    CHECK(n == 11 && memcmp(b, "\xff\x03\x04" "AB\x05\x06\x07\x08\x09Z", 11) == 0);
+    CHECK(hex_dirty(&h) && hex_changed(&h, 0) && hex_changed(&h, 3) && hex_changed(&h, 4) &&
+          !hex_changed(&h, 1) && !hex_changed(&h, 5) && hex_changed(&h, 10));
+    CHECK(hex_undo(&h, &off) && hex_size(&h) == 10 && hex_get(&h, 0) == 2);
+    CHECK(hex_undo(&h, &off) && hex_size(&h) == 12 && hex_get(&h, 0) == 0 && off == 0);
+    CHECK(hex_redo(&h, &off) && hex_size(&h) == 10);
+    /* saved: the very bytes, and no marks; an undo then is a change again */
+    CHECK(hex_save(&h, NULL, err, sizeof err) < 0);
+    CHECK(hex_save(&h, path, err, sizeof err) == 10 && !hex_dirty(&h) && !hex_changed(&h, 0));
+    f = read_file(path, &n);
+    CHECK(f && n == 10 && memcmp(f, "\x02\x03\x04" "AB\x05\x06\x07\x08\x09", 10) == 0);
+    free(f);
+    CHECK(hex_undo(&h, &off) && hex_dirty(&h) && hex_changed(&h, 0));
+    /* search: from a place, backwards, round the end */
+    CHECK(hex_find(&h, (const unsigned char *)"\x03\x04", 2, 0, 0, &off) && off == 3);
+    CHECK(hex_find(&h, (const unsigned char *)"\x03\x04", 2, 4, 0, &off) && off == 3);
+    CHECK(hex_find(&h, (const unsigned char *)"\x00", 1, 11, 1, &off) && off == 0);
+    CHECK(!hex_find(&h, (const unsigned char *)"QQ", 2, 0, 0, &off));
+    hex_free(&h);
+    /* the bytes a user writes */
+    CHECK(hex_parse("de ad BE ef", pat, sizeof pat, &was) == 4 && was &&
+          memcmp(pat, "\xde\xad\xbe\xef", 4) == 0);
+    CHECK(hex_parse("0xdeadbeef", pat, sizeof pat, &was) == 4 && was && pat[3] == 0xef);
+    CHECK(hex_parse("\"ab\"", pat, sizeof pat, &was) == 2 && !was && pat[0] == 'a');
+    CHECK(hex_parse("abc", pat, sizeof pat, &was) == 3 && !was && pat[2] == 'c');
+    CHECK(hex_parse("x y", pat, sizeof pat, &was) == 3 && !was && !hex_is_hex("a b", 3));
+    /* past the limit: read a window at a time, not to be changed */
+    hex_init(&h);
+    CHECK(hex_load(&h, path, 4, err, sizeof err) == 0 && h.big && hex_size(&h) == 10 &&
+          hex_get(&h, 9) == 9 && hex_replace(&h, 0, 1, NULL, 0) < 0);
+    CHECK(hex_find(&h, (const unsigned char *)"\x08\x09", 2, 0, 0, &off) && off == 8);
+    hex_free(&h);
+    CHECK(hex_load(&h, dir, HEX_MEM_MAX, err, sizeof err) < 0);
+
+    /* the editor: from the text to the bytes and back, the cursor near where it was */
+    write_file(path, "ab\ncd\n", 6);
+    editor_init(&e);
+    e.clipboard_osc52 = 0;                  /* never the clipboard of the desktop */
+    e.rows = 20;
+    e.cols = 80;
+    CHECK(editor_open_doc(&e, path, err, sizeof err) != NULL);
+    e.cy = 1;
+    e.cx = 1;
+    play_src(&e, "alt+shift+h\n");
+    CHECK(e.doc->hex && e.ndocs == 1 && e.layout.active->view.hoff == 4 && !e.doc->numbers);
+    CHECK(editor_hex_per_row(e.layout.active) == 16);
+    editor_render_prepare(&e);
+    /* typing over (two digits a byte), the text column, insert mode, deleting */
+    play_src(&e, "left\ntype 4\n");
+    CHECK(e.layout.active->view.hlow && e.doc->buf.modified && hex_get(e.doc->hex, 3) == 0x43);
+    play_src(&e, "type 1\ntab\ntype Z\n");
+    CHECK(hex_get(e.doc->hex, 3) == 0x41 && hex_get(e.doc->hex, 4) == 'Z' &&
+          e.layout.active->view.hoff == 5 && hex_size(e.doc->hex) == 6);
+    play_src(&e, "ins\ntype XY\nbackspace\n");
+    CHECK(e.doc->hex->ins && hex_size(e.doc->hex) == 7 && hex_get(e.doc->hex, 5) == 'X' &&
+          hex_get(e.doc->hex, 6) == '\n');
+    play_src(&e, "ins\nctrl+home\ndel\n");
+    CHECK(!e.doc->hex->ins && hex_size(e.doc->hex) == 6 && hex_get(e.doc->hex, 0) == 'b');
+    play_src(&e, "ctrl+z\n");
+    CHECK(hex_size(e.doc->hex) == 7 && hex_get(e.doc->hex, 0) == 'a');
+    /* a command of the text is refused; one of the files works */
+    play_src(&e, "ctrl+d\n");
+    CHECK(strstr(e.msg, "hex") != NULL && hex_size(e.doc->hex) == 7);
+    CHECK(!editor_hex_cmd_on(command_by_id("comment")) && editor_hex_cmd_on(command_by_id("find"))
+          && editor_hex_cmd_ok(command_by_id("save")) && !editor_hex_cmd_ok(command_by_id("copy")));
+    /* copy: hex digits from the hex column, bytes from the text one; paste */
+    play_src(&e, "ctrl+home\nshift+right\nshift+right\nctrl+c\n");     /* in the text column */
+    CHECK(clip_get(&e.clip, 0)->n == 2 && memcmp(clip_get(&e.clip, 0)->text, "ab", 2) == 0);
+    play_src(&e, "tab\nctrl+c\n");
+    CHECK(clip_get(&e.clip, 0) && clip_get(&e.clip, 0)->n == 5 &&
+          memcmp(clip_get(&e.clip, 0)->text, "61 62", 5) == 0);
+    play_src(&e, "ctrl+end\npaste ff 00\n");
+    CHECK(hex_size(e.doc->hex) == 9 && hex_get(e.doc->hex, 7) == 0xff &&
+          hex_get(e.doc->hex, 8) == 0);
+    /* find (hex or text) and go to an offset */
+    play_src(&e, "ctrl+f\ntype 0a\nenter\n");
+    CHECK(e.layout.active->view.hoff == 2 && e.layout.active->view.hsel);
+    play_src(&e, "f3\n");
+    CHECK(e.layout.active->view.hoff == 6);
+    play_src(&e, "ctrl+g\ntype 0x1\nenter\n");
+    CHECK(e.layout.active->view.hoff == 1 && !e.layout.active->view.hsel);
+    play_src(&e, "ctrl+g\ntype +3\nenter\n");
+    CHECK(e.layout.active->view.hoff == 4);
+    /* saved with Ctrl+S, the very bytes */
+    play_src(&e, "ctrl+s\n");
+    f = read_file(path, &n);
+    CHECK(f && n == 9 && memcmp(f, "ab\nAZX\n\xff\x00", 9) == 0 && !e.doc->buf.modified);
+    free(f);
+    /* back to the text: a change asks first (n: discarded), the cursor on its line */
+    play_src(&e, "type 7\n");
+    play_src(&e, "alt+shift+h\nn\n");
+    CHECK(!e.doc->hex && e.ndocs == 1 && line_is(e.buf, 1, "AZX") && e.cy == 1 && e.cx == 1);
+    /* a document with no file stays text */
+    editor_cmd_new_file(&e);
+    play_src(&e, "alt+shift+h\n");
+    CHECK(!e.doc->hex);
+    editor_free(&e);
+
+    /* the mouse: a click on a byte and on its character, a drag selects */
+    write_file(path, "0123456789abcdefghij", 20);
+    editor_init(&e);
+    e.clipboard_osc52 = 0;                  /* never the clipboard of the desktop */
+    e.rows = 20;
+    e.cols = 80;
+    CHECK(editor_open_doc(&e, path, err, sizeof err) != NULL);
+    editor_cmd_hex(&e);
+    editor_render_prepare(&e);
+    {
+        Win *w = e.layout.active;
+
+        editor_hex_press(&e, w, w->x + editor_hex_x(w, 3, 0), w->y, 0);
+        CHECK(w->view.hoff == 3 && !w->view.hascii);
+        editor_hex_press(&e, w, w->x + editor_hex_x(w, 2, 1), w->y + 1, 0);
+        CHECK(w->view.hoff == 18 && w->view.hascii);
+        editor_hex_drag(&e, w->x + editor_hex_x(w, 0, 1), w->y);
+        CHECK(w->view.hsel && w->view.hanchor == 18 && w->view.hoff == 0);
+        for (i = 0; i < 3; i++)
+            editor_hex_wheel(w, 1);
+        CHECK(w->view.htop == 0);           /* two rows: nothing to scroll */
+    }
+    editor_free(&e);
+    rm_rf(dir);
+    (void)big;
+}
+
+/* Answers a question of the editor (ask) with the keys of src, as if typed. */
+static void answer_with(Editor *e, const char *src, void (*fn)(Editor *))
+{
+    size_t line;
+    char err[200];
+
+    CHECK(macro_parse(&e->mlast, src, strlen(src), &line, err, sizeof err) == 0);
+    e->mplay = &e->mlast;
+    e->mpi = 0;
+    fn(e);
+    e->mplay = NULL;
+}
+
+/* Two files compared in hex: the differences counted and marked, F8 between them, the panes
+ * together, the list; the dump of xted --cat --hex. */
+static void test_hex_compare(void)
+{
+    char dir[64], pa[256], pb[256], err[128], src[400], *t;
+    Editor e;
+    Doc *a, *b;
+    Win *w[8];
+    size_t n;
+    FILE *f;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "a.bin", "0123456789abcdef0123");
+    put_file(dir, "b.bin", "0123X56789abcdeY0123Z");
+    snprintf(pa, sizeof pa, "%s/a.bin", dir);
+    snprintf(pb, sizeof pb, "%s/b.bin", dir);
+    setenv("XDG_STATE_HOME", dir, 1);
+    editor_init(&e);
+    e.clipboard_osc52 = 0;                  /* never the clipboard of the desktop */
+    e.rows = 20;
+    e.cols = 140;
+    a = editor_hex_open(&e, pa, 1, err, sizeof err);
+    CHECK(a && a->hex && e.doc == a && e.ndocs == 1);
+    snprintf(src, sizeof src, "cmd hex_compare\ntype %s\nenter\n", pb);
+    play_src(&e, src);
+    b = e.hcmp.b;
+    CHECK(e.hcmp.a == a && b && b->hex && layout_count(&e.layout) == 2 && e.doc == a);
+    editor_render_prepare(&e);
+    CHECK(e.hcmp.nranges == 3 && e.hcmp.nbytes == 3);
+    CHECK(editor_hex_differs(&e, a, 4) && !editor_hex_differs(&e, a, 3) &&
+          editor_hex_differs(&e, b, 20) && !editor_hex_differs(&e, b, 19));
+    /* F8 and Shift+F8 go from one to the other; the other pane follows */
+    play_src(&e, "f8\n");
+    CHECK(e.layout.active->view.hoff == 4);
+    play_src(&e, "f8\nf8\n");
+    CHECK(e.layout.active->view.hoff == 20);
+    play_src(&e, "f8\n");
+    CHECK(e.layout.active->view.hoff == 20 && strstr(e.msg, "No more") != NULL);
+    play_src(&e, "shift+f8\n");
+    CHECK(e.layout.active->view.hoff == 15);
+    editor_render_prepare(&e);
+    CHECK(layout_wins(&e.layout, w, 8) == 2);
+    CHECK((w[0]->doc == b ? w[0] : w[1])->view.hoff == 15);
+    /* a byte made the same: one difference less */
+    play_src(&e, "shift+f8\ntype 58\n");
+    editor_render_prepare(&e);
+    CHECK(hex_get(a->hex, 4) == 'X' && e.hcmp.nranges == 2 && e.hcmp.nbytes == 2);
+    /* the list: a line for each, Enter goes there */
+    play_src(&e, "cmd hex_compare_list\n");
+    CHECK(e.doc->hexlist && e.doc->scratch && layout_count(&e.layout) == 3);
+    CHECK(strstr(e.buf->lines[0].s, "2 differences, 2 bytes") != NULL &&
+          strncmp(e.buf->lines[2].s, "0x0000000F", 10) == 0 &&
+          strncmp(e.buf->lines[3].s, "0x00000014", 10) == 0);
+    e.cy = 3;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(e.doc == a && e.layout.active->view.hoff == 20);
+    /* b closed: the comparison ends */
+    editor_activate(&e, b);
+    editor_cmd_close_buffer(&e);
+    CHECK(!e.hcmp.a && !editor_hex_differs(&e, a, 20));
+    /* the same file twice is no comparison */
+    CHECK(editor_hex_compare(&e, a, a) < 0);
+    editor_free(&e);
+
+    /* the dump, as hexdump -C */
+    editor_init(&e);
+    put_file(dir, "c.bin", "Hello\x01 world, and more!\n");
+    snprintf(pa, sizeof pa, "%s/c.bin", dir);
+    a = editor_hex_load(&e, pa, err, sizeof err);
+    CHECK(a && a->readonly);
+    snprintf(pb, sizeof pb, "%s/dump", dir);
+    f = fopen(pb, "w");
+    CHECK(f != NULL);
+    editor_hex_print(&e, a, 0, f);
+    fclose(f);
+    t = read_file(pb, &n);
+    {
+        static const char want[] = "00000000  48 65 6c 6c 6f 01 20 77  6f 72 6c 64 2c 20 61 6e  "
+                                   "|Hello. world, an|\n"
+                                   "00000010  64 20 6d 6f 72 65 21 0a                           "
+                                   "|d more!.|\n"
+                                   "00000018\n";
+
+        CHECK(n == sizeof want - 1 && memcmp(t, want, n) == 0);
+    }
+    free(t);
+    doc_free(a);
+    editor_free(&e);
+    setenv("XDG_STATE_HOME", state_base, 1);
+    rm_rf(dir);
+}
+
+/* The hex view in the session and in the copies for after a crash. */
+static void test_hex_state(void)
+{
+    char dir[64], path[256], err[128], key[RECOVER_KEY], *t;
+    RecoverInfo ri;
+    Editor e;
+    size_t n;
+
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    put_file(dir, "a.txt", "ab\ncd\n");
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    setenv("XDG_STATE_HOME", dir, 1);
+    /* the session: the file comes back in hex, at its byte */
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    CHECK(editor_open_doc(&e, path, err, sizeof err) != NULL);
+    play_src(&e, "alt+shift+h\nright\nright\n");
+    CHECK(e.doc->hex && e.layout.active->view.hoff == 2);
+    editor_save_session(&e);
+    editor_free(&e);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    CHECK(editor_restore_session(&e) == 1 && e.doc->hex && e.layout.active->view.hoff == 2);
+    editor_free(&e);
+
+    /* the copy: the bytes, marked as such */
+    CHECK(recover_key(path, key) == 0);
+    editor_init(&e);
+    e.clipboard_osc52 = 0;
+    CHECK(editor_hex_open(&e, path, 1, err, sizeof err) != NULL);
+    play_src(&e, "type 41\n");
+    CHECK(e.doc->buf.modified && hex_get(e.doc->hex, 0) == 'A');
+    editor_unsaved_sync(&e, 1);
+    CHECK(recover_read(key, &ri, &t, &n) == 0 && ri.hex && n == 6 && memcmp(t, "Ab\ncd\n", 6) == 0
+          && ri.y == 1);
+    free(t);
+    recover_info_free(&ri);
+    editor_free(&e);                        /* no quit: as a crash */
+
+    /* opened as text: the question comes in hex, and the bytes come back */
+    editor_init(&e);
+    e.clipboard_osc52 = 0;
+    CHECK(editor_open_doc(&e, path, err, sizeof err) != NULL && !e.doc->hex);
+    editor_recover_offer(&e);
+    CHECK(e.doc->hex && e.doc->rec_state != 0);
+    answer_with(&e, "y\n", editor_recover_offer);
+    CHECK(e.doc->hex && e.doc->buf.modified && hex_get(e.doc->hex, 0) == 'A' &&
+          e.layout.active->view.hoff == 1);
+    play_src(&e, "ctrl+z\n");
+    CHECK(hex_get(e.doc->hex, 0) == 'a' && !e.doc->buf.modified);
+    editor_unsaved_sync(&e, 1);
+    CHECK(recover_read(key, &ri, NULL, NULL) < 0);
+    editor_free(&e);
+    setenv("XDG_STATE_HOME", state_base, 1);
+    rm_rf(dir);
+}
+
 static void test_config_merge(void)
 {
     Config user, proj;
@@ -10229,6 +10664,10 @@ int main(void)
     test_json();
     test_md_render();
     test_md_preview_pane();
+    test_md_cat_view();
+    test_hex();
+    test_hex_compare();
+    test_hex_state();
     test_syntax_incremental();
     test_syntax_brackets();
     test_theme();

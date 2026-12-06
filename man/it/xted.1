@@ -24,6 +24,23 @@ xted, xt \- editor di testo da terminale
 .B xted
 .B \-\^\-desktop
 .RI [ file \ ...]
+.br
+.B xted
+.B \-\^\-cat
+.RB [ \-\^\-lang
+.IR nome ]
+.IR file \ ...
+.br
+.B xted
+.B \-\^\-view
+.RB [ \-\^\-lang
+.IR nome ]
+.I file
+.br
+.B xted
+.B \-\^\-hex
+.RB [ \-\^\-diff ]
+.IR file \ ...
 .SH DESCRIZIONE
 .B xted
 è un editor di testo per il terminale, scritto in C99 con la sola libreria C POSIX: niente
@@ -83,6 +100,74 @@ Con ptyxis, kitty, alacritty, foot e wezterm la finestra prende l'identità di x
 (io.github.lejubila.xted), così la dock la mostra sotto l'icona di xted.
 Da un terminale è come
 .BR \-\^\-remote .
+.TP
+\fB\-\^\-cat\fR \fIfile\fR ...
+Stampa i file ed esce.
+Un file Markdown è reso: titoli, elenchi, tabelle, link e codice impaginati come li mostra
+l'anteprima (Alt+U).
+Su un terminale il testo è largo quanto il terminale, con i colori del tema e grassetto,
+corsivo e sottolineato (NO_COLOR o
+.B colors = none
+lasciano solo questi); in una pipe o in un file è testo semplice, largo
+.B $COLUMNS
+(80 senza).
+Ogni altro file è stampato com'è: su un terminale con i colori del suo linguaggio e i tab come
+spazi (la larghezza del tab della sua configurazione), in una pipe o in un file byte per byte,
+senza sequenze di escape.
+Il linguaggio è quello che sceglierebbe l'editor (nome, prima riga);
+.B \-
+legge il testo dallo standard input, Markdown se la prima riga non indica un altro linguaggio.
+Per un file lungo:
+.BR "xted \-\^\-cat file.md | less \-R" .
+.TP
+\fB\-\^\-view\fR \fIfile\fR
+Mostra il file in tutto il terminale, solo da leggere, il Markdown reso come fa
+.BR \-\^\-cat ,
+ogni altro file come sorgente colorato (numeri di riga e a capo come da configurazione, le
+frecce muovono il cursore e con Shift selezionano): frecce, PgSu, PgGiù,
+Spazio, Home, Fine, Ctrl+Home, Ctrl+Fine e la rotella del mouse scorrono, Ctrl+F cerca (F3 e
+Shift+F3 per i risultati successivi), Ctrl+C copia ciò che il mouse ha selezionato,
+.BR q ,
+Esc o Ctrl+Q escono.
+Il testo si reimpagina quando il terminale cambia dimensione.
+Non si legge né si scrive nulla dello stato dell'editor: sessione, file recenti, recupero.
+.B \-
+legge il testo dallo standard input.
+.TP
+\fB\-\^\-lang\fR \fInome\fR
+Con
+.B \-\^\-cat
+e
+.BR \-\^\-view :
+il linguaggio dei file, un nome o un alias come lo accetta il comando del linguaggio
+.RB ( c ,
+.BR python ,
+.BR sh ...),
+oppure
+.B text
+per nessuno.
+Un file indicato così è sempre mostrato come sorgente:
+.B \-\^\-lang Markdown
+colora il testo Markdown invece di renderlo.
+Per esempio:
+.BR "git show HEAD:main.c | xted \-\^\-cat \-\^\-lang c \-" .
+.TP
+\fB\-\^\-hex\fR \fIfile\fR ...
+Apre i file nella vista esadecimale (vedi
+.BR "VISTA ESADECIMALE" ).
+Con
+.B \-\^\-cat
+i file si stampano come li stampa
+.B hexdump \-C
+(offset, 16 byte in esadecimale, gli stessi come testo), con i colori su un terminale; con
+.B \-\^\-view
+si mostrano in esadecimale, solo da leggere
+.RB ( \- :
+lo standard input).
+.TP
+\fB\-\^\-hex \-\^\-diff\fR \fIa\fR \fIb\fR
+Confronta due file in esadecimale, affiancati (vedi
+.BR "VISTA ESADECIMALE" ).
 .PP
 Senza argomenti si ripristinano i file aperti e le posizioni del cursore dell'ultima sessione
 nella cartella corrente, con i pannelli e la chat dell'AI se era aperta.
@@ -400,6 +485,9 @@ e lo mette in uso; Esc chiude.
 .TP
 .B Ctrl+L
 Ridisegna lo schermo.
+.TP
+.B Alt+Shift+H
+La vista esadecimale del file, e il ritorno al testo (chiedendo prima di salvare le modifiche).
 .SS Markdown
 Solo in un documento Markdown. Con una selezione mettono il markup intorno (tolto se c'è già);
 senza, la coppia col cursore in mezzo.
@@ -420,6 +508,56 @@ I suggerimenti di un documento Markdown propongono anche quello con cui inizia u
 elenchi, citazioni, blocchi di codice con i loro linguaggi, tabelle, link), i file della cartella
 in un link e, dopo #, le àncore dei suoi titoli. Invio su una voce di un elenco lo continua; su
 una voce vuota lo chiude.
+.SH VISTA ESADECIMALE
+.B Alt+Shift+H
+mostra i byte del file nella stessa tab: l'offset, i byte in cifre esadecimali (16 per riga, meno
+in un pannello stretto) e gli stessi byte come testo.
+Le cifre scrivono un byte (due ciascuno), oppure, dopo
+.BR Tab ,
+i caratteri della colonna del testo;
+.B Ins
+alterna sovrascrittura e inserimento;
+.B Canc
+e
+.B Backspace
+cancellano byte; Shift con le frecce seleziona; Ctrl+Z e Ctrl+Y annullano e ripetono.
+.B Ctrl+G
+va a un offset
+.RB ( 0x1A0 ", " 416 ", " +16 ", " \-16 ),
+.B Ctrl+F
+cerca byte
+.RB ( "de ad be ef" )
+o un testo (tra virgolette doppie quando si potrebbe leggere come esadecimale), F3 e Shift+F3 i
+successivi;
+.B Ctrl+C
+copia la selezione come cifre esadecimali o, dalla colonna del testo, come testo, e
+.B Ctrl+V
+incolla allo stesso modo.
+I byte cambiati e non salvati sono evidenziati; la riga di stato mostra l'offset e il valore
+sotto il cursore (u8, u16, u32, little e big endian).
+.B Ctrl+S
+scrive i byte esatti.
+Un file oltre 64 MB si legge una parte alla volta ed è in sola lettura.
+I comandi del testo sono rifiutati, quelli di file, pannelli e impostazioni funzionano come
+sempre.
+La sessione ricorda un file mostrato in esadecimale, e le copie per il recupero dopo un crash
+(vedi
+.BR recover )
+ne conservano i byte.
+.PP
+.I Confronta con\|.\|.\|.
+(menu Visualizza, palette) mostra un altro file accanto a quello attivo, tutti e due in
+esadecimale: i byte diversi sono evidenziati, i due pannelli scorrono insieme, la riga di stato
+conta le differenze,
+.B F8
+e
+.B Shift+F8
+vanno alla successiva e alla precedente.
+.I Elenco delle differenze
+apre sotto un elenco degli intervalli diversi (offset, lunghezza, primi byte dei due file): Invio
+su una riga ci va.
+.B "xted \-\^\-hex \-\^\-diff a b"
+parte con i due file a confronto.
 .SH BARRA DI RICERCA
 Con la barra di ricerca aperta:
 .B Alt+C

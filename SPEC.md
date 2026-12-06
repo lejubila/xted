@@ -76,6 +76,23 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **File speciali**: sola lettura, avviso sui file binari, file grandi (100 MB e oltre) senza
   bloccare l'editor.
 - **Istanza unica**: un `xted` aperto riceve i file aperti dagli altri e dal desktop.
+- **Editor esadecimale** (Alt+Shift+H, nel menu Visualizza): il file come byte (offset, cifre
+  esadecimali, gli stessi come testo, 16 per riga o meno se il pannello è stretto), al posto del
+  testo nella stessa tab e di nuovo testo con lo stesso tasto, chiedendo prima di salvare le
+  modifiche. Sovrascrittura o inserimento (Ins), Canc e Backspace tolgono byte, Tab passa tra le
+  due colonne, Shift seleziona; undo e redo, Ctrl+G va a un offset (`0x1A0`, `416`, `+16`),
+  Ctrl+F cerca byte (`de ad be ef`) o un testo, Ctrl+C copia come cifre o come testo, Ctrl+V
+  incolla; i byte cambiati e non salvati sono evidenziati; la barra di stato dà l'offset e i
+  valori sotto il cursore (u8, u16, u32, little e big endian). Il salvataggio scrive i byte
+  esatti, in modo atomico; oltre 64 MB il file si legge a finestre ed è in sola lettura. Un file
+  con byte NUL lo propone nel messaggio. La sessione ricorda la vista esadecimale (una riga
+  `hex` dopo quella del file) e il recupero dopo un crash conserva i byte (`hex` nella riga
+  del cursore della copia). `--hex` apre i file in esadecimale, `--cat --hex` li stampa come
+  `hexdump -C` (colori su un terminale), `--view --hex` li mostra da leggere. Confronto di due
+  file («Confronta con…», `xted --hex --diff a b`): affiancati, i byte diversi evidenziati, lo
+  scorrimento insieme, il numero delle differenze nella barra di stato, F8/Shift+F8 alla
+  successiva/precedente; «Elenco delle differenze» in un pannello sotto, Invio su una riga ci
+  va.
 
 ## Editing
 
@@ -122,7 +139,13 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 - **Casi particolari**:
   - Markdown: anteprima resa in un pannello accanto (Alt+U), aggiornata mentre si scrive e
     sincronizzata col cursore; scorciatoie di formattazione; suggerimenti a inizio riga, nei
-    blocchi di codice e nei link; gli elenchi continuano con Invio.
+    blocchi di codice e nei link; gli elenchi continuano con Invio. Da riga di comando:
+    `xted --cat file…` stampa l'anteprima ed esce (colori solo su un terminale; larga quanto
+    il terminale, o `$COLUMNS`), `xted --view file` la mostra a tutto schermo da leggere
+    (`Editor.viewer`: scorrere, cercare, copiare, `q` esce; nessuno stato salvato). Gli altri
+    file sono sorgenti: `--cat` li colora sul terminale (tab come spazi) e li copia byte per
+    byte in una pipe, `--view` li mostra in sola lettura con l'evidenziazione dell'editor;
+    `--lang nome` impone il linguaggio (`text` nessuno, `Markdown` il sorgente non reso).
   - JSON: chiavi colorate; comandi «Controlla JSON», «Formatta JSON», «Compatta JSON» e
     controllo al salvataggio.
   - YAML: chiavi, ancore, tag e blocchi `|`/`>`.

@@ -188,8 +188,9 @@ int recover_write(const char *key, const RecoverInfo *in, const char *text, size
     f = fopen(tmp, "wb");
     ok = f != NULL;
     if (f) {
-        fprintf(f, MAGIC "\n%s\n%lld %lld %lld %zu %zu\n", in->path, in->when, in->mtime, in->size,
-                in->y, in->x);
+        /* "hex" after the cursor only for the bytes: the text's header stays as it was */
+        fprintf(f, MAGIC "\n%s\n%lld %lld %lld %zu %zu%s\n", in->path, in->when, in->mtime,
+                in->size, in->y, in->x, in->hex ? " hex" : "");
         ok = (n == 0 || fwrite(text, 1, n, f) == n) && fflush(f) == 0 && sys_fsync(fileno(f)) == 0;
         ok = fclose(f) == 0 && ok;
     }
@@ -248,6 +249,7 @@ int recover_read(const char *key, RecoverInfo *out, char **text, size_t *n)
                    &x) == 5 && y >= 0 && x >= 0) {
             out->y = (size_t)y;
             out->x = (size_t)x;
+            out->hex = strstr(line, " hex") != NULL;
             ok = 1;
             if (text) {
                 *n = (size_t)(e - s);

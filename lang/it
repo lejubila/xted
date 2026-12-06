@@ -241,7 +241,6 @@ Toggle system clipboard	Attiva/disattiva gli appunti di sistema
 Undo	Annulla
 Unfold all	Espandi tutto
 User	Utente
-Warning: the file contains NUL bytes (binary?)	Attenzione: il file contiene byte NUL (binario?)
 [Untitled]	[Senza nome]
 [not started: %s]\n	[non avviato: %s]\n
 [output truncated at 5 MB]	[output troncato a 5 MB]
@@ -310,7 +309,7 @@ unknown key «%s»%s	chiave sconosciuta «%s»%s
 unknown modifier «%s» (ctrl, alt, shift)	modificatore «%s» sconosciuto (ctrl, alt, shift)
 unknown theme «%s»	tema «%s» sconosciuto
 unknown theme «%s» in .xted	tema «%s» sconosciuto nel .xted
-usage: xted [file[:line[:column]] ...]\n     xted -       reads the text from stdin\n     xted -V      shows the version (also --version)\n     xted --remote file...  opens the files in the xted already open, if there is one\nconfiguration: $XDG_CONFIG_HOME/xted (or ~/.config/xted): config, syntax/, themes/, lang/\n	uso: xted [file[:riga[:colonna]] ...]\n     xted -       legge il testo da stdin\n     xted -V      mostra la versione (anche --version)\n     xted --remote file...  apre i file nello xted già aperto, se ce n\'è uno\nconfigurazione: $XDG_CONFIG_HOME/xted (o ~/.config/xted): config, syntax/, themes/, lang/\n
+usage: xted [file[:line[:column]] ...]\n     xted -       reads the text from stdin\n     xted -V      shows the version (also --version)\n     xted --remote file...  opens the files in the xted already open, if there is one\n     xted --cat file...     prints the files: Markdown rendered, sources coloured\n                            ('-': stdin)\n     xted --view file       shows the file to read, as --cat does (q quits)\n     xted --lang name       with --cat and --view: the language ('text': none)\n     xted --hex file...     opens the files in hex (with --cat, --view: as bytes)\n     xted --hex --diff a b  compares two files in hex, side by side\nconfiguration: $XDG_CONFIG_HOME/xted (or ~/.config/xted): config, syntax/, themes/, lang/\n	uso: xted [file[:riga[:colonna]] ...]\n     xted -       legge il testo da stdin\n     xted -V      mostra la versione (anche --version)\n     xted --remote file...  apre i file nello xted già aperto, se ce n\'è uno\n     xted --cat file...     stampa i file: Markdown reso, sorgenti colorati\n                            ('-': stdin)\n     xted --view file       mostra il file da leggere, come fa --cat (q esce)\n     xted --lang nome       con --cat e --view: il linguaggio ('text': nessuno)\n     xted --hex file...     apre i file in esadecimale (con --cat e --view: come byte)\n     xted --hex --diff a b  confronta due file in esadecimale, affiancati\nconfigurazione: $XDG_CONFIG_HOME/xted (o ~/.config/xted): config, syntax/, themes/, lang/\n
 xted: '-' needs the text on stdin (only once)\n	xted: '-' richiede il testo su stdin (una volta sola)\n
 xted: an interactive terminal is needed\n	xted: serve un terminale interattivo\n
 \nF1 shows this page, Ctrl+W closes it, Ctrl+F searches in it. Every key can be\nchanged in the [keys] section of the configuration (see Files below).\n	\nF1 mostra questa pagina, Ctrl+W la chiude, Ctrl+F cerca al suo interno. Ogni tasto si\npuò cambiare nella sezione [keys] della configurazione (vedi File, in fondo).\n
@@ -403,7 +402,7 @@ check	controlla
 definition	definizione
 Key bar	Barra dei tasti
 Key bar: %s	Barra dei tasti: %s
-usage: xted [file[:line[:column]] ...]\n     xted -       reads the text from stdin\n     xted -V      shows the version (also --version)\n     xted --remote file...  opens the files in the xted already open, if there is one\nconfiguration: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n	uso: xted [file[:riga[:colonna]] ...]\n     xted -       legge il testo da stdin\n     xted -V      mostra la versione (anche --version)\n     xted --remote file...  apre i file nello xted già aperto, se ce n\'è uno\nconfigurazione: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n
+usage: xted [file[:line[:column]] ...]\n     xted -       reads the text from stdin\n     xted -V      shows the version (also --version)\n     xted --remote file...  opens the files in the xted already open, if there is one\n     xted --cat file...     prints the files: Markdown rendered, sources coloured\n                            ('-': stdin)\n     xted --view file       shows the file to read, as --cat does (q quits)\n     xted --lang name       with --cat and --view: the language ('text': none)\n     xted --hex file...     opens the files in hex (with --cat, --view: as bytes)\n     xted --hex --diff a b  compares two files in hex, side by side\nconfiguration: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n	uso: xted [file[:riga[:colonna]] ...]\n     xted -       legge il testo da stdin\n     xted -V      mostra la versione (anche --version)\n     xted --remote file...  apre i file nello xted già aperto, se ce n\'è uno\n     xted --cat file...     stampa i file: Markdown reso, sorgenti colorati\n                            ('-': stdin)\n     xted --view file       mostra il file da leggere, come fa --cat (q esce)\n     xted --lang nome       con --cat e --view: il linguaggio ('text': nessuno)\n     xted --hex file...     apre i file in esadecimale (con --cat e --view: come byte)\n     xted --hex --diff a b  confronta due file in esadecimale, affiancati\nconfigurazione: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n
   Alt+C  match case          Alt+W  whole words\n  Up, Down  previous and next match     Enter  keep it     Esc  go back\n  Replacing: y replaces, n skips, a replaces all the others, Esc stops.\n	  Alt+C  maiuscole e minuscole   Alt+W  parole intere\n  Su, Giù  occorrenza precedente e successiva     Invio  la tiene     Esc  torna indietro\n  Sostituendo: s sostituisce, n salta, t sostituisce tutte le altre, Esc si ferma.\n
 New file: 	Nuovo file: 
 The folder «%s» does not exist	La cartella «%s» non esiste
@@ -775,3 +774,63 @@ No AI command is set: use «claude -p» (Claude Code)? (y = yes, n = no)	Nessun 
 palette	tavolozza
 The terminal shows no colours: # writes one	Il terminale non mostra colori: # ne scrive uno
 The window is too low for the palette	La finestra è troppo bassa per la tavolozza
+page	pagina
+xted: --cat needs a file (or '-' for stdin)\n	xted: --cat vuole un file (o '-' per stdin)\n
+xted: --view takes one file\n	xted: --view prende un solo file\n
+xted: --view needs a file (or '-' for stdin)\n	xted: --view vuole un file (o '-' per stdin)\n
+xted: --lang needs the name of a language\n	xted: --lang vuole il nome di un linguaggio\n
+xted: --lang goes with --cat or --view\n	xted: --lang si usa con --cat o --view\n
+unknown language: %s	linguaggio sconosciuto: %s
+%ld bytes written	%ld byte scritti
+%s: not available in the hex view	%s: non disponibile nella vista esadecimale
+%zu bytes pasted	%zu byte incollati
+Cannot read the file: %s	Impossibile leggere il file: %s
+Find bytes (de ad be ef, or a text): 	Cerca byte (de ad be ef, o un testo): 
+Found at 0x%zX (%zu)	Trovato a 0x%zX (%zu)
+Go to offset (0x1A0, 416, +16, -16): 	Vai all'offset (0x1A0, 416, +16, -16): 
+Hex digits here (0-9, a-f); Tab goes to the text column	Qui cifre esadecimali (0-9, a-f); Tab passa alla colonna del testo
+Hex view (and back to text)	Vista esadecimale (e ritorno al testo)
+Hex: %zu bytes (Tab: hex or text column, Ins: insert or overwrite)	Esadecimale: %zu byte (Tab: colonna esadecimale o testo, Ins: inserimento o sovrascrittura)
+Hex: the file is larger than %zu MB, read-only	Esadecimale: il file supera %zu MB, sola lettura
+Hex: typing inserts bytes	Esadecimale: la scrittura inserisce byte
+Hex: typing overwrites bytes	Esadecimale: la scrittura sovrascrive i byte
+INS	INS
+Not an offset: %s	Non è un offset: %s
+Not found: %s	Non trovato: %s
+Only a file on disk can be shown in hex: save it first	Solo un file su disco si può vedere in esadecimale: prima salvalo
+RO	SL
+Save the changes before the hex view? (y = yes, n = discard them, Esc = cancel)	Salvare le modifiche prima della vista esadecimale? (s = sì, n = scartale, Esc = annulla)
+Save the changes before the text view? (y = yes, n = discard them, Esc = cancel)	Salvare le modifiche prima della vista testo? (s = sì, n = scartale, Esc = annulla)
+Select the bytes first (Shift+arrows)	Prima seleziona i byte (Shift+frecce)
+The file contains NUL bytes (binary?)	Il file contiene byte NUL (binario?)
+The file contains NUL bytes (binary?): %s shows it in hex	Il file contiene byte NUL (binario?): %s lo mostra in esadecimale
+The file is larger than %zu MB: read-only in hex	Il file supera %zu MB: in esadecimale è in sola lettura
+column	colonna
+ins/ovr	ins/sov
+offset	offset
+text	testo
+the file is too large	il file è troppo grande
+the file is too large to change	il file è troppo grande per modificarlo
+Hex view (Alt+Shift+H)	Vista esadecimale (Alt+Shift+H)
+  %zu differences	  %zu differenze
+No more differences after this one	Nessun'altra differenza dopo questa
+No more differences before this one	Nessun'altra differenza prima di questa
+Difference at 0x%zX (%zu)	Differenza a 0x%zX (%zu)
+The window is too small for two panes	La finestra è troppo piccola per due pannelli
+%zu differences, %zu bytes (F8: the next one)	%zu differenze, %zu byte (F8: la successiva)
+it has unsaved changes: save it first	ha modifiche non salvate: prima salvalo
+Compare with: 	Confronta con: 
+That is the same file	È lo stesso file
+No comparison: «Compare with…» first	Nessun confronto: prima «Confronta con…»
+%s  |  %s: %zu differences, %zu bytes\n	%s  |  %s: %zu differenze, %zu byte\n
+offset       bytes  first bytes\n	offset        byte  primi byte\n
+… and %zu more\n	… e altre %zu\n
+Compare	Confronto
+The comparison has ended	Il confronto è finito
+xted: --lang does not go with --hex\n	xted: --lang non va con --hex\n
+xted: --diff does not go with --cat, --view or --remote\n	xted: --diff non va con --cat, --view o --remote\n
+xted: --hex does not read stdin (xted --view --hex - does)\n	xted: --hex non legge da stdin (xted --view --hex - sì)\n
+xted: --diff compares two files\n	xted: --diff confronta due file\n
+Compare with… (hex)	Confronta con… (esadecimale)
+List of the differences (hex)	Elenco delle differenze (esadecimale)
+  The bytes of the file: offset, hex digits, the same as text.\n  Tab goes between the hex and the text column; Ins switches between\n  overwrite and insert; Del and Backspace delete bytes.\n  Ctrl+G goes to an offset (0x1A0, 416, +16), Ctrl+F finds bytes\n  (de ad be ef) or a text; Ctrl+C copies the selection as hex digits,\n  or as text from the text column. Files over 64 MB are read-only.\n  «Compare with…» puts another file beside it, the bytes that differ\n  highlighted; F8 and Shift+F8 go to the next and previous difference.\n	  I byte del file: offset, cifre esadecimali, gli stessi come testo.\n  Tab passa tra la colonna esadecimale e quella del testo; Ins alterna\n  sovrascrittura e inserimento; Canc e Backspace cancellano byte.\n  Ctrl+G va a un offset (0x1A0, 416, +16), Ctrl+F cerca byte\n  (de ad be ef) o un testo; Ctrl+C copia la selezione come cifre\n  esadecimali, o come testo dalla colonna del testo. I file oltre 64 MB\n  sono in sola lettura.\n  «Confronta con…» mette accanto un altro file, con i byte diversi\n  evidenziati; F8 e Shift+F8 vanno alla differenza successiva e precedente.\n

@@ -16,7 +16,8 @@ typedef struct {
     char *path;                 /* the file (malloc'd) */
     long long when;             /* when the copy was written, seconds since the epoch */
     long long mtime, size;      /* the file on disk when it was read; -1: not known */
-    size_t y, x;                /* the cursor */
+    size_t y, x;                /* the cursor (hex: y is its byte) */
+    int hex;                    /* the copy is the bytes of the hex editor, not a text */
 } RecoverInfo;
 
 /* The key of path (made absolute): 0, or -1 when it cannot have one (a newline in it). */

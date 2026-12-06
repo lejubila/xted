@@ -23,6 +23,7 @@
 #include "util.h"
 
 #include <stddef.h>
+#include <stdio.h>
 
 #define MSG_TTL_MS 5000
 #define SIDEBAR_W 28
@@ -155,6 +156,15 @@ typedef struct {
 
 enum { DRAG_NONE, DRAG_TEXT, DRAG_BORDER, DRAG_SIDEBAR, DRAG_LINES };
 
+/* The hex comparison (hexcmd.c): two hex documents, byte by byte at the same offset; the
+ * differences counted for the generations ga and gb of their bytes. */
+typedef struct {
+    Doc *a, *b;
+    size_t nranges, nbytes;
+    unsigned long ga, gb;
+    int counted;
+} HexCmp;
+
 typedef struct Editor {
     Doc **docs;             /* open documents, in tab order */
     size_t ndocs, docs_cap;
@@ -256,6 +266,9 @@ typedef struct Editor {
     size_t mpi;
     int rec_done;           /* quitting: the changes were saved or discarded, no copies */
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
+    char hex_find[256];     /* the last search of the hex editor, as typed */
+    HexCmp hcmp;            /* the files compared in hex (a NULL: none) */
+    int viewer;             /* xted --view: only the preview of a file, read and left with q */
     int intro;              /* the start screen (name, version, credits) until the first key */
     const char *asking;     /* the answers of the question on the message row (ask), or NULL */
     int match_on;           /* the bracket at/before the cursor has a partner */
@@ -323,6 +336,14 @@ void editor_activate(Editor *e, Doc *d);
 Doc *editor_info_page(Editor *e, const char *title, const char *text);
 /* Drops d with no question; the panes that showed it show another document. */
 void editor_close_doc(Editor *e, Doc *d);
+/* nd takes the place of old (the tab after it, the panes that showed it, with view v), and old
+ * goes as remove_doc does (its previews too), without questions. */
+void editor_swap_doc(Editor *e, Doc *old, Doc *nd, const View *v);
+/* A document just read, not yet shown: its style, settings and Git marks. */
+void editor_doc_ready(Editor *e, Doc *d);
+/* d (just read, editor_doc_ready done) joins the documents: the last tab, shown with show (in
+ * place of the empty document of the start); its recovery copy is looked for. */
+void editor_add_doc(Editor *e, Doc *d, int show);
 /* Moves the cursor of the active pane to a 1-based line and column. */
 void editor_goto(Editor *e, size_t line, size_t col);
 /* Splits the active pane giving the original pct percent; the new pane becomes active. */
@@ -401,6 +422,22 @@ void editor_cmd_keybar(Editor *e);
 void editor_cmd_about(Editor *e);
 void editor_cmd_json_check(Editor *e);
 void editor_cmd_md_preview(Editor *e);
+/* xted --view: the active pane shows the Markdown preview of src, and the editor becomes a
+ * viewer (Editor.viewer). */
+void editor_md_viewer(Editor *e, Doc *src);
+/* xted --cat: the Markdown preview of src, width columns wide, appended to out (styled: with
+ * the colours and attributes of render_md_print). */
+void editor_md_print(Editor *e, const Buffer *src, int width, int styled, SBuf *out);
+/* xted --cat and --view: arg ("-": stdin) as a read-only document, not yet shown, in the
+ * language called lang ("text": none) or the one it looks like (stdin with no sign of one:
+ * Markdown); NULL with err if it cannot be read or lang is no language. */
+Doc *editor_view_load(Editor *e, const char *arg, const char *lang, char *err, size_t n);
+/* Is d shown rendered (Markdown with no lang given) rather than as a coloured source? */
+int editor_view_md(const Doc *d, const char *lang);
+/* d printed for --cat: rendered as Markdown (width columns) or as a source. */
+void editor_view_print(Editor *e, Doc *d, const char *lang, int width, int styled, SBuf *out);
+/* d, from editor_view_load, becomes the only thing shown, as a viewer (Editor.viewer). */
+void editor_viewer(Editor *e, Doc *d, const char *lang);
 void editor_cmd_git_blame(Editor *e);
 void editor_cmd_git_diff(Editor *e);
 /* Enter in a comparison with HEAD: goes to the line of the file. Returns 0 elsewhere. */
@@ -505,6 +542,62 @@ void editor_cmd_ai_stop(Editor *e);
 void editor_cmd_ai_model(Editor *e);
 void editor_cmd_ai_chat_side(Editor *e);
 int editor_ai_chat_shown(const Editor *e);   /* a pane shows the AI chat */
+
+/* ---- the hex editor (hexcmd.c): a document with Doc.hex ---------------------------------- */
+/* Alt+Shift+H: the active file as bytes, or back as text (asking to save first). */
+void editor_cmd_hex(Editor *e);
+/* d (with a file, not modified) as bytes (hex) or as text, in its place, the cursor near where
+ * it was: the new document, or NULL with a message. */
+Doc *editor_hex_switch(Editor *e, Doc *d, int hex);
+/* «Compare with…»: the active file and another one, side by side in hex. */
+void editor_cmd_hex_compare(Editor *e);
+/* a and b (hex documents) compared, in two panes side by side; 0, or -1 with a message. */
+int editor_hex_compare(Editor *e, Doc *a, Doc *b);
+/* «List of the differences»: the ranges that differ, in a pane below; Enter goes to one. */
+void editor_cmd_hex_compare_list(Editor *e);
+/* Enter in that list: 1 when it was one. */
+int editor_hex_list_enter(Editor *e);
+/* d goes: the comparison it was in ends. */
+void editor_hex_forget(Editor *e, const Doc *d);
+/* From prepare_frame: the panes of a comparison follow the active one, the count is redone. */
+void editor_hex_frame(Editor *e);
+/* The byte at off of d differs from the other file of the comparison. */
+int editor_hex_differs(const Editor *e, const Doc *d, size_t off);
+/* The document of path as bytes: the one open (a text without changes goes to hex), or read
+ * (shown with show). NULL with err. */
+Doc *editor_hex_open(Editor *e, const char *path, int show, char *err, size_t n);
+/* d as xxd/hexdump -C do, on f; colours with styled. */
+void editor_hex_print(const Editor *e, Doc *d, int styled, FILE *f);
+/* arg ("-": stdin) read as bytes for xted --view --hex: a read-only document, not shown yet. */
+Doc *editor_hex_load(Editor *e, const char *arg, char *err, size_t n);
+/* xted --view of a hex document: the keys that read (1: taken). */
+int editor_hex_viewer_key(Editor *e, Key k);
+/* The keys of a hex document (before the text's): 1 if taken. A command that has no meaning
+ * there is refused with a message; those of editor_hex_cmd_ok go on as usual. */
+int editor_hex_key(Editor *e, Key k);
+/* Command idx works in a hex document as it is (files, panes, settings...). */
+int editor_hex_cmd_ok(int idx);
+/* Command idx has a hex version or works as it is: the menu shows the others grey. */
+int editor_hex_cmd_on(int idx);
+/* From save_doc_as: the bytes to the file (target: a new name), with the message. */
+int editor_hex_save(Editor *e, Doc *d, const char *target);
+/* The first row shown follows the cursor (active) and stays inside the bytes. */
+void editor_hex_scroll(Win *w, int active);
+/* Geometry of the rows of w: bytes per row, digits of the offset, the column (in the text area)
+ * of byte i of a row in the hex or in the text part. */
+int editor_hex_per_row(const Win *w);
+int editor_hex_offw(const Doc *d);
+int editor_hex_x(const Win *w, int i, int ascii);
+/* The byte at column x (in the text area) of row y of w: 1, the offset, which part. */
+int editor_hex_cell(const Win *w, int x, int y, size_t *off, int *ascii);
+/* The right part of the status line of a hex pane, within width columns. */
+void editor_hex_status(const Editor *e, const Doc *d, const View *v, char *out, size_t n,
+                       size_t width);
+/* The mouse in a hex pane: the wheel (n rows), a press (shift: extends) and a drag at a cell of
+ * the screen. */
+void editor_hex_wheel(Win *w, int n);
+void editor_hex_press(Editor *e, Win *w, int x, int y, int shift);
+void editor_hex_drag(Editor *e, int x, int y);
 int editor_ai_models_key(Editor *e, Key k);
 /* A change asked with instr (shown as title), as F2 does after its prompt. */
 void editor_ai_change(Editor *e, const char *instr, const char *title);

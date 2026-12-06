@@ -19,6 +19,7 @@
 #include "fold.h"
 #include "format.h"
 #include "git.h"
+#include "hex.h"
 #include "menu.h"
 #include "i18n.h"
 #include "mouse.h"
@@ -284,7 +285,7 @@ static Doc *add_doc(Editor *e, Doc *d)
 /* Layout of the screen: tab bar, panes, message row. */
 static int tabbar_visible(const Editor *e)
 {
-    return e->ndocs >= 2 && e->rows >= 6;
+    return e->ndocs >= 2 && e->rows >= 6 && !e->viewer;
 }
 
 static void relayout(Editor *e)
@@ -409,12 +410,22 @@ static void doc_cursor(const Editor *e, const Doc *d, size_t *pos)
 
 static void note_doc(Editor *e, const Doc *d)
 {
-    if (d->buf.is_new)
+    char kn[40] = "";
+    Key k;
+
+    if (d->buf.is_new) {
         editor_set_msg(e, MSG_TTL_MS, tr("New file"));
-    else if (d->buf.has_nul)
-        editor_set_err(e, MSG_TTL_MS, tr("Warning: the file contains NUL bytes (binary?)"));
-    else if (d->readonly)
+    } else if (d->buf.has_nul) {
+        if (keymap_first(&e->km, command_by_id("hex"), &k))
+            key_format(k, 1, kn, sizeof kn);
+        if (kn[0])
+            editor_set_err(e, MSG_TTL_MS, tr("The file contains NUL bytes (binary?): %s shows "
+                                             "it in hex"), kn);
+        else
+            editor_set_err(e, MSG_TTL_MS, "%s", tr("The file contains NUL bytes (binary?)"));
+    } else if (d->readonly) {
         editor_set_msg(e, MSG_TTL_MS, tr("File is read-only"));
+    }
 }
 
 /* An untouched, unnamed, empty document is replaced by the first file opened. */
@@ -493,6 +504,8 @@ static void apply_cfg(Editor *e, Doc *d)
     d->numbers = !d->scratch && (e->man_numbers ? e->man_numbers == 1 : l.line_numbers);
     d->invisibles = !d->scratch && (e->man_invis ? e->man_invis == 1 : l.invisibles);
     d->wrap = !d->scratch && !d->md && (d->man_wrap ? d->man_wrap == 1 : l.wrap);
+    if (d->hex)
+        d->numbers = d->wrap = 0;           /* the hex rows have their offsets */
     snprintf(d->format, sizeof d->format, "%s", d->scratch ? "" : l.format);
     d->suggest_min = l.suggest_min;
     if (d == e->doc)
@@ -595,7 +608,7 @@ static void git_refresh_doc(Editor *e, Doc *d)
     size_t i;
     int r;
 
-    if (e->git_off || e->cfg.git == 0 || !d->buf.path || d->buf.modified || d->scratch)
+    if (e->git_off || e->cfg.git == 0 || !d->buf.path || d->buf.modified || d->scratch || d->hex)
         return;
     if (stat(d->buf.path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > (20 << 20))
         return;
@@ -635,6 +648,10 @@ static int detect_indent(Doc *d)
     return d->det.set;
 }
 
+/* What the copy of the file of a document is: none or its own (REC_NONE); an orphan copy that
+ * waits for the question (REC_ASK) or that the user left for later (REC_HOLD), which no copy of
+ * this xted may replace; the file is open in another xted, which holds its lock (REC_BUSY). */
+enum { REC_NONE = 0, REC_ASK, REC_HOLD, REC_BUSY };
 static void rec_attach(Editor *e, Doc *d, int ask);
 static void rec_detach(Doc *d, int drop);
 static void rec_sync(Editor *e, Doc *d, int force);
@@ -693,6 +710,16 @@ Doc *editor_open_doc(Editor *e, const char *path, char *err, size_t errlen)
     recent_doc(e, d, NULL);
     rec_attach(e, d, 1);
     return d;
+}
+
+void editor_add_doc(Editor *e, Doc *d, int show)
+{
+    if (show)
+        install_doc(e, d);
+    else
+        add_doc(e, d);
+    recent_doc(e, d, NULL);
+    rec_attach(e, d, 1);
 }
 
 Doc *editor_open_fd(Editor *e, int fd, char *err, size_t errlen)
@@ -847,6 +874,7 @@ static void prepare_frame(Editor *e)
     fold_reveal(e);
     scroll(e);
     editor_store_view(e);
+    editor_hex_frame(e);
     n = layout_wins(&e->layout, w, 64);
     for (i = 0; i < n && i < 64; i++) {
         Doc *d = w[i]->doc;
@@ -854,6 +882,8 @@ static void prepare_frame(Editor *e)
 
         if (d->md && d->md->src)
             md_refresh(e, w[i]);
+        if (d->hex)
+            editor_hex_scroll(w[i], w[i] == e->layout.active);
         view_clamp(&d->buf, &w[i]->view);
         if (w[i] != e->layout.active)
             scroll_view(&d->buf, &w[i]->view, th, (size_t)win_text_w(w[i]), d->tabw,
@@ -1433,6 +1463,90 @@ static Doc *preview_doc(Editor *e, Doc *src)
     return pd;
 }
 
+void editor_md_viewer(Editor *e, Doc *src)
+{
+    Doc *pd = preview_doc(e, src);
+
+    e->viewer = 1;
+    e->intro = 0;
+    editor_store_view(e);
+    e->layout.active->doc = pd;
+    memset(&e->layout.active->view, 0, sizeof e->layout.active->view);
+    load_win(e, e->layout.active);
+    relayout(e);
+}
+
+void editor_md_print(Editor *e, const Buffer *src, int width, int styled, SBuf *out)
+{
+    MdPreview m;
+    Buffer b;
+
+    memset(&m, 0, sizeof m);
+    buf_init(&b);
+    md_build(&m, src, &b, width, e->glyphs == GLYPHS_ASCII);
+    render_md_print(out, e, &m, &b, styled);
+    md_free(&m);
+    buf_free(&b);
+}
+
+Doc *editor_view_load(Editor *e, const char *arg, const char *lang, char *err, size_t n)
+{
+    Doc *d = doc_new();
+    int in = strcmp(arg, "-") == 0, r;
+    Syntax *syn = NULL;
+
+    if (lang && !(syn = syn_by_name(lang)) && strcmp(lang, "text") != 0 &&
+        strcmp(lang, "Text") != 0) {
+        snprintf(err, n, tr("unknown language: %s"), lang);
+        doc_free(d);
+        return NULL;
+    }
+    r = in ? doc_load_fd(d, STDIN_FILENO, err, n) : doc_load(d, arg, err, n);
+    if (r == 0 && !in && d->buf.is_new) {
+        snprintf(err, n, "%s", strerror(ENOENT));
+        r = -1;
+    }
+    if (r < 0) {
+        syn_free(syn);
+        doc_free(d);
+        return NULL;
+    }
+    if (lang)
+        doc_set_syntax(d, syn);
+    else if (in && !d->syn)
+        doc_set_syntax(d, syn_by_name("Markdown"));     /* no name to tell: as before */
+    if (d->buf.nlines > 1)
+        detect_indent(d);
+    apply_cfg(e, d);
+    d->readonly = 1;
+    return d;
+}
+
+int editor_view_md(const Doc *d, const char *lang)
+{
+    return !lang && d->syn && strcmp(syn_name(d->syn), "Markdown") == 0;
+}
+
+void editor_view_print(Editor *e, Doc *d, const char *lang, int width, int styled, SBuf *out)
+{
+    if (editor_view_md(d, lang))
+        editor_md_print(e, &d->buf, width, styled, out);
+    else
+        render_src_print(out, e, d, styled);
+}
+
+void editor_viewer(Editor *e, Doc *d, const char *lang)
+{
+    e->viewer = 1;
+    install_doc(e, d);
+    if (editor_view_md(d, lang)) {
+        editor_md_viewer(e, d);
+        return;
+    }
+    e->intro = 0;
+    relayout(e);
+}
+
 /* Opens the rendered preview of the Markdown document beside it, or closes it. */
 void editor_cmd_md_preview(Editor *e)
 {
@@ -1971,6 +2085,8 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
             return -1;
         }
     }
+    if (d->hex)
+        return editor_hex_save(e, d, target);
     if (d->trim_space)
         edit_trim_trailing(e, d);
     if (d->final_nl)
@@ -2130,6 +2246,7 @@ static void remove_doc(Editor *e, Doc *d)
     doc_cursor(e, d, pos);
     recent_doc(e, d, pos);                  /* where it was left, for the next time */
     jump_forget(e, d);
+    editor_hex_forget(e, d);
 
     /* its Markdown preview goes with it, and the panes that show it */
     for (i = 0; i < e->ndocs; i++) {
@@ -2174,6 +2291,37 @@ static void remove_doc(Editor *e, Doc *d)
     rec_detach(d, 1);                       /* saved, or its changes discarded */
     doc_free(d);
     load_win(e, e->layout.active);
+}
+
+void editor_swap_doc(Editor *e, Doc *old, Doc *nd, const View *v)
+{
+    size_t i, n, k;
+    Win *w[64];
+    int ask = old->rec_state == REC_ASK;    /* an orphan copy still to offer */
+
+    editor_store_view(e);
+    buf_undo_close(e->buf);
+    add_doc(e, nd);
+    i = doc_index(e, old);
+    memmove(&e->docs[i + 2], &e->docs[i + 1], (e->ndocs - i - 2) * sizeof *e->docs);
+    e->docs[i + 1] = nd;
+    nd->last = *v;
+    n = layout_wins(&e->layout, w, 64);
+    for (k = 0; k < n && k < 64; k++)
+        if (w[k]->doc == old) {
+            w[k]->doc = nd;
+            w[k]->view = *v;
+        }
+    remove_doc(e, old);
+    rec_attach(e, nd, ask);                 /* after old let its lock go */
+}
+
+void editor_doc_ready(Editor *e, Doc *d)
+{
+    if (!d->scratch && !d->hex && d->buf.nlines > 1)
+        detect_indent(d);
+    apply_cfg(e, d);
+    git_refresh_doc(e, d);
 }
 
 void editor_close_doc(Editor *e, Doc *d)
@@ -3221,6 +3369,11 @@ void editor_save_session(Editor *e)
             s.active = s.n;
         docmap[i] = (int)s.n;
         session_add(&s, abs, d->last.cy, d->last.cx, d->last.rowoff);
+        if (d->hex) {
+            s.e[s.n - 1].hex = 1;
+            s.e[s.n - 1].hoff = d->last.hoff;
+            s.e[s.n - 1].htop = d->last.htop;
+        }
         free(abs);
     }
     if (s.n > 0) {
@@ -3286,6 +3439,17 @@ int editor_restore_session(Editor *e)
         e->rowsub = 0;
         e->want_col = editor_cursor_col(e);
         editor_store_view(e);
+        if (s.e[i].hex) {
+            Doc *hd;
+
+            editor_activate(e, d);
+            if ((hd = editor_hex_switch(e, d, 1))) {
+                d = docs_by_entry[i] = hd;
+                e->layout.active->view.hoff = s.e[i].hoff;
+                e->layout.active->view.htop = s.e[i].htop;
+                d->last = e->layout.active->view;
+            }
+        }
         opened++;
         if (i == s.active)
             active = d;
@@ -4316,6 +4480,43 @@ static void handle_key(Editor *e, Key k)
         jump_push(e, d, y, x);
 }
 
+/* xted --view takes only the keys that read: it scrolls, searches, copies and quits; the
+ * others are dropped (1). */
+static int viewer_key(Editor *e, Key k)
+{
+    static const char *const ok[] = { "find", "find_next", "find_prev", "copy", "quit" };
+    int cmd = keymap_find(&e->km, k);
+    size_t i;
+
+    if ((k.code == 'q' || k.code == 'Q' || k.code == KEY_ESC) && !k.mods) {
+        e->quit = 1;
+        return 1;
+    }
+    if (e->doc->hex)
+        return editor_hex_viewer_key(e, k);
+    for (i = 0; cmd >= 0 && i < sizeof ok / sizeof ok[0]; i++)
+        if (strcmp(commands[cmd].id, ok[i]) == 0) {
+            if (strcmp(ok[i], "quit") == 0)
+                e->quit = 1;
+            else
+                command_run(e, cmd);
+            return 1;
+        }
+    switch (k.code) {
+    case ' ':
+        if (k.mods)
+            return 1;
+        k.code = KEY_PGDN;
+        handle_plain(e, k, 0, 0);
+        return 1;
+    case KEY_UP: case KEY_DOWN: case KEY_LEFT: case KEY_RIGHT: case KEY_PGUP: case KEY_PGDN:
+    case KEY_HOME: case KEY_END:
+        return k.mods & MOD_ALT;
+    default:
+        return 1;
+    }
+}
+
 static void handle_key_now(Editor *e, Key k)
 {
     /* the start screen goes at the first key or click; the focus events leave it: many
@@ -4363,7 +4564,13 @@ static void handle_key_now(Editor *e, Key k)
         handle_picker(e, k);
         return;
     }
+    if (e->viewer && viewer_key(e, k))
+        return;
     if (e->sidebar_on && e->sidebar_focus && handle_tree(e, k))
+        return;
+    if (e->doc->hex && editor_hex_key(e, k))
+        return;
+    if (e->doc->hexlist && k.code == KEY_ENTER && !k.mods && editor_hex_list_enter(e))
         return;
     if (e->doc->diff_src && k.code == KEY_ENTER && !k.mods && editor_diff_enter(e))
         return;
@@ -5093,14 +5300,16 @@ void editor_unsaved_sync(Editor *e, int force)
 #define RECOVER_MIN_MS 2000     /* the least time between two copies of a file */
 #define RECOVER_COST 20         /* and at least so many times what writing the last one took */
 
-/* What the copy of the file of a document is: none or its own (REC_NONE); an orphan copy that
- * waits for the question (REC_ASK) or that the user left for later (REC_HOLD), which no copy of
- * this xted may replace; the file is open in another xted, which holds its lock (REC_BUSY). */
-enum { REC_NONE = 0, REC_ASK, REC_HOLD, REC_BUSY };
+/* The generation of what d holds: its bytes in hex, else its text. */
+static unsigned long doc_gen(const Doc *d)
+{
+    return d->hex ? d->hex->gen : d->buf.gen;
+}
 
 static int rec_wanted(const Editor *e, const Doc *d)
 {
-    return e->cfg.recover != 0 && d->buf.path && !d->scratch;
+    return e->cfg.recover != 0 && d->buf.path && !d->scratch && !e->viewer &&
+           !(d->hex && d->hex->big);
 }
 
 /* Takes the lock of d's file. An orphan copy of it waits for the question (with ask, else it
@@ -5170,7 +5379,7 @@ static void rec_sync(Editor *e, Doc *d, int force)
         d->rec_copy = 0;
         return;
     }
-    if ((d->rec_copy && d->rec_gen == d->buf.gen) || (!force && mono_ms() < d->rec_at))
+    if ((d->rec_copy && d->rec_gen == doc_gen(d)) || (!force && mono_ms() < d->rec_at))
         return;
     doc_cursor(e, d, pos);
     ri.path = d->buf.path;
@@ -5179,12 +5388,22 @@ static void rec_sync(Editor *e, Doc *d, int force)
     ri.size = d->disk_known ? (long long)d->size : -1;
     ri.y = pos[0];
     ri.x = pos[1];
+    ri.hex = d->hex != NULL;
     t0 = mono_ms();
-    last = d->buf.nlines - 1;
-    t = buf_get_range(&d->buf, 0, 0, last, d->buf.lines[last].len, &tn);
+    if (d->hex) {
+        /* the bytes, from the cursor's byte */
+        ri.y = d == e->doc ? e->layout.active->view.hoff : d->last.hoff;
+        ri.x = 0;
+        tn = hex_size(d->hex);
+        t = xmalloc(tn + 1);
+        tn = hex_read(d->hex, 0, (unsigned char *)t, tn);
+    } else {
+        last = d->buf.nlines - 1;
+        t = buf_get_range(&d->buf, 0, 0, last, d->buf.lines[last].len, &tn);
+    }
     if (recover_write(d->rec_key, &ri, t, tn) == 0) {
         d->rec_copy = 1;
-        d->rec_gen = d->buf.gen;
+        d->rec_gen = doc_gen(d);
     }
     free(t);
     /* a big file on a slow disk: copied less often, so that it never takes much of the time */
@@ -5204,7 +5423,7 @@ static int rec_pending(const Editor *e)
         const Doc *d = e->docs[i];
 
         if (d->rec_key[0] && d->rec_state == REC_NONE &&
-            (d->buf.modified ? !d->rec_copy || d->rec_gen != d->buf.gen : d->rec_copy))
+            (d->buf.modified ? !d->rec_copy || d->rec_gen != doc_gen(d) : d->rec_copy))
             return 1;
     }
     return 0;
@@ -5234,6 +5453,15 @@ void editor_recover_offer(Editor *e)
         d->rec_state = REC_NONE;
         return;
     }
+    if (ri.hex != (d->hex != NULL)) {
+        /* the copy is of the other view: the file is shown so first, then asked */
+        free(t);
+        recover_info_free(&ri);
+        editor_store_view(e);
+        if (!editor_hex_switch(e, d, d->hex == NULL))
+            d->rec_state = REC_HOLD;
+        return;
+    }
     changed = ri.mtime >= 0 && d->disk_known && (ri.mtime != (long long)d->mtime.tv_sec ||
                                                  ri.size != (long long)d->size);
     snprintf(q, sizeof q, tr("Recover the changes to «%s» not saved%s? (y = yes, n = discard, "
@@ -5242,6 +5470,31 @@ void editor_recover_offer(Editor *e)
     c = ask(e, q, "sn");
     if (c == 's') {
         d->rec_state = REC_NONE;
+        if (d->hex) {
+            HexBuf *h = d->hex;
+            size_t sz = hex_size(h);
+            unsigned char *cur = xmalloc(sz + 1);
+            int same = hex_read(h, 0, cur, sz) == n && memcmp(cur, t, n) == 0;
+
+            free(cur);
+            if (!same && !d->readonly) {
+                hex_close(h);
+                hex_replace(h, 0, sz, (const unsigned char *)t, n);
+                hex_close(h);
+                d->buf.modified = 1;
+                d->rec_copy = 1;
+                d->rec_gen = 0;
+                e->layout.active->view.hoff = ri.y < n ? ri.y : n;
+                editor_set_msg(e, MSG_TTL_MS, "%s",
+                               tr("Changes recovered: Ctrl+Z goes back to the file"));
+            } else {
+                recover_remove(d->rec_key);
+                editor_set_msg(e, MSG_TTL_MS, "%s", tr("The copy is the same as the file"));
+            }
+            free(t);
+            recover_info_free(&ri);
+            return;
+        }
         old = doc_text(d, &on);
         if (replace_text(e, d, old, on, t, n)) {
             d->rec_copy = 1;                /* the copy is this xted's now: rewritten, removed */
@@ -5544,6 +5797,15 @@ void editor_cmd_help(Editor *e)
     sbuf_adds(&t, tr("  They appear while typing: Up and Down choose, Tab or Enter accept, Esc closes.\n"
                      "  Accepting a name of a library or of another file of the project also adds its\n"
                      "  #include, import, use or require. In a snippet Tab goes to the next placeholder.\n"));
+    sbuf_addf(&t, "\n%s\n", tr("Hex view (Alt+Shift+H)"));
+    sbuf_adds(&t, tr("  The bytes of the file: offset, hex digits, the same as text.\n"
+                     "  Tab goes between the hex and the text column; Ins switches between\n"
+                     "  overwrite and insert; Del and Backspace delete bytes.\n"
+                     "  Ctrl+G goes to an offset (0x1A0, 416, +16), Ctrl+F finds bytes\n"
+                     "  (de ad be ef) or a text; Ctrl+C copies the selection as hex digits,\n"
+                     "  or as text from the text column. Files over 64 MB are read-only.\n"
+                     "  «Compare with…» puts another file beside it, the bytes that differ\n"
+                     "  highlighted; F8 and Shift+F8 go to the next and previous difference.\n"));
     sbuf_addf(&t, "\n%s\n", tr("Mouse"));
     sbuf_adds(&t, tr("  Click moves the cursor, a double click selects a word, a triple click a line;\n"
                      "  dragging selects; Alt+click adds a cursor; the wheel scrolls; dragging a border\n"

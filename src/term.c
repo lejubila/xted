@@ -110,6 +110,11 @@ int term_init(void)
     return 0;
 }
 
+int term_print_init(void)
+{
+    return 0;
+}
+
 void term_size(int *rows, int *cols)
 {
     struct winsize ws;

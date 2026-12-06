@@ -468,19 +468,16 @@ static int write_all(int fd, const char *s, size_t n)
     return 0;
 }
 
-long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
+long buf_write_file(const char *want, long (*emit)(int fd, void *ctx, char *err, size_t errlen),
+                    void *ctx, char *err, size_t errlen)
 {
-    const char *want = path ? path : b->path;
     char *real, *tmp = NULL;
     const char *target, *slash;
-    size_t dlen, i;
+    size_t dlen;
     struct stat st;
     mode_t mode;
     int fd = -1, existed;
-    SBuf out = SBUF_INIT, enc_out = SBUF_INIT;
-    const char *eol = b->crlf ? "\r\n" : "\n";
-    size_t eollen = b->crlf ? 2 : 1;
-    long total = 0;
+    long total;
 
     if (!want) {
         snprintf(err, errlen, tr("no file name"));
@@ -516,16 +513,56 @@ long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
         tmp = NULL;
         goto fail;
     }
+    if ((total = emit(fd, ctx, err, errlen)) < 0)
+        goto fail;
+    if (existed && sys_fchown(fd, st.st_uid, st.st_gid) < 0) {
+        /* best effort: not fatal when we are not the owner */
+    }
+    if (sys_fchmod(fd, mode) < 0 || sys_fsync(fd) < 0) {
+        snprintf(err, errlen, "%s", strerror(errno));
+        goto fail;
+    }
+    if (close(fd) < 0) {
+        fd = -1;
+        snprintf(err, errlen, "%s", strerror(errno));
+        goto fail;
+    }
+    fd = -1;
+    if (sys_rename(tmp, target) < 0) {
+        snprintf(err, errlen, "%s", strerror(errno));
+        goto fail;
+    }
+    free(tmp);
+    free(real);
+    return total;
+
+fail:
+    if (fd >= 0)
+        close(fd);
+    if (tmp) {
+        unlink(tmp);
+        free(tmp);
+    }
+    free(real);
+    return -1;
+}
+
+/* The text of a Buffer into fd: the BOM, the lines, in its encoding. */
+static long emit_buf(int fd, void *ctx, char *err, size_t errlen)
+{
+    const Buffer *b = ctx;
+    SBuf out = SBUF_INIT, enc_out = SBUF_INIT;
+    const char *eol = b->crlf ? "\r\n" : "\n";
+    size_t eollen = b->crlf ? 2 : 1, i;
+    long total = 0;
 
     /* the BOM of the file's encoding first */
     if (b->enc >= ENC_UTF8_BOM && b->enc <= ENC_UTF16BE) {
         static const char *const bom[] = { "", "\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF" };
         size_t bl = b->enc == ENC_UTF8_BOM ? 3 : 2;
 
-        if (write_all(fd, bom[b->enc], bl) < 0) {
-            snprintf(err, errlen, "%s", strerror(errno));
+        if (write_all(fd, bom[b->enc], bl) < 0)
             goto fail;
-        }
         total += (long)bl;
     }
     for (i = 0; i < b->nlines; i++) {
@@ -546,32 +583,29 @@ long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
                 w = enc_out.p;
                 wl = enc_out.len;
             }
-            if (wl > 0 && write_all(fd, w, wl) < 0) {
-                snprintf(err, errlen, "%s", strerror(errno));
+            if (wl > 0 && write_all(fd, w, wl) < 0)
                 goto fail;
-            }
             total += (long)wl;
             out.len = 0;
         }
     }
-    if (existed && sys_fchown(fd, st.st_uid, st.st_gid) < 0) {
-        /* best effort: not fatal when we are not the owner */
-    }
-    if (sys_fchmod(fd, mode) < 0 || sys_fsync(fd) < 0) {
-        snprintf(err, errlen, "%s", strerror(errno));
-        goto fail;
-    }
-    if (close(fd) < 0) {
-        fd = -1;
-        snprintf(err, errlen, "%s", strerror(errno));
-        goto fail;
-    }
-    fd = -1;
-    if (sys_rename(tmp, target) < 0) {
-        snprintf(err, errlen, "%s", strerror(errno));
-        goto fail;
-    }
+    sbuf_free(&out);
+    sbuf_free(&enc_out);
+    return total;
 
+fail:
+    snprintf(err, errlen, "%s", strerror(errno));
+    sbuf_free(&out);
+    sbuf_free(&enc_out);
+    return -1;
+}
+
+long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
+{
+    long total = buf_write_file(path ? path : b->path, emit_buf, b, err, errlen);
+
+    if (total < 0)
+        return -1;
     if (path) {
         char *np = xstrdup(path);
 
@@ -582,23 +616,7 @@ long buf_save(Buffer *b, const char *path, char *err, size_t errlen)
     b->is_new = 0;
     undo_close(&b->undo);
     b->undo.saved_at = b->undo.cur;
-    sbuf_free(&out);
-    sbuf_free(&enc_out);
-    free(tmp);
-    free(real);
     return total;
-
-fail:
-    if (fd >= 0)
-        close(fd);
-    if (tmp) {
-        unlink(tmp);
-        free(tmp);
-    }
-    sbuf_free(&out);
-    sbuf_free(&enc_out);
-    free(real);
-    return -1;
 }
 
 /* Raw mutations: no undo recording. */

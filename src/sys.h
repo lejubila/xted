@@ -44,6 +44,10 @@
 #define sys_lang(out, n) ((void)(out), (void)(n))
 /* the window of the editor to the front, when files came from the desktop (Windows' console) */
 #define sys_attention() ((void)0)
+/* n bytes of fd at off (the descriptor's position is not to be relied on after it), and the
+ * size of an open file (beyond 2 GB on Windows too) */
+#define sys_pread(fd, buf, n, off) ((long)pread((fd), (buf), (n), (off_t)(off)))
+#define sys_fsize(fd) ((long long)lseek((fd), 0, SEEK_END))
 /* The system clipboard (clip_unix.c: the programs of a graphical session): 0 when the text went
  * there, -1 when there is none to reach (SSH, a console), -2 when its programs are missing (OSC
  * 52 is tried in both); its text as UTF-8 with LF, malloc'd, or NULL. */
@@ -79,6 +83,8 @@ char *sys_getcwd(char *buf, size_t n);
 void sys_path_fix(char *path);
 void sys_lang(char *out, size_t n);
 void sys_attention(void);
+long sys_pread(int fd, void *buf, size_t n, long long off);
+long long sys_fsize(int fd);
 int sys_clip_set(const char *s, size_t n);
 char *sys_clip_get(size_t *n);
 /* Locks the file at path (made when missing) for this program, until sys_lock_drop or its end

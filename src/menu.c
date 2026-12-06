@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "hex.h"
 #include "commands.h"
 #include "i18n.h"
 #include "keymap.h"
@@ -38,7 +39,7 @@ static const char *const m_view[] = {
     "buffers", "next_buffer", "prev_buffer", "-", "split_v", "split_h", "close_win", "next_win",
     "prev_win", "resize_mode", "equalize_wins", "-", "toggle_tree", "-", "fold", "fold_all",
     "unfold_all", "-", "toggle_numbers", "toggle_invisibles", "toggle_wrap", "toggle_scope", "-",
-    "theme", "theme_edit", "redraw", NULL
+    "hex", "hex_compare", "hex_compare_list", "-", "theme", "theme_edit", "redraw", NULL
 };
 static const char *const m_tools[] = {
     "run", "run_again", "run_stop", "next_error", "prev_error", "-", "git_blame", "git_diff",
@@ -121,7 +122,7 @@ int menu_items(int m, int *cmd, int max)
 
 int menu_bar_shown(const Editor *e)
 {
-    return (e->cfg.menubar != 0 || e->menu.open >= 0) && e->rows >= 10;
+    return (e->cfg.menubar != 0 || e->menu.open >= 0) && e->rows >= 10 && !e->viewer;
 }
 
 static int is_markdown(const Editor *e)
@@ -256,6 +257,15 @@ int menu_enabled(const Editor *e, int cmd)
     if (cmd < 0)
         return 0;
     id = commands[cmd].id;
+    if (e->doc->hex && !editor_hex_cmd_on(cmd))
+        return 0;
+    if (strcmp(id, "hex") == 0 || strcmp(id, "hex_compare") == 0)
+        return e->doc->hex || (has_file(e->doc) && !e->doc->buf.is_new);
+    if (strcmp(id, "hex_compare_list") == 0)
+        return e->hcmp.a != NULL;
+    if (e->doc->hex && (strcmp(id, "undo") == 0 || strcmp(id, "redo") == 0))
+        return !e->doc->readonly && (id[0] == 'u' ? e->doc->hex->cur > 0
+                                                  : e->doc->hex->cur < e->doc->hex->nops);
     if (strcmp(id, "ai_chat_side") == 0)
         return editor_ai_chat_shown(e);
     if (strcmp(id, "undo") == 0)

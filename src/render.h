@@ -1,9 +1,13 @@
 #ifndef XTED_RENDER_H
 #define XTED_RENDER_H
 
+#include "md.h"
 #include "term.h"
+#include "util.h"
+
 #include <stddef.h>
 
+struct Doc;
 struct Editor;
 struct Win;
 
@@ -23,6 +27,16 @@ int render_picker_height(const struct Editor *e);
 int render_tree_cut(const struct Editor *e, size_t i);
 /* Draws the editor state with a single write(); no-op if nothing changed. */
 void render_frame(Render *r, const struct Editor *e);
+
+/* The Markdown preview m of text b as lines for a terminal or a file (xted --cat): with styled,
+ * the colours of the theme (as far as e->color_depth goes) and bold, italic and underline;
+ * the normal text and the background stay the terminal's, but for the code blocks. */
+void render_md_print(SBuf *o, const struct Editor *e, const MdPreview *m, const Buffer *b,
+                     int styled);
+/* The text of d as lines for a terminal or a file (xted --cat of a source): with styled, the
+ * colours of its language in the theme and the tabs as spaces (d->tabw); without, the text as
+ * it is, line ends and last newline as the file has them. */
+void render_src_print(SBuf *o, const struct Editor *e, struct Doc *d, int styled);
 
 /* Is column x of the status bar of w the encoding (a click on it chooses another)? */
 int render_status_enc(const struct Win *w, int x);

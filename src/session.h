@@ -7,6 +7,8 @@
 typedef struct {
     char *path;             /* absolute */
     size_t y, x, rowoff;
+    int hex;                /* shown in hex, at byte hoff with row htop on top */
+    size_t hoff, htop;
 } SessionEntry;
 
 typedef struct {

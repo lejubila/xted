@@ -62,6 +62,8 @@ void session_add(Session *s, const char *path, size_t y, size_t x, size_t rowoff
     s->e[s->n].y = y;
     s->e[s->n].x = x;
     s->e[s->n].rowoff = rowoff;
+    s->e[s->n].hex = 0;
+    s->e[s->n].hoff = s->e[s->n].htop = 0;
     s->n++;
 }
 
@@ -127,9 +129,13 @@ int session_save(const char *file, const Session *s)
     fprintf(f, "%s\nactive %zu\nsidebar %d\n", MAGIC, s->active, s->sidebar);
     if (s->layout)
         fprintf(f, "activewin %zu\nlayout %s\n", s->activewin, s->layout);
-    for (i = 0; i < s->n; i++)
+    for (i = 0; i < s->n; i++) {
         fprintf(f, "buf\t%zu\t%zu\t%zu\t%s\n", s->e[i].y, s->e[i].x, s->e[i].rowoff,
                 s->e[i].path);
+        /* a line of its own after the file's: an older xted leaves it and opens the text */
+        if (s->e[i].hex)
+            fprintf(f, "hex\t%zu\t%zu\n", s->e[i].hoff, s->e[i].htop);
+    }
     /* the chat last, as counted bytes: its text has any character, newlines too */
     if (s->chat) {
         fprintf(f, "chat\t%ld\t%zu\t%zu\t%zu\n", s->chat_ctx, s->convlen, s->chat_textlen,
@@ -187,6 +193,12 @@ int session_load(const char *file, Session *s)
                 free(d);
             }
             break;                      /* the bytes of the chat end the file */
+        } else if (strncmp(line, "hex\t", 4) == 0 && s->n > 0) {
+            if (sscanf(line + 4, "%zu\t%zu", &y, &x) == 2) {
+                s->e[s->n - 1].hex = 1;
+                s->e[s->n - 1].hoff = y;
+                s->e[s->n - 1].htop = x;
+            }
         } else if (sscanf(line, "buf\t%zu\t%zu\t%zu\t%n", &y, &x, &ro, &off) >= 3 && off > 0 &&
                    line[off]) {
             session_add(s, line + off, y, x, ro);

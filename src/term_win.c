@@ -117,6 +117,28 @@ int term_init(void)
     return 0;
 }
 
+static DWORD print_mode;
+static UINT print_cp;
+
+static void print_restore(void)
+{
+    SetConsoleMode(h_out, print_mode);
+    SetConsoleOutputCP(print_cp);
+}
+
+int term_print_init(void)
+{
+    h_out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (h_out == INVALID_HANDLE_VALUE || !GetConsoleMode(h_out, &print_mode))
+        return -1;
+    print_cp = GetConsoleOutputCP();
+    if (!SetConsoleMode(h_out, print_mode | OUT_MODE))
+        return -1;
+    SetConsoleOutputCP(CP_UTF8);
+    atexit(print_restore);
+    return 0;
+}
+
 void term_size(int *rows, int *cols)
 {
     CONSOLE_SCREEN_BUFFER_INFO bi;

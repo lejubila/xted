@@ -24,6 +24,23 @@ xted, xt \- terminal text editor
 .B xted
 .B \-\^\-desktop
 .RI [ file \ ...]
+.br
+.B xted
+.B \-\^\-cat
+.RB [ \-\^\-lang
+.IR name ]
+.IR file \ ...
+.br
+.B xted
+.B \-\^\-view
+.RB [ \-\^\-lang
+.IR name ]
+.I file
+.br
+.B xted
+.B \-\^\-hex
+.RB [ \-\^\-diff ]
+.IR file \ ...
 .SH DESCRIPTION
 .B xted
 is a text editor for the terminal, written in C99 with nothing but the POSIX C library: no
@@ -83,6 +100,74 @@ With ptyxis, kitty, alacritty, foot and wezterm the window takes the identity of
 (io.github.lejubila.xted), so the dock shows it under the icon of xted.
 From a terminal it is as
 .BR \-\^\-remote .
+.TP
+\fB\-\^\-cat\fR \fIfile\fR ...
+Print the files and exit.
+A Markdown file is rendered: headings, lists, tables, links and code laid out as the preview
+(Alt+U) shows them.
+On a terminal the text is as wide as the terminal, with the colours of the theme and bold,
+italic and underline (NO_COLOR or
+.B colors = none
+leave only these); into a pipe or a file it is plain text,
+.B $COLUMNS
+wide (80 without it).
+Any other file is printed as it is: on a terminal with the colours of its language and the tabs
+as spaces (the tab width of its configuration), into a pipe or a file byte for byte, with no
+escape sequences.
+The language is the one the editor would choose (name, first line);
+.B \-
+reads the text from standard input, Markdown unless its first line tells another language.
+For a long file:
+.BR "xted \-\^\-cat file.md | less \-R" .
+.TP
+\fB\-\^\-view\fR \fIfile\fR
+Show the file in the whole terminal, only to read it, Markdown rendered as
+.B \-\^\-cat
+does, any other file as a coloured source (line numbers and wrapping as configured, the arrows
+move the cursor and Shift selects): the arrows,
+PgUp, PgDn, Space, Home, End, Ctrl+Home, Ctrl+End and the mouse wheel scroll, Ctrl+F searches
+(F3 and Shift+F3 for the next matches), Ctrl+C copies what the mouse selected,
+.BR q ,
+Esc or Ctrl+Q quit.
+The text is laid out again when the terminal changes size.
+Nothing of the editor's state is read or written: session, recent files, recovery.
+.B \-
+reads the text from standard input.
+.TP
+\fB\-\^\-lang\fR \fIname\fR
+With
+.B \-\^\-cat
+and
+.BR \-\^\-view :
+the language of the files, a name or an alias as the language command takes it
+.RB ( c ,
+.BR python ,
+.BR sh ...),
+or
+.B text
+for none.
+A file named this way is always shown as a source:
+.B \-\^\-lang Markdown
+colours the Markdown text instead of rendering it.
+For example:
+.BR "git show HEAD:main.c | xted \-\^\-cat \-\^\-lang c \-" .
+.TP
+\fB\-\^\-hex\fR \fIfile\fR ...
+Open the files in the hex view (see
+.BR "HEX VIEW" ).
+With
+.B \-\^\-cat
+the files are printed as
+.B hexdump \-C
+prints them (offset, 16 bytes in hex, the same as text), with colours on a terminal; with
+.B \-\^\-view
+they are shown in hex, only to read
+.RB ( \- :
+standard input).
+.TP
+\fB\-\^\-hex \-\^\-diff\fR \fIa\fR \fIb\fR
+Compare two files in hex, side by side (see
+.BR "HEX VIEW" ).
 .PP
 Without arguments, the files that were open and the cursor positions of the last session in the
 current folder are restored, with the panes and the AI chat if it was open.
@@ -396,6 +481,9 @@ and puts it in use; Esc closes.
 .TP
 .B Ctrl+L
 Redraw the screen.
+.TP
+.B Alt+Shift+H
+The hex view of the file, and back to the text (asking first to save the changes).
 .SS Markdown
 Only in a Markdown document. With a selection they put the markup around it (taken off when it
 has it already); with none, the pair with the cursor in it.
@@ -416,6 +504,52 @@ The suggestions of a Markdown document also offer what a line starts with (headi
 quotes, code blocks with their languages, tables, links), the files of the folder in a link and,
 after #, the anchors of its headings. Enter on an item of a list goes on with it; on an empty item
 it ends it.
+.SH HEX VIEW
+.B Alt+Shift+H
+shows the bytes of the file in the same tab: the offset, the bytes as hex digits (16 a row, fewer
+in a narrow pane) and the same bytes as text.
+Digits write a byte (two each), or, after
+.BR Tab ,
+the characters of the text column;
+.B Ins
+switches between overwrite and insert;
+.B Del
+and
+.B Backspace
+delete bytes; Shift with the arrows selects; Ctrl+Z and Ctrl+Y undo and redo.
+.B Ctrl+G
+goes to an offset
+.RB ( 0x1A0 ", " 416 ", " +16 ", " \-16 ),
+.B Ctrl+F
+finds bytes
+.RB ( "de ad be ef" )
+or a text (in double quotes when it could be read as hex), F3 and Shift+F3 the next ones;
+.B Ctrl+C
+copies the selection as hex digits or, from the text column, as text, and
+.B Ctrl+V
+pastes the same way.
+The bytes changed and not saved are highlighted; the status line shows the offset and the value
+under the cursor (u8, u16, u32, little and big endian).
+.B Ctrl+S
+writes the exact bytes.
+A file over 64 MB is read a part at a time and is read-only.
+The commands of the text are refused, those of files, panes and settings work as usual.
+The session remembers a file shown in hex, and the copies for after a crash (see
+.BR recover )
+keep its bytes.
+.PP
+.I Compare with\|.\|.\|.
+(menu View, palette) shows another file beside the active one, both in hex: the bytes that
+differ are highlighted, the two panes scroll together, the status line counts the differences,
+.B F8
+and
+.B Shift+F8
+go to the next and the previous one.
+.I List of the differences
+opens below a list of the ranges that differ (offset, length, first bytes of both files): Enter
+on a line goes there.
+.B "xted \-\^\-hex \-\^\-diff a b"
+starts with the two files compared.
 .SH SEARCH BAR
 While the search bar is open:
 .B Alt+C

@@ -51,6 +51,9 @@ int term_init(void);
 /* Async-signal-safe and idempotent. */
 void term_restore(void);
 void term_size(int *rows, int *cols);
+/* Before styled text goes to a terminal on stdout without term_init (xted --cat): on Windows the
+ * console gets VT sequences and UTF-8 until the end. -1 if it cannot have them. */
+int term_print_init(void);
 
 /* Blocks until input or a resize arrives (timeout_ms < 0: no timeout).
  * Returns a mask of TERM_EV_*, 0 on timeout. */

@@ -65,6 +65,11 @@ int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen);
 /* Atomic save (temp file + rename), keeping mode and, if possible, owner.
  * path == NULL saves to b->path. Returns bytes written, or -1 with err. */
 long buf_save(Buffer *b, const char *path, char *err, size_t errlen);
+/* Writes a file in place of want, atomically: emit writes the content into a temporary file
+ * next to it (returning the bytes, or -1 with err), which then takes the name, with the mode and
+ * owner of the file it replaces. Returns emit's count, or -1 with err. */
+long buf_write_file(const char *want, long (*emit)(int fd, void *ctx, char *err, size_t errlen),
+                    void *ctx, char *err, size_t errlen);
 
 /* Primitives. s must not contain '\n'. */
 void buf_insert(Buffer *b, size_t y, size_t x, const char *s, size_t n);

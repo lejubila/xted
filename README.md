@@ -222,7 +222,29 @@ xted -                    legge il testo da stdin
 xted cartella             apre il browser dei file su quella cartella
 xted --version            mostra la versione e i crediti (anche -V)
 xted --remote file ...    apre i file nello xted già aperto, se ce n'è uno
+xted --cat file ...       stampa i file ed esce: Markdown reso, sorgenti colorati ('-': stdin)
+xted --view file          mostra il file solo da leggere, come --cat (q esce)
+xted --lang nome ...      con --cat e --view: il linguaggio dei file ('text': nessuno)
+xted --hex file ...       apre i file in esadecimale (con --cat e --view: come byte)
+xted --hex --diff a b     confronta due file in esadecimale, affiancati
 ```
+
+- `xted --cat README.md` stampa il file impaginato come nell'anteprima (Alt+U): sul terminale
+  largo quanto il terminale, con i colori del tema; in una pipe o in un file testo semplice,
+  largo `$COLUMNS` (80 senza). Per un file lungo: `xted --cat README.md | less -R`.
+- `xted --view README.md` lo mostra a tutto schermo, da leggere: frecce, PgSu/PgGiù, Spazio,
+  rotella, `Ctrl+F` cerca, `q` o `Esc` esce; si reimpagina se il terminale cambia dimensione.
+  Non tocca sessione, file recenti e recupero.
+- Gli altri file sono sorgenti colorati: `xted --cat main.c` stampa il file con i colori del suo
+  linguaggio e i tab come spazi sul terminale, e byte per byte in una pipe; `xted --view main.c`
+  lo mostra in sola lettura, con numeri di riga e cursore (Shift+frecce seleziona, Ctrl+C
+  copia). Il linguaggio si riconosce come nell'editor; da stdin il testo è Markdown se la prima
+  riga non dice altro.
+- `--lang` sceglie il linguaggio: `git show HEAD:main.c | xted --cat --lang c -`;
+  `--lang Markdown` mostra il sorgente di un file Markdown invece di renderlo, `--lang text`
+  il testo senza colori.
+- `--hex` apre i file nella vista esadecimale; `xted --cat --hex file` stampa i byte come
+  `hexdump -C` (con i colori sul terminale), `xted --view --hex file` li mostra da leggere.
 
 - `xted app.c:120` apre il file e porta il cursore alla riga 120 (`:120:5` anche la colonna).
 - Senza argomenti riapre i file e la posizione del cursore della sessione precedente di
@@ -359,6 +381,22 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   «Salva con la codifica…» (anche con un clic sulla codifica nella barra di stato) lo converte e
   lo salva. Se la codifica non può scrivere un carattere (un'emoji in Windows-1252), il
   salvataggio chiede se salvare in UTF-8.
+- **Editor esadecimale** (`Alt+Shift+H`, menu Visualizza): mostra il file come byte, con
+  offset, cifre esadecimali e gli stessi byte come testo; lo stesso tasto torna al testo (se ci
+  sono modifiche chiede prima di salvarle). Si scrivono le cifre (due per byte) o, dopo `Tab`, i
+  caratteri; `Ins` passa tra sovrascrittura e inserimento, `Canc` e `Backspace` tolgono byte,
+  Shift+frecce seleziona, `Ctrl+Z`/`Ctrl+Y` annullano e ripetono. `Ctrl+G` va a un offset
+  (`0x1A0`, `416`, `+16`, `-16`), `Ctrl+F` cerca byte (`de ad be ef`) o un testo (`"PNG"`),
+  `F3` il successivo; `Ctrl+C` copia la selezione come cifre (`de ad`) o, dalla colonna del
+  testo, come testo, `Ctrl+V` incolla allo stesso modo. I byte cambiati e non salvati sono
+  evidenziati; la barra di stato mostra l'offset e il valore sotto il cursore (u8, u16, u32,
+  little e big endian). `Ctrl+S` scrive i byte esatti. I file oltre 64 MB si aprono in sola
+  lettura. Aprendo un file con byte NUL il messaggio ricorda il tasto. La sessione ricorda i
+  file aperti in esadecimale e il recupero dopo un crash ne conserva i byte.
+  «Confronta con…» (menu Visualizza) mette accanto un altro file, tutti e due in esadecimale:
+  byte diversi evidenziati, pannelli che scorrono insieme, il numero delle differenze nella
+  barra di stato, `F8`/`Shift+F8` alla successiva e alla precedente; «Elenco delle differenze»
+  le elenca in un pannello sotto (Invio ci va). Da riga di comando: `xted --hex --diff a b`.
 - **UTF-8 completo**, con larghezza corretta dei caratteri larghi (CJK, emoji).
 - **Sessione** per cartella (file aperti e cursore, pannelli, la chat dell'AI se aperta: il suo
   testo e la conversazione, che prosegue), in `$XDG_STATE_HOME/xted/sessions/`.
@@ -806,6 +844,7 @@ appunti, e anche l'incolla del terminale prende la prima riga.
 | `F10` | Barra dei menu |
 | `Alt+T` | Elenco dei temi, con l'anteprima |
 | `Ctrl+L` | Ridisegna lo schermo |
+| `Alt+Shift+H` | Vista esadecimale del file, e ritorno al testo |
 
 ### Markdown
 

@@ -9,6 +9,7 @@
 #include "editor.h"
 #include "fold.h"
 #include "git.h"
+#include "hex.h"
 #include "term.h"
 #include "theme.h"
 #include "themeedit.h"
@@ -308,6 +309,104 @@ static void set_md(SBuf *o, const Editor *e, int *at, int want)
             sbuf_adds(o, "\x1b[49m");
     }
     *at = want;
+}
+
+void render_md_print(SBuf *o, const Editor *e, const MdPreview *m, const Buffer *b, int styled)
+{
+    int colors = styled && e->color_depth != COLOR_NONE;
+    size_t y, i;
+
+    for (y = 0; y < b->nlines; y++) {
+        const Line *l = &b->lines[y];
+        const uint8_t *st = styled ? md_styles(m, y) : NULL;
+        int cls = SC_NORMAL, at = 0;
+        size_t end = l->len;
+
+        /* the spaces that fill a code block out to the width are its background only */
+        while (!colors && end > 0 && l->s[end - 1] == ' ')
+            end--;
+        for (i = 0; i < end; i++) {
+            int want = st ? st[i] & ~MD_CLS : 0, c = st ? st[i] & MD_CLS : SC_NORMAL;
+            int ch = at ^ want;
+
+            if (colors && c != cls) {
+                if (c == SC_NORMAL)
+                    sbuf_adds(o, "\x1b[39m");
+                else
+                    theme_fg(o, e->color_depth, e->theme->cls[c]);
+                cls = c;
+            }
+            if (ch & MD_BOLD)
+                sbuf_adds(o, want & MD_BOLD ? "\x1b[1m" : "\x1b[22m");
+            if (ch & MD_ITALIC)
+                sbuf_adds(o, want & MD_ITALIC ? "\x1b[3m" : "\x1b[23m");
+            if (ch & MD_UNDER)
+                sbuf_adds(o, want & MD_UNDER ? "\x1b[4m" : "\x1b[24m");
+            if ((ch & MD_CODEBG) && colors) {
+                if (want & MD_CODEBG)
+                    theme_bg(o, e->color_depth, e->theme->popup);
+                else
+                    sbuf_adds(o, "\x1b[49m");
+            }
+            at = want;
+            sbuf_add(o, l->s + i, 1);
+        }
+        if (cls != SC_NORMAL || at)
+            sbuf_adds(o, "\x1b[0m");
+        sbuf_adds(o, "\n");
+    }
+}
+
+void render_src_print(SBuf *o, const Editor *e, Doc *d, int styled)
+{
+    const Buffer *b = &d->buf;
+    int colors = styled && e->color_depth != COLOR_NONE && d->syn;
+    size_t y, i;
+
+    if (!styled) {
+        for (y = 0; y < b->nlines; y++) {
+            sbuf_add(o, b->lines[y].s, b->lines[y].len);
+            if (y + 1 < b->nlines || (b->final_newline && !(b->empty_origin && b->nlines == 1 &&
+                                                            b->lines[0].len == 0)))
+                sbuf_adds(o, b->crlf ? "\r\n" : "\n");
+        }
+        return;
+    }
+    if (colors && b->nlines > 0)
+        syn_update(d->syn, &d->buf, b->nlines - 1);
+    for (y = 0; y < b->nlines; y++) {
+        const Line *l = &b->lines[y];
+        const uint8_t *cls = colors ? syn_classes(d->syn, b, y) : NULL;
+        int cur = SC_NORMAL;
+        size_t col = 0;
+
+        for (i = 0; i < l->len; ) {
+            uint32_t cp;
+            int n = utf8_decode(l->s + i, l->len - i, &cp);
+            int c = cls ? cls[i] : SC_NORMAL;
+
+            if (c != cur && cp != ' ' && cp != '\t') {
+                if (c == SC_NORMAL)
+                    sbuf_adds(o, "\x1b[39m");
+                else
+                    set_cls(o, e, &cur, c);
+                cur = c;
+            }
+            if (cp == '\t') {
+                size_t w = (size_t)char_cols(cp, col, d->tabw);
+
+                spaces(o, w);
+                col += w;
+            } else {
+                sbuf_add(o, l->s + i, (size_t)n);
+                col += (size_t)char_cols(cp, col, d->tabw);
+            }
+            i += (size_t)n;
+        }
+        if (cur != SC_NORMAL)
+            sbuf_adds(o, "\x1b[39m");
+        sbuf_adds(o, "\n");
+    }
 }
 
 /* Bold + underline marks a bracket and its partner, without needing colours. */
@@ -991,7 +1090,16 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         name_w = utf8_cols(name, strlen(name), strlen(name), 8);
         short_right = cols < 1 + marklen + (name_w < 16 ? name_w : 16) + 2 + scope_w + 1 + 62;
     }
-    if (cols >= 48 && !hint_on && !short_right) {
+    if (d->hex) {
+        char hs[200];
+        size_t nw = utf8_cols(name, strlen(name), strlen(name), 8), room;
+
+        /* the name keeps up to 16 columns, the rest is for the values */
+        nw = 2 + marklen + (nw < 16 ? nw : 16);
+        room = cols > nw ? cols - nw : 0;
+        editor_hex_status(e, d, &w->view, hs, sizeof hs, room);
+        sbuf_adds(&right, hs);
+    } else if (cols >= 48 && !hint_on && !short_right) {
         char style[24] = "";
 
         if (cols >= 62)
@@ -1354,6 +1462,19 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     if (e->snip.on) {
         n = hint_key(h, n, max, KEY_TAB, N_("next field"));
         return hint_key(h, n, max, KEY_ESC, N_("done"));
+    }
+    if (e->doc->hex && !e->viewer) {
+        n = hint_key(h, n, max, KEY_TAB, N_("column"));
+        n = hint_add(h, n, max, "toggle_overwrite", N_("ins/ovr"));
+        n = hint_add(h, n, max, "goto_line", N_("offset"));
+        n = hint_add(h, n, max, "find", N_("find"));
+        n = hint_add(h, n, max, "save", N_("save"));
+        return hint_add(h, n, max, "hex", N_("text"));
+    }
+    if (e->viewer) {
+        n = hint_add(h, n, max, "find", N_("find"));
+        n = hint_key(h, n, max, ' ', N_("page"));
+        return hint_key(h, n, max, 'q', N_("quit"));
     }
     if (e->ai.prop && e->doc == e->ai.prop) {
         if (e->ai.neu)
@@ -2143,6 +2264,124 @@ static const RowMap *rowmap_of(const Win *w)
     return NULL;
 }
 
+enum { HX_SEL = 1, HX_CHG = 2, HX_ZERO = 4, HX_CTRL = 8, HX_TWIN = 16, HX_DIFF = 32 };
+
+/* One cell of a hex row (two digits or a character) with its attributes, then back to the
+ * row's own. */
+static void hex_cell(SBuf *o, const Editor *e, const char *t, size_t n, int at)
+{
+    int colors = e->color_depth != COLOR_NONE;
+
+    if (at & HX_SEL)
+        sbuf_adds(o, "\x1b[7m");
+    if (at & HX_TWIN)
+        sbuf_adds(o, "\x1b[4m");
+    if (at & HX_DIFF) {
+        /* a byte that differs from the other file of a comparison: reversed, the removed color */
+        if (colors)
+            theme_fg(o, e->color_depth, e->theme->git_del);
+        sbuf_adds(o, "\x1b[7m");
+    } else if (at & HX_CHG) {
+        sbuf_adds(o, "\x1b[1m");
+        if (colors)
+            theme_fg(o, e->color_depth, e->theme->git_mod);
+    } else if (at & HX_ZERO) {
+        sbuf_adds(o, "\x1b[2m");
+    } else if ((at & HX_CTRL) && colors) {
+        theme_fg(o, e->color_depth, e->theme->cls[SC_NUMBER]);
+    }
+    sbuf_add(o, t, n);
+    if (at & (HX_SEL | HX_TWIN | HX_CHG | HX_ZERO | HX_DIFF))
+        sbuf_adds(o, "\x1b[22;24;27m");
+    if (colors && (at & (HX_CHG | HX_CTRL | HX_DIFF)))
+        theme_fg(o, e->color_depth, e->theme->fg);
+}
+
+/* Row r of a hex pane: the offset, the bytes in hex, the same as text; exactly w->w cells. */
+static void hex_row(SBuf *o, const Editor *e, const Win *w, size_t r, int active)
+{
+    const Doc *d = w->doc;
+    HexBuf *h = d->hex;
+    const View *v = &w->view;
+    int per = editor_hex_per_row(w), offw = editor_hex_offw(d), i, part;
+    size_t tw = (size_t)win_text_w(w), size = hex_size(h), off0 = (v->htop + r) * (size_t)per;
+    size_t sa = 0, sb = 0, n, used;
+    int colors = e->color_depth != COLOR_NONE;
+    unsigned char b[16];
+    char t[32];
+
+    if (colors) {
+        theme_fg(o, e->color_depth, e->theme->fg);
+        if (e->theme->has_bg)
+            theme_bg(o, e->color_depth, e->theme->bg);
+    }
+    spaces(o, (size_t)win_gutter(w));
+    if (off0 > size || (off0 == size && off0 > 0 && !(active && v->hoff == size))) {
+        sbuf_adds(o, "\x1b[2m~\x1b[22m");
+        spaces(o, tw - 1);
+        sbuf_adds(o, "\x1b[0m");
+        return;
+    }
+    if (active && v->hsel && v->hanchor != v->hoff) {
+        sa = v->hanchor < v->hoff ? v->hanchor : v->hoff;
+        sb = v->hanchor < v->hoff ? v->hoff : v->hanchor;
+    }
+    n = hex_read(h, off0, b, (size_t)per);
+    used = (size_t)snprintf(t, sizeof t, "%0*zX", offw, off0);
+    sbuf_adds(o, "\x1b[2m");
+    sbuf_add(o, t, used);
+    sbuf_adds(o, "\x1b[22m  ");
+    used += 2;
+    for (part = 0; part < 2; part++) {
+        if (part == 1) {
+            sbuf_adds(o, "|");
+            used++;
+        }
+        for (i = 0; i < per; i++) {
+            size_t off = off0 + (size_t)i;
+            int at = 0;
+
+            if ((size_t)i >= n) {
+                spaces(o, part ? 1 : 3 + (i % 8 == 7 && i + 1 < per));
+                used += part ? 1 : 3 + (i % 8 == 7 && i + 1 < per);
+                continue;
+            }
+            if (off >= sa && off < sb)
+                at |= HX_SEL;
+            if (active && off == v->hoff && part != v->hascii)
+                at |= HX_TWIN;
+            if (hex_changed(h, off))
+                at |= HX_CHG;
+            if (editor_hex_differs(e, d, off))
+                at |= HX_DIFF;
+            if (b[i] == 0)
+                at |= HX_ZERO;
+            else if (b[i] < 0x20 || b[i] >= 0x7f)
+                at |= HX_CTRL;
+            if (part) {
+                t[0] = b[i] >= 0x20 && b[i] < 0x7f ? (char)b[i] : '.';
+                hex_cell(o, e, t, 1, at);
+                used++;
+                continue;
+            }
+            snprintf(t, sizeof t, "%02x", b[i]);
+            hex_cell(o, e, t, 2, at);
+            /* the blank between two selected bytes is selected too */
+            if ((at & HX_SEL) && off + 1 < sb && (size_t)i + 1 < n)
+                hex_cell(o, e, " ", 1, HX_SEL);
+            else
+                sbuf_adds(o, " ");
+            if (i % 8 == 7 && i + 1 < per)
+                sbuf_adds(o, " ");
+            used += 3 + (i % 8 == 7 && i + 1 < per);
+        }
+    }
+    sbuf_adds(o, "|");
+    used++;
+    spaces(o, tw > used ? tw - used : 0);
+    sbuf_adds(o, "\x1b[0m");
+}
+
 /* A screen row inside the pane area: sidebar, panes and the separators between them. */
 static void ted_row(SBuf *o, const Editor *pe, const ThemeEdit *t, int r);
 
@@ -2190,7 +2429,10 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
                 ov.cand = &e->comp.v[e->comp.top + k];
                 ov.sel = e->comp.top + k == e->comp.sel;
             }
-            text_row(o, e, w, line, w == e->layout.active, use ? &ov : NULL, g);
+            if (w->doc->hex)
+                hex_row(o, e, w, r, w == e->layout.active);
+            else
+                text_row(o, e, w, line, w == e->layout.active, use ? &ov : NULL, g);
         }
         else
             status_row(o, w, w == e->layout.active,
@@ -2629,6 +2871,13 @@ void render_frame(Render *r, const Editor *e)
             cr = g.y0 + 2 + (g.one ? 0 : (int)(e->ted->sel - e->ted->top));
             cc = g.x0 + 2;
         }
+    } else if (aw->doc->hex) {
+        const View *v = &aw->view;
+        size_t per = (size_t)editor_hex_per_row(aw);
+
+        cr = aw->y + (int)(v->hoff / per - (v->hoff / per >= v->htop ? v->htop : 0)) + 1;
+        cc = aw->x + win_gutter(aw) + editor_hex_x(aw, (int)(v->hoff % per), v->hascii) +
+             (v->hascii ? 0 : v->hlow) + 1;
     } else {
         size_t row = 0, col = 0;
 
@@ -2642,9 +2891,13 @@ void render_frame(Render *r, const Editor *e)
         r->cur_c = cc;
     }
     /* overwrite mode: an underlined cursor (the terminal's own in insert mode) */
-    if (r->cur_shape != e->overwrite) {
-        sbuf_adds(&r->frame, e->overwrite ? "\x1b[4 q" : "\x1b[0 q");
-        r->cur_shape = e->overwrite;
+    {
+        int ovr = aw->doc->hex ? !aw->doc->hex->ins : e->overwrite;
+
+        if (r->cur_shape != ovr) {
+            sbuf_adds(&r->frame, ovr ? "\x1b[4 q" : "\x1b[0 q");
+            r->cur_shape = ovr;
+        }
     }
     if (changed)
         sbuf_adds(&r->frame, "\x1b[?25h");

@@ -6,6 +6,7 @@
 #include "ipc.h"
 #include "launch.h"
 #include "sys.h"
+#include "syntax.h"
 #include "term.h"
 
 #include <ctype.h>
@@ -24,12 +25,24 @@ static void usage(FILE *f)
              "     xted -       reads the text from stdin\n"
              "     xted -V      shows the version (also --version)\n"
              "     xted --remote file...  opens the files in the xted already open, if there is one\n"
+             "     xted --cat file...     prints the files: Markdown rendered, sources coloured\n"
+             "                            ('-': stdin)\n"
+             "     xted --view file       shows the file to read, as --cat does (q quits)\n"
+             "     xted --lang name       with --cat and --view: the language ('text': none)\n"
+             "     xted --hex file...     opens the files in hex (with --cat, --view: as bytes)\n"
+             "     xted --hex --diff a b  compares two files in hex, side by side\n"
              "configuration: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n"), f);
 #else
     fputs(tr("usage: xted [file[:line[:column]] ...]\n"
              "     xted -       reads the text from stdin\n"
              "     xted -V      shows the version (also --version)\n"
              "     xted --remote file...  opens the files in the xted already open, if there is one\n"
+             "     xted --cat file...     prints the files: Markdown rendered, sources coloured\n"
+             "                            ('-': stdin)\n"
+             "     xted --view file       shows the file to read, as --cat does (q quits)\n"
+             "     xted --lang name       with --cat and --view: the language ('text': none)\n"
+             "     xted --hex file...     opens the files in hex (with --cat, --view: as bytes)\n"
+             "     xted --hex --diff a b  compares two files in hex, side by side\n"
              "configuration: $XDG_CONFIG_HOME/xted (or ~/.config/xted): config, syntax/, themes/, lang/\n"), f);
 #endif
 }
@@ -156,6 +169,135 @@ static int desktop(int argc, char **argv)
 }
 #endif
 
+/* The files that --cat and --view take: the arguments that are no option (nor the value of
+ * --lang), and "-". */
+static int md_arg(char **argv, int i)
+{
+    return (argv[i][0] != '-' || argv[i][1] == '\0') && strcmp(argv[i - 1], "--lang") != 0;
+}
+
+/* --lang names a language (also one of the user's: after editor_load_config), or "text". */
+static int lang_ok(const char *lang)
+{
+    Syntax *syn;
+
+    if (!lang || strcmp(lang, "text") == 0 || strcmp(lang, "Text") == 0)
+        return 1;
+    if ((syn = syn_by_name(lang))) {
+        syn_free(syn);
+        return 1;
+    }
+    fputs("xted: ", stderr);
+    fprintf(stderr, tr("unknown language: %s"), lang);
+    fputc('\n', stderr);
+    return 0;
+}
+
+/* xted --cat: the files on stdout, Markdown rendered as wide as the terminal ($COLUMNS or 80
+ * when stdout is no terminal), the others as they are; colours only on a terminal. */
+static int md_cat(int argc, char **argv, const char *lang, int hex)
+{
+    Editor e;
+    SBuf out = SBUF_INIT;
+    char err[256];
+    int i, rc = 0, n = 0, rows, width = 80, tty = isatty(STDOUT_FILENO);
+    const char *c = getenv("COLUMNS");
+
+    if (tty)
+        term_size(&rows, &width);
+    else if (c && atoi(c) > 0)
+        width = atoi(c);
+    if (tty && term_print_init() < 0)
+        tty = 0;
+    editor_init(&e);
+    editor_load_config(&e);
+    if (!lang_ok(lang)) {
+        editor_free(&e);
+        return 2;
+    }
+    for (i = 1; i < argc; i++) {
+        Doc *d;
+
+        if (!md_arg(argv, i))
+            continue;
+        n++;
+        err[0] = '\0';
+        d = hex ? editor_hex_load(&e, argv[i], err, sizeof err)
+                : editor_view_load(&e, argv[i], lang, err, sizeof err);
+        if (!d) {
+            fprintf(stderr, "xted: %s: %s\n", strcmp(argv[i], "-") == 0 ? "stdin" : argv[i], err);
+            rc = 1;
+            continue;
+        }
+        if (hex) {
+            editor_hex_print(&e, d, tty, stdout);
+            doc_free(d);
+            continue;
+        }
+        out.len = 0;
+        editor_view_print(&e, d, lang, width, tty, &out);
+        fwrite(out.p, 1, out.len, stdout);
+        doc_free(d);
+    }
+    sbuf_free(&out);
+    editor_free(&e);
+    if (n == 0) {
+        fputs(tr("xted: --cat needs a file (or '-' for stdin)\n"), stderr);
+        return 2;
+    }
+    return fflush(stdout) == 0 ? rc : 1;
+}
+
+/* xted --view: one file in the whole terminal, to read (Markdown rendered); nothing of the
+ * editor's state (session, recent files, recovery) is read or written. */
+static int md_view(int argc, char **argv, const char *lang, int hex)
+{
+    Editor e;
+    Doc *d;
+    const char *arg = NULL;
+    char err[256];
+    int i;
+
+    for (i = 1; i < argc; i++)
+        if (md_arg(argv, i)) {
+            if (arg) {
+                fputs(tr("xted: --view takes one file\n"), stderr);
+                return 2;
+            }
+            arg = argv[i];
+        }
+    if (!arg) {
+        fputs(tr("xted: --view needs a file (or '-' for stdin)\n"), stderr);
+        return 2;
+    }
+    editor_init(&e);
+    editor_load_config(&e);
+    if (!lang_ok(lang)) {
+        editor_free(&e);
+        return 2;
+    }
+    if (strcmp(arg, "-") != 0)
+        sys_path_fix((char *)arg);
+    err[0] = '\0';
+    d = hex ? editor_hex_load(&e, arg, err, sizeof err)
+            : editor_view_load(&e, arg, lang, err, sizeof err);
+    if (!d) {
+        fprintf(stderr, "xted: %s: %s\n", strcmp(arg, "-") == 0 ? "stdin" : arg, err);
+        editor_free(&e);
+        return 1;
+    }
+    editor_viewer(&e, d, lang);
+    if (term_init() < 0) {
+        fputs(tr("xted: an interactive terminal is needed\n"), stderr);
+        editor_free(&e);
+        return 1;
+    }
+    editor_run(&e);
+    term_restore();
+    editor_free(&e);
+    return 0;
+}
+
 static int is_dir(const char *p)
 {
     struct stat st;
@@ -168,7 +310,10 @@ int main(int argc, char **argv)
     char err[256];
     Editor e;
     Doc *first = NULL;
-    int i, stdin_used = 0, remote = 0;
+    int i, stdin_used = 0, remote = 0, md = 0, hex = 0, diff = 0;
+    Doc *cmp[2] = { NULL, NULL };
+    size_t ncmp = 0;
+    const char *lang = NULL;
     char *cd;
 
     sys_init();
@@ -199,12 +344,45 @@ int main(int argc, char **argv)
             remote = 2;
             continue;
         }
+        if (strcmp(argv[i], "--cat") == 0 || strcmp(argv[i], "--view") == 0) {
+            md = argv[i][2] == 'c' ? 1 : 2;
+            continue;
+        }
+        if (strcmp(argv[i], "--hex") == 0 || strcmp(argv[i], "--diff") == 0) {
+            hex = 1;
+            diff |= argv[i][2] == 'd';
+            continue;
+        }
+        if (strcmp(argv[i], "--lang") == 0) {
+            if (++i == argc) {
+                fputs(tr("xted: --lang needs the name of a language\n"), stderr);
+                return 2;
+            }
+            lang = argv[i];
+            continue;
+        }
         if (argv[i][0] == '-' && argv[i][1] != '\0') {
             fprintf(stderr, tr("xted: unknown option: %s\n"), argv[i]);
             usage(stderr);
             return 2;
         }
     }
+    if (lang && !md) {
+        fputs(tr("xted: --lang goes with --cat or --view\n"), stderr);
+        return 2;
+    }
+    if (lang && hex) {
+        fputs(tr("xted: --lang does not go with --hex\n"), stderr);
+        return 2;
+    }
+    if (diff && (md || remote)) {
+        fputs(tr("xted: --diff does not go with --cat, --view or --remote\n"), stderr);
+        return 2;
+    }
+    if (md == 1)
+        return md_cat(argc, argv, lang, hex);
+    if (md == 2)
+        return md_view(argc, argv, lang, hex);
     /* --remote: the files to the xted that listens, if there is one; else as without it */
 #ifndef _WIN32
     if (remote == 2) {
@@ -224,8 +402,13 @@ int main(int argc, char **argv)
         size_t line, col;
 
         sys_path_fix(argv[i]);              /* C:\dir\a.c as C:/dir/a.c on Windows */
-        if (strcmp(argv[i], "--remote") == 0 || strcmp(argv[i], "--desktop") == 0)
+        if (strcmp(argv[i], "--remote") == 0 || strcmp(argv[i], "--desktop") == 0 ||
+            strcmp(argv[i], "--hex") == 0 || strcmp(argv[i], "--diff") == 0)
             continue;
+        if (hex && strcmp(argv[i], "-") == 0) {
+            fputs(tr("xted: --hex does not read stdin (xted --view --hex - does)\n"), stderr);
+            return 2;
+        }
         if (strcmp(argv[i], "-") == 0) {
             if (stdin_used || isatty(STDIN_FILENO)) {
                 fputs(tr("xted: '-' needs the text on stdin (only once)\n"), stderr);
@@ -240,6 +423,19 @@ int main(int argc, char **argv)
         } else if (is_dir(argv[i])) {
             editor_show_tree(&e, argv[i]);
             continue;
+        } else if (hex) {
+            char *name = split_spec(argv[i], &line, &col);
+
+            d = editor_hex_open(&e, name, 1, err, sizeof err);
+            if (!d) {
+                fprintf(stderr, "xted: %s: %s\n", name, err);
+                free(name);
+                return 1;
+            }
+            free(name);
+            if (ncmp < 2)
+                cmp[ncmp] = d;
+            ncmp++;
         } else {
             char *name = split_spec(argv[i], &line, &col);
 
@@ -258,8 +454,14 @@ int main(int argc, char **argv)
         if (!first)
             first = d;
     }
+    if (diff && (ncmp != 2 || cmp[0] == cmp[1])) {
+        fputs(tr("xted: --diff compares two files\n"), stderr);
+        return 2;
+    }
     if (first)
         editor_activate(&e, first);
+    if (diff)
+        editor_hex_compare(&e, cmp[0], cmp[1]);
     else if (argc == 1)
         editor_restore_session(&e);
     /* the buffers with no file of the last time (keep_unsaved) */

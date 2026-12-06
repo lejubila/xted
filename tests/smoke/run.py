@@ -204,6 +204,185 @@ def field_editing():
 
 
 @scenario
+def cat_view():
+    md = "# Title\n\nSome **bold** text, then a list:\n\n- one\n- two\n\n```c\nint x;\n```\n"
+    b = Box()
+    b.write("doc.md", md)
+    env = {"XDG_CONFIG_HOME": b.cfg, "XDG_STATE_HOME": b.state, "LANG": "C", "LC_ALL": "",
+           "COLUMNS": "40", "NO_COLOR": ""}
+    out = subprocess.run([EXE, "--cat", "doc.md"], cwd=b.dir, capture_output=True, text=True,
+                         env=dict(os.environ, **env))
+    check("--cat into a pipe: the text rendered, with no escape sequences and no spaces at the "
+          "end", out.returncode == 0 and out.stdout.startswith("Title\n") and "bold text" in
+          out.stdout and "\x1b" not in out.stdout and " \n" not in out.stdout and
+          "int x;" in out.stdout and "**" not in out.stdout, out.stdout + out.stderr)
+    check("as wide as $COLUMNS", max(len(x) for x in out.stdout.splitlines()) <= 40, out.stdout)
+    out = subprocess.run([EXE, "--cat", "-"], input="*hi*\n", capture_output=True, text=True,
+                         env=dict(os.environ, **env))
+    check("--cat - reads stdin", out.returncode == 0 and out.stdout == "hi\n", repr(out.stdout))
+    out = subprocess.run([EXE, "--cat", "nothere.md"], cwd=b.dir, capture_output=True, text=True,
+                         env=dict(os.environ, **env))
+    check("a file that is not there: a message and status 1",
+          out.returncode == 1 and "nothere.md" in out.stderr, out.stderr)
+    r = b.run(["--cat", "doc.md"], cols=60, env={"COLORTERM": "truecolor"})
+    r.finish()
+    check("--cat on a terminal: colours and bold, as wide as the terminal",
+          r.status == 0 and b"\x1b[38;2;" in r.out and b"\x1b[1m" in r.out and
+          b"\x1b[?1049h" not in r.out, r.out[:300])
+    check("and the state of the editor is left alone", not os.listdir(b.state), os.listdir(b.state))
+
+    r = b.run(["--view", "doc.md"], rows=12, cols=50)
+    t = r.screen().text()
+    check("--view shows the file rendered, no menu or tabs, and its keys",
+          "Title" in t and "**" not in t and "Q quit" in t and "[Preview]" in t and
+          "File  Edit" not in t, t)
+    r.type("xyz", "\x7f", 0.3)
+    check("typing changes nothing", "xyz" not in r.screen().text() and "read-only" not in
+          r.screen().text(), r.screen().text())
+    r.resize(12, 30)
+    t = r.screen().text()
+    check("a narrower terminal: the text is laid out again", "Title" in t and "bold" in t and
+          all(len(x.rstrip()) <= 30 for x in r.screen().lines()), t)
+    r.type(ctrl("f"), "two", ENTER, 0.3)
+    check("Ctrl+F searches in it", "Find" not in r.screen().lines()[-1], r.screen().text())
+    r.type("q")
+    check("q leaves it", r.finish() == 0)
+    check("with nothing of the editor's state written (session, recent files)",
+          not os.listdir(b.state), os.listdir(b.state))
+
+    # the other files: as they are into a pipe, coloured on a terminal, as sources in --view
+    src = "int main(void)\r\n{\r\n\treturn 0; /* zero */\r\n}\r\n"
+    b.write("a.c", src)
+    out = subprocess.run([EXE, "--cat", "a.c"], cwd=b.dir, capture_output=True, env=dict(
+        os.environ, **env))
+    check("--cat of a source into a pipe: the very bytes of the file",
+          out.returncode == 0 and out.stdout == src.encode(), repr(out.stdout))
+    out = subprocess.run([EXE, "--cat", "--lang", "Markdown", "doc.md"], cwd=b.dir,
+                         capture_output=True, text=True, env=dict(os.environ, **env))
+    check("--lang Markdown: the source of a Markdown file", out.stdout == md, repr(out.stdout))
+    out = subprocess.run([EXE, "--cat", "--lang", "nolang", "a.c"], cwd=b.dir,
+                         capture_output=True, text=True, env=dict(os.environ, **env))
+    check("--lang with no such language: a message and status 2",
+          out.returncode == 2 and "nolang" in out.stderr, out.stderr)
+    r = b.run(["--cat", "--lang", "sh", "-"], cols=60, env={"COLORTERM": "truecolor"})
+    r.type("echo hi\n", "\x04", 0.3)
+    r.finish()
+    check("--cat --lang sh - on a terminal: stdin coloured as Shell",
+          r.status == 0 and b"\x1b[38;2;" in r.out and b"echo" in r.out, r.out[:300])
+    r = b.run(["--cat", "a.c"], cols=60, env={"COLORTERM": "truecolor"})
+    r.finish()
+    check("--cat of a source on a terminal: colours, tabs as spaces",
+          r.status == 0 and b"\x1b[38;2;" in r.out and b"\t" not in r.out and
+          b"\x1b[?1049h" not in r.out, r.out[:300])
+
+    r = b.run(["--view", "a.c"], rows=12, cols=50)
+    t = r.screen().text()
+    check("--view of a source: the file itself, no menu or tabs",
+          "return 0;" in t and "[Preview]" not in t and "Q quit" in t and "File  Edit" not in t, t)
+    r.type("xyz", ENTER, "\x1b[B", 0.3)
+    t = r.screen().text()
+    check("typing changes nothing, the arrows move the cursor", "xyz" not in t and "Ln 2" in t, t)
+    r.type("q")
+    check("q leaves it", r.finish() == 0)
+    check("and still nothing of the editor's state", not os.listdir(b.state), os.listdir(b.state))
+    b.close()
+
+
+@scenario
+def hex_editor():
+    b = Box()
+    data = bytes(range(32)) + b"hello world\n"
+    with open(b.path("bin.dat"), "wb") as f:
+        f.write(data)
+    r = b.run(["bin.dat"], rows=14, cols=80)
+    check("a file with NUL bytes: the message says the key of the hex view",
+          "Alt+Shift+H" in r.screen().text(), r.screen().lines()[-1])
+    r.type(alt("H"), 0.4)
+    t = r.screen().text()
+    check("Alt+Shift+H shows the bytes: offset, hex, text",
+          "00000000  00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f |................|" in t and
+          "|hello world.    |" in t and "0x00000000" in t, t)
+    r.type("41", "\t", "Z", 0.3)
+    t = r.screen().text()
+    check("two digits write a byte, Tab goes to the text column",
+          "00000000  41 5a 02 03" in t and "|AZ.." in t and "[+]" in t, t)
+    r.type("\x1b[2~", "!", 0.3)                       # Ins: typing inserts
+    check("Ins: the typing inserts", "41 5a 21 02 03" in r.screen().text() and
+          "INS" in r.screen().text(), r.screen().text())
+    r.type(ctrl("g"), "0x20", ENTER, 0.3)
+    check("Ctrl+G goes to an offset", "0x00000020" in r.screen().text(), r.screen().lines()[-2])
+    r.type(ctrl("f"), '"world"', ENTER, 0.3)
+    check("Ctrl+F finds a text", "0x00000027" in r.screen().text(), r.screen().lines()[-2])
+    r.type(ctrl("s"), 0.3)
+    with open(b.path("bin.dat"), "rb") as f:
+        got = f.read()
+    check("Ctrl+S writes the very bytes", got == b"AZ!" + data[2:], repr(got[:8]))
+    r.type(alt("H"), 0.4)
+    t = r.screen().text()
+    check("Alt+Shift+H again: the text, with the cursor on the same byte",
+          "Ln 2," in t and "AZ!" in t and "|AZ" not in t, t)
+    quit_(r)
+    b.close()
+
+
+@scenario
+def hex_compare():
+    b = Box()
+    with open(b.path("a.bin"), "wb") as f:
+        f.write(b"0123456789abcdef0123")
+    with open(b.path("b.bin"), "wb") as f:
+        f.write(b"0123X56789abcdeY0123Z")
+    env = {"XDG_CONFIG_HOME": b.cfg, "XDG_STATE_HOME": b.state, "LANG": "C", "LC_ALL": ""}
+    out = subprocess.run([EXE, "--cat", "--hex", "a.bin"], cwd=b.dir, capture_output=True,
+                         text=True, env=dict(os.environ, **env))
+    check("--cat --hex into a pipe: as hexdump -C",
+          out.returncode == 0 and out.stdout ==
+          "00000000  30 31 32 33 34 35 36 37  38 39 61 62 63 64 65 66  |0123456789abcdef|\n"
+          "00000010  30 31 32 33                                       |0123|\n"
+          "00000014\n", out.stdout + out.stderr)
+    out = subprocess.run([EXE, "--hex", "--diff", "a.bin"], cwd=b.dir, capture_output=True,
+                         text=True, env=dict(os.environ, **env))
+    check("--diff with one file: a message and status 2",
+          out.returncode == 2 and "two files" in out.stderr, out.stderr)
+
+    r = b.run(["--hex", "--diff", "a.bin", "b.bin"], rows=14, cols=150)
+    t = r.screen().text()
+    check("--hex --diff: the two files side by side in hex, the differences counted",
+          t.count("00000000  30 31 32 33") == 2 and "3 differences" in t, t)
+    r.type("\x1b[19~", 0.3)
+    t = r.screen().text()
+    check("F8 goes to the first difference", "0x00000004" in t and "Difference at" in t, t)
+    r.type("\x1b[19~", "\x1b[19~", "\x1b[19;2~", 0.3)
+    check("F8 again, Shift+F8 back", "0x0000000F" in r.screen().text(), r.screen().text())
+    r.type(alt("x"), "List of the differences", ENTER, 0.4)
+    t = r.screen().text()
+    check("the list of the differences, in a pane below",
+          "a.bin  |  b.bin: 3 differences, 3 bytes" in t and "0x00000004       1  34 | 58" in t,
+          t)
+    quit_(r)
+
+    # the session keeps the hex view
+    r = b.run(["a.bin"], rows=14, cols=100)
+    r.type(alt("H"), 0.3, "\x1b[C", "\x1b[C", 0.2)
+    quit_(r)
+    r = b.run([], rows=14, cols=100)
+    t = r.screen().text()
+    check("the session opens the file again in hex, at its byte",
+          "00000000  30 31 32 33" in t and "0x00000002" in t, t)
+    quit_(r)
+
+    r = b.run(["--view", "--hex", "b.bin"], rows=12, cols=100)
+    t = r.screen().text()
+    check("--view --hex: the bytes to read, no menu", "00000010  30 31 32 33 5a" in t and
+          "File  Edit" not in t, t)
+    r.type("41", 0.3)
+    check("typing changes nothing", "00000000  30 31" in r.screen().text(), r.screen().text())
+    r.type("q")
+    check("q leaves it", r.finish() == 0)
+    b.close()
+
+
+@scenario
 def light_theme():
     b = Box()
     b.write(".cfg/xted/config", "theme = light\n")

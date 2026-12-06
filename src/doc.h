@@ -17,6 +17,10 @@ typedef struct {
     size_t rowsub;          /* with wrap: the first row of line rowoff that is shown */
     int sel_on;
     size_t ay, ax;
+    /* a hex document (Doc.hex): the byte of the cursor, the other end of the selection (with
+     * hsel), the first row shown; the cursor in the text column, on the second digit */
+    size_t hoff, hanchor, htop;
+    int hsel, hascii, hlow;
 } View;
 
 /* An indentation style found in the file or chosen with a command. */
@@ -67,6 +71,9 @@ typedef struct Doc {
     View last;              /* where the cursor was when the document was last left */
     struct MdPreview *md;   /* a Markdown preview: its source and the style of its text */
     struct Doc *diff_src;   /* a comparison with HEAD (editor_cmd_git_diff): of this document */
+    int hexlist;            /* the list of the differences of the hex comparison (Editor.hcmp) */
+    struct HexBuf *hex;     /* the bytes of the file, shown by the hex editor (hexcmd.c); buf is
+                             * then empty, with the name and the modified flag */
 } Doc;
 
 Doc *doc_new(void);
@@ -89,6 +96,9 @@ enum { DISK_SAME = 0, DISK_CHANGED = 1, DISK_MISSING = 2 };
 int doc_disk_changed(const Doc *d);
 /* Takes the file's current state on disk as the one we know. */
 void doc_accept_disk(Doc *d);
+/* Reads path as bytes for the hex editor (Doc.hex, made if missing; beyond limit bytes the file
+ * is read a window at a time and is read-only). 0, or -1 with err. */
+int doc_load_hex(Doc *d, const char *path, size_t limit, char *err, size_t errlen);
 /* Re-reads the file, dropping undo history. */
 int doc_reload(Doc *d, char *err, size_t errlen);
 

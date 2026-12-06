@@ -197,6 +197,12 @@ class Run:
             self._read(0.05)
         self.wait(0.4)
 
+    def resize(self, rows, cols, wait=0.5):
+        """A new size of the terminal: the kernel sends SIGWINCH to the editor."""
+        self.rows, self.cols = rows, cols
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        self.wait(wait)
+
     def screen(self):
         s = Screen(self.rows, self.cols)
         s.feed(self.out)

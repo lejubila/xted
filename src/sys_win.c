@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,6 +53,18 @@ int sys_rename(const char *from, const char *to)
 int sys_fsync(int fd)
 {
     return _commit(fd);
+}
+
+long sys_pread(int fd, void *buf, size_t n, long long off)
+{
+    if (_lseeki64(fd, off, SEEK_SET) < 0)
+        return -1;
+    return _read(fd, buf, n > INT_MAX ? INT_MAX : (unsigned)n);
+}
+
+long long sys_fsize(int fd)
+{
+    return _lseeki64(fd, 0, SEEK_END);
 }
 
 int sys_mkdir(const char *path, int mode)
