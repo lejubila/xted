@@ -49,8 +49,9 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   `file:riga:colonna`), `xted -` legge da stdin.
 - **Buffer multipli** con tab in alto (indicatore di modifica), elenco dei buffer, successivo e
   precedente.
-- **Split** orizzontale e verticale, anche dello stesso file, con bordi ridimensionabili da
-  tastiera e con il mouse.
+- **Split** orizzontale e verticale, con bordi ridimensionabili da tastiera e con il mouse: il
+  pannello nuovo ha un buffer vuoto suo; chiudere un buffer (Ctrl+W) lascia nel suo pannello un
+  buffer vuoto, e un buffer vuoto si chiude col suo pannello.
 - **File browser** nel pannello laterale: apri, crea file e cartelle, rinomina, elimina.
 - **Apertura rapida** (Ctrl+P) con ricerca fuzzy dei file del progetto: l'elenco si apre subito e
   si riempie mentre la cartella viene letta, anche su dischi lenti.
@@ -127,11 +128,14 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Commento** di riga o selezione secondo il linguaggio.
 - **Multi-cursore**: alla prossima occorrenza (Ctrl+D), a tutte, sopra e sotto, con Alt+clic.
 - **Sovrascrittura** (Ins).
-- **Filtro**: la selezione passa a un comando esterno e viene sostituita dal suo output.
+- **Filtro** (Alt+K): la selezione passa a un comando esterno e viene sostituita dal suo output;
+  il comando si scrive o si sceglie da una lista (quelli salvati in `[filters]` del config o del
+  `.xted`, gli ultimi 10 usati).
 - **Formattazione al salvataggio** (`format` per linguaggio: `off`, `auto` o un comando con `%f`
   e `%t`): `auto` sceglie il formattatore dai file di configurazione del progetto; se manca o
-  fallisce il file si salva com'è; «Formatta il documento» (Alt+Shift+F), «Salva senza
-  formattare».
+  fallisce il file si salva com'è; «Formatta il documento» (Alt+Shift+F; senza formattatore apre
+  la scelta), «Formattatore…» (auto, off, quelli noti per il linguaggio, un comando), «Salva
+  senza formattare».
 - **Parole e maiuscole**: cancellazione della parola precedente e successiva (Ctrl+Backspace,
   Ctrl+Canc); maiuscole, minuscole (Alt+Shift+U, Alt+Shift+L) e iniziali maiuscole della
   selezione o della parola sotto il cursore.
@@ -281,7 +285,9 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
 
 ### Strumenti
 
-- **Esecuzione di comandi** (Alt+R/F5) con l'output in un pannello.
+- **Esecuzione di comandi** (Alt+R/F5) con l'output in un pannello; il comando si scrive o si
+  sceglie da una lista (quelli salvati in `[run]` del config o del `.xted` di progetto, gli
+  ultimi 10 usati, ricordati in `$XDG_STATE_HOME/xted/commands`).
 - **Errori del compilatore**: `file:riga:colonna` nell'output, con il salto all'errore (F8).
 - **Git**: indicatori nel margine delle righe aggiunte, modificate e cancellate, con il comando
   `git` (senza librerie). Chi ha cambiato la riga corrente (Alt+Shift+B, `git blame`: commit,

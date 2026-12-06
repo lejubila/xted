@@ -76,6 +76,8 @@ static int lang_in(const char *lang, const char *list)
     size_t n = strlen(lang);
     const char *p = list;
 
+    if (n == 0)
+        return 0;                   /* plain text: strstr would find "" everywhere */
     while ((p = strstr(p, lang)) != NULL) {
         if ((p == list || p[-1] == '|') && (p[n] == '|' || p[n] == '\0'))
             return 1;
@@ -168,6 +170,30 @@ static int declared(const char *dir, const char *lang, FmtCmd *c)
         return 1;
     }
     return 0;
+}
+
+size_t fmt_presets(const char *lang, const char **out, size_t max)
+{
+    static const struct {
+        const char *langs, *cmd;
+    } known[] = {
+        { "PHP|PHP/HTML", "pint -q %t" },
+        { "PHP|PHP/HTML", "php-cs-fixer fix --quiet %t" },
+        { "Python", "black -q -" },
+        { "Python", "ruff format --stdin-filename %f -" },
+        { "JavaScript|TypeScript|CSS|JSON|Markdown|YAML|HTML", "prettier --stdin-filepath %f" },
+        { "C|Java|C#", "clang-format --assume-filename=%f" },
+        { "Rust", "rustfmt --emit stdout" },
+        { "Go", "gofmt" },
+        { "Shell", "shfmt" },
+        { "Lua", "stylua -" },
+    };
+    size_t i, n = 0;
+
+    for (i = 0; lang && i < sizeof known / sizeof *known && n < max; i++)
+        if (lang_in(lang, known[i].langs))
+            out[n++] = known[i].cmd;
+    return n;
 }
 
 /* The program's name: the first word of the command, without its folder. */

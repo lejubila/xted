@@ -339,6 +339,7 @@ void editor_free(Editor *e)
 
     layout_free(&e->layout);
     editor_ted_free(e);
+    editor_cmdlist_free(e);
     doc_free(e->peek);
     free(e->peek_path);
     e->peek = NULL;
@@ -436,7 +437,19 @@ static void note_doc(Editor *e, const Doc *d)
 /* An untouched, unnamed, empty document is replaced by the first file opened. */
 static int is_blank_doc(const Doc *d)
 {
-    return !d->buf.path && !d->buf.modified && d->buf.nlines == 1 && d->buf.lines[0].len == 0;
+    return !d->buf.path && !d->buf.modified && !d->scratch && !d->title && d->buf.nlines == 1 &&
+           d->buf.lines[0].len == 0;
+}
+
+/* How many panes show d. */
+static size_t doc_panes(Editor *e, const Doc *d)
+{
+    Win *w[64];
+    size_t n = layout_wins(&e->layout, w, 64), k, c = 0;
+
+    for (k = 0; k < n && k < 64; k++)
+        c += w[k]->doc == d;
+    return c;
 }
 
 /* What the .xted of the document's project says for its language; 0 if there is none. */
@@ -456,6 +469,13 @@ static int project_lang(const Doc *d, LangCfg *out)
 }
 
 /* The settings of the language the document turned out to be in. */
+static void apply_cfg(Editor *e, Doc *d);
+
+void editor_apply_cfg(Editor *e, Doc *d)
+{
+    apply_cfg(e, d);
+}
+
 static void apply_cfg(Editor *e, Doc *d)
 {
     /* a file of no language is "Text", as the status bar says: its section is [Text] */
@@ -511,7 +531,8 @@ static void apply_cfg(Editor *e, Doc *d)
     d->wrap = !d->scratch && !d->md && (d->man_wrap ? d->man_wrap == 1 : l.wrap);
     if (d->hex || d->img)
         d->numbers = d->wrap = 0;           /* the hex rows have their offsets */
-    snprintf(d->format, sizeof d->format, "%s", d->scratch ? "" : l.format);
+    snprintf(d->format, sizeof d->format, "%s",
+             d->scratch ? "" : d->man_format[0] ? d->man_format : l.format);
     d->suggest_min = l.suggest_min;
     if (d == e->doc)
         e->tabw = d->tabw;
@@ -673,7 +694,8 @@ static Doc *install_doc(Editor *e, Doc *d)
     git_refresh_doc(e, d);
     Doc *cur = e->doc;
 
-    if (e->ndocs == 1 && is_blank_doc(cur)) {
+    /* the empty buffer of the pane gives way to the file */
+    if (is_blank_doc(cur) && (e->ndocs == 1 || doc_panes(e, cur) == 1)) {
         size_t i = doc_index(e, cur);
 
         e->docs[i] = d;
@@ -737,6 +759,25 @@ Doc *editor_open_doc(Editor *e, const char *path, char *err, size_t errlen)
     note_doc(e, d);
     recent_doc(e, d, NULL);
     rec_attach(e, d, 1);
+    return d;
+}
+
+/* An empty buffer with no name for a pane (a new pane, the one of a buffer closed): one that no
+ * pane shows, else a new one, at position at of the tabs. */
+static Doc *blank_doc(Editor *e, size_t at)
+{
+    size_t i;
+    Doc *d;
+
+    for (i = 0; i < e->ndocs; i++)
+        if (is_blank_doc(e->docs[i]) && doc_panes(e, e->docs[i]) == 0)
+            return e->docs[i];
+    d = add_doc(e, doc_new());
+    if (at < e->ndocs - 1) {
+        memmove(&e->docs[at + 1], &e->docs[at], (e->ndocs - 1 - at) * sizeof *e->docs);
+        e->docs[at] = d;
+    }
+    apply_cfg(e, d);
     return d;
 }
 
@@ -2088,12 +2129,8 @@ void editor_cmd_format(Editor *e)
         return;
     }
     r = format_doc(e, e->doc, e->doc->buf.path, name, sizeof name, msg, sizeof msg);
-    if (r == -1 && strcmp(e->doc->format, "auto") == 0)
-        editor_set_msg(e, MSG_TTL_MS, tr("The project declares no formatter for %s"),
-                       syn_name(e->doc->syn));
-    else if (r == -1)
-        editor_set_msg(e, MSG_TTL_MS, tr("No formatter for %s (key format)"),
-                       syn_name(e->doc->syn));
+    if (r == -1)
+        editor_formatter_ask(e);            /* none: one is chosen, then it formats */
     else if (r == -2)
         editor_set_err(e, MSG_TTL_MS, tr("Formatting failed: %s"), msg);
     else if (r == 1)
@@ -2322,7 +2359,6 @@ static void cycle_doc(Editor *e, int delta)
 static void remove_doc(Editor *e, Doc *d)
 {
     size_t i, n, k, pos[2];
-    Doc *repl;
     Win *w[64];
 
     doc_cursor(e, d, pos);
@@ -2353,18 +2389,15 @@ static void remove_doc(Editor *e, Doc *d)
         }
     }
     i = doc_index(e, d);
-
-    if (e->ndocs == 1) {
-        repl = doc_new();
-        e->docs[0] = repl;
-    } else {
-        repl = e->docs[i > 0 ? i - 1 : 1];
-        memmove(&e->docs[i], &e->docs[i + 1], (e->ndocs - i - 1) * sizeof *e->docs);
-        e->ndocs--;
-    }
+    memmove(&e->docs[i], &e->docs[i + 1], (e->ndocs - i - 1) * sizeof *e->docs);
+    e->ndocs--;
+    /* each pane that showed a buffer gets an empty one of its own, in the place of its tab; one
+     * of xted's pages (help, output) gives way to the document beside it */
     n = layout_wins(&e->layout, w, 64);
     for (k = 0; k < n && k < 64; k++)
         if (w[k]->doc == d) {
+            Doc *repl = d->scratch && e->ndocs > 0 ? e->docs[i > 0 ? i - 1 : 0] : blank_doc(e, i);
+
             w[k]->doc = repl;
             w[k]->view = repl->last;
         }
@@ -2498,21 +2531,39 @@ int editor_ask(Editor *e, const char *question, const char *keys)
     return ask(e, question, keys);
 }
 
+/* The new pane has an empty buffer of its own. */
 static void cmd_split(Editor *e, int vertical)
 {
-    if (editor_split(e, vertical) < 0)
+    Win *w;
+
+    buf_undo_close(e->buf);
+    if (editor_split(e, vertical) < 0) {
         editor_set_msg(e, MSG_TTL_MS, tr("Not enough room to split"));
+        return;
+    }
+    w = e->layout.active;
+    w->doc = blank_doc(e, doc_index(e, e->doc) + 1);
+    w->view = w->doc->last;
+    load_win(e, w);
 }
 
+/* An empty buffer goes with its pane, unless another pane shows it. */
 static void cmd_close_win(Editor *e)
 {
+    Doc *d = e->doc;
+    int drop;
+
     if (layout_count(&e->layout) < 2) {
         editor_set_msg(e, MSG_TTL_MS, tr("This is the only pane"));
         return;
     }
     editor_store_view(e);
+    buf_undo_close(e->buf);
+    drop = is_blank_doc(d) && doc_panes(e, d) == 1;
     layout_close(&e->layout, e->layout.active);
     load_win(e, e->layout.active);
+    if (drop)
+        remove_doc(e, d);
     relayout(e);
 }
 
@@ -2984,7 +3035,7 @@ static void handle_picker(Editor *e, Key k)
 
     if ((e->picker_kind == PK_KEYS || e->picker_kind == PK_KEYDEL) && editor_keys_list_key(e, k))
         return;
-    if (editor_macro_list_key(e, k) || editor_ai_models_key(e, k))
+    if (editor_macro_list_key(e, k) || editor_ai_models_key(e, k) || editor_cmdlist_key(e, k))
         return;
     if (k.code == KEY_ESC || k.code == CTRL('p') || k.code == CTRL('e') ||
         k.code == CTRL('q')) {
@@ -3311,7 +3362,7 @@ static void ser_layout(SBuf *b, const Node *n, const int *docmap, const Editor *
 
         /* a Markdown preview is written as the preview of its source: P<doc>; the AI chat as
          * A0, its text kept apart in the session */
-        sbuf_addf(b, "%c%d,%zu,%zu,%zu,%zu ", chat ? 'A' : md_src ? 'P' : 'W', idx < 0 ? 0 : idx,
+        sbuf_addf(b, "%c%d,%zu,%zu,%zu,%zu ", chat ? 'A' : md_src ? 'P' : 'W', idx < 0 ? -1 : idx,
                   v->cy, v->cx, v->rowoff, v->coloff);
         return;
     }
@@ -3382,7 +3433,7 @@ static int build_layout(Editor *e, const PNode *n, Doc *const *opened, size_t no
         Win *w = e->layout.active;
 
         w->doc = n->doc >= 0 && (size_t)n->doc < nopened && opened[n->doc] ? opened[n->doc]
-                                                                           : e->doc;
+                 : n->doc == -1 && !n->chat ? blank_doc(e, e->ndocs) : e->doc;
         if (n->preview && w->doc->syn && strcmp(syn_name(w->doc->syn), "Markdown") == 0)
             w->doc = preview_doc(e, w->doc);
         if (n->chat && e->ai.chatdoc)
@@ -5899,6 +5950,10 @@ void editor_cmd_help(Editor *e)
     sbuf_addf(&t, "\n%s\n", tr("Lists (palette, buffers, symbols, files)"));
     sbuf_adds(&t, tr("  Type to filter; Up, Down, PgUp, PgDn move; Enter chooses; Esc closes.\n"
                      "  In the palette Enter on a setting changes it and leaves the palette open.\n"));
+    sbuf_addf(&t, "\n%s\n", tr("Commands to run and filters (Alt+R, Alt+K)"));
+    sbuf_adds(&t, tr("  Type a command or choose one: the project's and your own\n"
+                     "  ([run], [filters]), then the last ones run. Enter runs, Ctrl+E changes it\n"
+                     "  first, Ins keeps it with a name, Del removes it.\n"));
     sbuf_addf(&t, "\n%s\n", tr("Suggestions"));
     sbuf_adds(&t, tr("  They appear while typing: Up and Down choose, Tab or Enter accept, Esc closes.\n"
                      "  Accepting a name of a library or of another file of the project also adds its\n"
@@ -6160,6 +6215,12 @@ static void doc_pending(const Doc *d, CfgPair *lp, char (*val)[16], size_t *nl, 
         add_lang(lp, val, nl, mask, "autopair", d->man_pair == 1 ? "true" : "false", CFG_AUTOPAIR);
     if (d->man_wrap)
         add_lang(lp, val, nl, mask, "wrap", d->man_wrap == 1 ? "true" : "false", CFG_WRAP);
+    if (d->man_format[0]) {
+        /* longer than the values of val: the document's own text */
+        lp[*nl].key = "format";
+        lp[(*nl)++].value = d->man_format;
+        *mask |= CFG_FORMAT;
+    }
 }
 
 static void pending_get(const Editor *e, Pending *p)

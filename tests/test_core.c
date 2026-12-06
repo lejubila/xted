@@ -31,6 +31,7 @@
 #include "run.h"
 #include "session.h"
 #include "recent.h"
+#include "cmdhist.h"
 #include "recover.h"
 #include "shell.h"
 #include "snippet.h"
@@ -2152,8 +2153,59 @@ static void test_mouse(void)
     mclick(&e, MOUSE_PRESS, 2, 0, 0, 0);
     CHECK(e.doc == e.docs[0]);
     mclick(&e, MOUSE_PRESS, 7, 0, 0, 1);
-    CHECK(e.ndocs == 1 && strstr(e.doc->buf.path, "a.c") != NULL);
+    /* the pane of the buffer closed gets an empty one */
+    CHECK(e.ndocs == 2 && strstr(e.docs[0]->buf.path, "a.c") != NULL && !e.doc->buf.path);
     editor_free(&e);
+}
+
+/* A new pane has an empty buffer of its own, a buffer closed leaves one in its pane, and an
+ * empty buffer goes with its pane. */
+static void test_pane_buffers(void)
+{
+    Editor e;
+    char dir[] = "/tmp/xted-panes-XXXXXX", p1[PATH_MAX], p2[PATH_MAX], err[256];
+    Doc *a, *blank;
+
+    CHECK(mkdtemp(dir) != NULL);
+    put_file(dir, "a.c", "int a;\n");
+    put_file(dir, "b.txt", "bee\n");
+    snprintf(p1, sizeof p1, "%s/a.c", dir);
+    snprintf(p2, sizeof p2, "%s/b.txt", dir);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    a = editor_open_doc(&e, p1, err, sizeof err);
+    CHECK(a && e.ndocs == 1);
+    editor_cmd_split_v(&e);
+    CHECK(layout_count(&e.layout) == 2 && e.ndocs == 2 && e.doc != a && !e.doc->buf.path &&
+          e.docs[1] == e.doc);
+    /* a file opened there takes the empty buffer's place */
+    CHECK(editor_open_doc(&e, p2, err, sizeof err) != NULL);
+    CHECK(e.ndocs == 2 && e.docs[0] == a && strstr(e.doc->buf.path, "b.txt") != NULL);
+    editor_cmd_close_buffer(&e);
+    CHECK(e.ndocs == 2 && e.docs[0] == a && !e.doc->buf.path);
+    editor_cmd_close_win(&e);
+    CHECK(layout_count(&e.layout) == 1 && e.ndocs == 1 && e.doc == a);
+    /* two new panes, two buffers; one that no pane shows is used again */
+    editor_cmd_split_v(&e);
+    blank = e.doc;
+    editor_cmd_split_h(&e);
+    CHECK(layout_count(&e.layout) == 3 && e.ndocs == 3 && e.doc != blank && !e.doc->buf.path);
+    editor_activate(&e, a);
+    CHECK(e.ndocs == 3);
+    editor_cmd_split_h(&e);
+    CHECK(layout_count(&e.layout) == 4 && e.ndocs == 3 && !e.doc->buf.path && e.doc != blank);
+    /* closing a pane whose empty buffer another pane shows keeps it */
+    editor_activate(&e, blank);
+    editor_cmd_close_win(&e);
+    CHECK(layout_count(&e.layout) == 3 && e.ndocs == 3);
+    /* a buffer with text is not empty: it stays */
+    editor_activate(&e, blank);
+    edit_insert_cp(&e, 'x');
+    editor_cmd_close_win(&e);
+    CHECK(layout_count(&e.layout) == 2 && e.ndocs == 3);
+    editor_free(&e);
+    rm_rf(dir);
 }
 
 static void test_mouse_borders(void)
@@ -3272,12 +3324,14 @@ static void test_jumps(void)
     CHECK(e.doc == b);
     editor_activate(&e, a);
     editor_cmd_close_buffer(&e);
-    CHECK(e.ndocs == 1 && e.njumps == 1 && e.jumps[0].doc == b);
+    CHECK(e.ndocs == 2 && e.docs[1] == b && e.doc == e.docs[0] && !e.doc->buf.path &&
+          e.njumps == 1 && e.jumps[0].doc == b);
     editor_free(&e);
     rm_rf(dir);
 }
 
 static const char *slurp_file(const char *path);
+static void play_src(Editor *e, const char *src);
 
 /* The recent files: the list itself, then the editor that keeps it. */
 static void test_recent(void)
@@ -3571,10 +3625,23 @@ static void test_format_save(const char *dir)
     editor_cmd_format(&e);
     CHECK(d->buf.modified && strstr(d->buf.lines[0].s, "/my dir/it's.txt") != NULL &&
           d->buf.lines[0].s[0] == '/');
-    /* the command with no formatter */
+    /* the command with no formatter: "Formatter…" opens, and formats once one is chosen */
     d = fmt_open(&e, dir, "e.txt", "z\n", "");
     editor_cmd_format(&e);
-    CHECK(d != NULL && strstr(e.msg, "format") != NULL);
+    CHECK(d != NULL && strstr(e.msg, "format") != NULL && e.picker.on &&
+          e.picker_kind == PK_FORMATTER && strstr(e.picker.items[0], "auto\x1f") &&
+          strstr(e.picker.items[1], "off\x1f") && picker_chosen(&e.picker) == 1);
+    picker_select_item(&e.picker, e.picker.nitems - 1);          /* another command */
+    play_src(&e, "enter\ntype tr a-z A-Z\nenter\n");
+    CHECK(!e.picker.on && strcmp(d->man_format, "tr a-z A-Z") == 0 &&
+          strcmp(d->format, "tr a-z A-Z") == 0 && d->buf.lines[0].s[0] == 'Z');
+    /* the list again: that command is the one in use; Enter on off turns it off */
+    editor_cmd_formatter(&e);
+    CHECK(e.picker.on && strstr(e.picker.items[picker_chosen(&e.picker)], "tr a-z A-Z") &&
+          strncmp(e.picker.items[picker_chosen(&e.picker)], "\xe2\x97\x8f ", 4) == 0);
+    picker_select_item(&e.picker, 1);
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.picker.on && strcmp(d->format, "off") == 0);
     editor_free(&e);
 }
 #endif
@@ -5115,6 +5182,108 @@ static void test_run(void)
     snprintf(path, sizeof path, "rm -rf %s", dir);
     CHECK(system(path) == 0);
 }
+
+#ifndef _WIN32
+/* The commands kept for Alt+R and Alt+K: [run] and [filters] of the configuration and of the
+ * project, the ones run last; the list chooses, keeps and forgets them (with sort and tr). */
+static void test_cmd_lists(void)
+{
+    Config c;
+    Editor e;
+    char dir[64], path[300], err[128], *v[CMDHIST_MAX + 2];
+    const char *conf;
+    size_t n, i;
+    Doc *d;
+
+    config_init(&c);
+    CHECK(config_parse(&c, "[run]\ntests = make test\n[filters]\nsorted = sort -u\nbad\n", 54)
+          == 1);
+    CHECK(c.ncmds[CMDS_RUN] == 1 && strcmp(c.cmds[CMDS_RUN][0].cmd, "make test") == 0 &&
+          c.ncmds[CMDS_FILTER] == 1 && strcmp(c.cmds[CMDS_FILTER][0].name, "sorted") == 0);
+    config_cmd_set(&c, CMDS_RUN, "tests", NULL);
+    CHECK(c.ncmds[CMDS_RUN] == 0 && config_cmd_find(&c, CMDS_FILTER, "sorted") == 0);
+    config_free(&c);
+
+    /* the ones run last: newest first, no copies, at most CMDHIST_MAX of each kind */
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    snprintf(path, sizeof path, "%s/commands", dir);
+    CHECK(cmdhist_load(path, CMDS_RUN, v, 4) == 0);
+    CHECK(cmdhist_note(path, CMDS_RUN, "make", 1) == 0);
+    CHECK(cmdhist_note(path, CMDS_FILTER, "sort", 1) == 0);
+    CHECK(cmdhist_note(path, CMDS_RUN, "ls", 1) == 0);
+    CHECK(cmdhist_note(path, CMDS_RUN, "make", 1) == 0);
+    n = cmdhist_load(path, CMDS_RUN, v, 4);
+    CHECK(n == 2 && strcmp(v[0], "make") == 0 && strcmp(v[1], "ls") == 0);
+    for (i = 0; i < n; i++)
+        free(v[i]);
+    CHECK(cmdhist_note(path, CMDS_RUN, "ls", 0) == 0);
+    for (i = 0; i < CMDHIST_MAX + 2; i++) {
+        char cmd[16];
+
+        snprintf(cmd, sizeof cmd, "echo %zu", i);
+        cmdhist_note(path, CMDS_RUN, cmd, 1);
+    }
+    n = cmdhist_load(path, CMDS_RUN, v, CMDHIST_MAX + 2);
+    CHECK(n == CMDHIST_MAX && strcmp(v[0], "echo 11") == 0);
+    for (i = 0; i < n; i++)
+        free(v[i]);
+    n = cmdhist_load(path, CMDS_FILTER, v, 4);
+    CHECK(n == 1 && strcmp(v[0], "sort") == 0);
+    free(v[0]);
+    remove(path);
+
+    /* the list of Alt+K: what is typed, the kept ones, the ones run last */
+    setenv("XDG_STATE_HOME", dir, 1);
+    put_file(dir, "config", "[filters]\nsorted = sort\n");
+    put_file(dir, "a.txt", "b\na\nc\n");
+    snprintf(path, sizeof path, "%s/a.txt", dir);
+    editor_init(&e);
+    e.cfgdir = xstrdup(dir);
+    e.rows = 30;
+    e.cols = 100;
+    config_load(&e.cfg, dir);
+    d = editor_open_doc(&e, path, err, sizeof err);
+    CHECK(d != NULL);
+    play_src(&e, "cmd filter\n");
+    CHECK(e.picker.on && e.picker_kind == PK_CMDLIST && e.picker.nitems == 3 &&
+          strstr(e.picker.items[2], "sorted\x1fsort") && e.picker.nshown == 2);
+    play_src(&e, "type tr a-z A-Z\n");
+    CHECK(e.picker.shown[0] == 0 && picker_chosen(&e.picker) == 0);
+    play_src(&e, "enter\n");
+    CHECK(!e.picker.on && buf_is(e.buf, "B\nA\nC") && strcmp(e.run.filter, "tr a-z A-Z") == 0);
+    /* again: the one run last is in the list; a kept one runs as it is */
+    play_src(&e, "cmd filter\n");
+    CHECK(e.picker.nitems == 5 && strstr(e.picker.items[4], "\x1ftr a-z A-Z"));
+    picker_select_item(&e.picker, 2);
+    play_src(&e, "enter\n");
+    CHECK(buf_is(e.buf, "A\nB\nC"));
+    /* Ins keeps what is typed with a name, in the user's file */
+    play_src(&e, "cmd filter\ntype tr A-Z a-z\nins\ntype lower\nenter\ntype u\n");
+    snprintf(path, sizeof path, "%s/config", dir);
+    conf = slurp_file(path);
+    CHECK(strstr(conf, "[filters]") && strstr(conf, "lower = tr A-Z a-z") &&
+          config_cmd_find(&e.cfg, CMDS_FILTER, "lower") == 1 && e.picker.on);
+    /* Del forgets it */
+    picker_select_item(&e.picker, 3);
+    play_src(&e, "del\ntype y\n");
+    conf = slurp_file(path);
+    CHECK(!strstr(conf, "lower") && strstr(conf, "sorted = sort") &&
+          config_cmd_find(&e.cfg, CMDS_FILTER, "lower") < 0);
+    picker_close(&e.picker);
+    /* the project's .xted: its commands first; Ctrl+E changes one before it runs */
+    put_file(dir, ".xted", "[run]\nhello = echo hi\n");
+    play_src(&e, "cmd run\n");
+    CHECK(e.picker.on && strstr(e.picker.items[1], "Project") &&
+          strstr(e.picker.items[2], "hello\x1f" "echo hi"));
+    picker_select_item(&e.picker, 2);
+    play_src(&e, "ctrl+e\ntype  there\nenter\n");
+    CHECK(!e.picker.on && strcmp(e.run.cmd, "echo hi there") == 0);
+    run_stop(&e);
+    editor_free(&e);
+    setenv("XDG_STATE_HOME", state_base, 1);
+    rm_rf(dir);
+}
+#endif
 
 static void test_filter(void)
 {
@@ -11012,6 +11181,7 @@ int main(void)
     test_mouse();
     test_menu();
     test_mouse_borders();
+    test_pane_buffers();
     test_resize_mode();
     test_syntax_detect();
     test_syntax_langs();
@@ -11121,6 +11291,7 @@ int main(void)
 #ifndef _WIN32
     test_run();
     test_filter();
+    test_cmd_lists();
 #endif
     rm_rf(state_base);
     if (failures) {

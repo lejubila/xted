@@ -1470,6 +1470,18 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_DEL, N_("remove"));
         return hint_key(h, n, max, KEY_ESC, N_("close"));
     }
+    if (e->picker.on && e->picker_kind == PK_CMDLIST) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("run"));
+        n = hint_key(h, n, max, CTRL('e'), N_("edit"));
+        n = hint_key(h, n, max, KEY_INS, N_("keep"));
+        n = hint_key(h, n, max, KEY_DEL, N_("remove"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
+    if (e->picker.on && e->picker_kind == PK_FORMATTER) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("use"));
+        n = hint_key(h, n, max, CTRL('e'), N_("edit"));
+        return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
     if (e->picker.on && e->picker_kind == PK_KEYS) {
         n = hint_key(h, n, max, KEY_ENTER, N_("change"));
         n = hint_key(h, n, max, KEY_INS, N_("add"));
@@ -2171,6 +2183,12 @@ static void picker_row(SBuf *o, const Editor *e, int k)
         used += fit_cols(o, p->title, strlen(p->title), cols - used);
         sbuf_adds(o, " \xe2\x80\xba ");
         used += 3;
+        /* the query is a field in the text's colours: on the bar, whose background is the
+         * theme's text colour, the cursor (OSC 12, that same colour) would not be seen */
+        if (themed(e))
+            base_on(o, e, e->theme->bg);
+        else
+            sbuf_adds(o, "\x1b[27m");
         used += fit_cols(o, p->query, p->qlen, cols > used ? cols - used : 0);
         if (p->loading) {
             char ind[48];
@@ -2179,6 +2197,7 @@ static void picker_row(SBuf *o, const Editor *e, int k)
 
             if (cols > used + n) {
                 spaces(o, cols - used - n);
+                bar(o, e, BAR_ON);
                 sbuf_adds(o, ind);
                 used = cols;
             }
@@ -2201,6 +2220,13 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 sbuf_adds(o, "\x1b[1m");
                 used += fit_cols(o, it + 1, strlen(it + 1), cols - used);
                 sbuf_adds(o, "\x1b[22m");
+            } else if (p->free_row && p->shown[pos] == 0) {
+                /* the query itself: "Run: make" */
+                sbuf_adds(o, "\x1b[1m");
+                used += fit_cols(o, it, strlen(it), cols - used);
+                sbuf_adds(o, "\x1b[22m ");
+                used += 1;
+                used += fit_cols(o, p->query, p->qlen, cols > used ? cols - used : 0);
             } else if (e->picker_kind == PK_COMMANDS || e->picker_kind == PK_KEYS) {
                 palette_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_SAVECFG) {
@@ -2210,7 +2236,8 @@ static void picker_row(SBuf *o, const Editor *e, int k)
             } else if (e->picker_kind == PK_BUFFERS || e->picker_kind == PK_RECENT ||
                        e->picker_kind == PK_RECOVER || e->picker_kind == PK_SNIPPETS ||
                        e->picker_kind == PK_SNIPDEST || e->picker_kind == PK_SNIPCOPY ||
-                       e->picker_kind == PK_AIMODELS) {
+                       e->picker_kind == PK_AIMODELS || e->picker_kind == PK_CMDLIST ||
+                       e->picker_kind == PK_FORMATTER) {
                 buffer_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_CLIPS) {
                 clip_row(o, e, it, rev, &used);

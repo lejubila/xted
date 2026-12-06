@@ -23,7 +23,8 @@ static const char *const m_edit[] = {
     "undo", "redo", "-", "cut", "copy", "paste", "paste_older",
     "clip_history", "clip_clear", "-", "delete_word_left", "delete_word_right", "-",
     "upper_case", "lower_case", "title_case", "-", "comment", "filter",
-    "format", "-", "snippet_insert", "snippet_from_selection", "snippet_edit", "snippet_copy", NULL
+    "format", "formatter", "-", "snippet_insert", "snippet_from_selection", "snippet_edit",
+    "snippet_copy", NULL
 };
 static const char *const m_select[] = {
     "select_all", "select_line", "select_word", "select_home", "select_end", "-", "move_up", "move_down", "duplicate_up",

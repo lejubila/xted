@@ -263,21 +263,6 @@ void run_command(Editor *e, const char *cmd)
     editor_set_msg(e, 0, tr("Running: %s (Shift+F5 stops)"), cmd);
 }
 
-void run_prompt(Editor *e)
-{
-    char text[sizeof e->run.cmd];
-
-    if (e->run.on) {
-        int c = editor_ask(e, tr("A command is running. Stop it? (y = yes, n = no)"), "sn");
-
-        if (c != 's')
-            return;
-    }
-    if (editor_prompt(e, tr("Run: "), e->run.cmd, text, sizeof text) == 0)
-        return;
-    run_command(e, text);
-}
-
 void run_again(Editor *e)
 {
     if (!e->run.cmd[0]) {

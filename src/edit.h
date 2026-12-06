@@ -108,10 +108,8 @@ void edit_replace_class(Editor *e, size_t from_x, const char *s, size_t n, const
 /* Puts text (malloc'ed, taken over) in the kill ring and the system clipboard. */
 void edit_store_clip(Editor *e, char *text, size_t n, const char *verb);
 
-/* Alt+K: asks for a shell command, pipes the selection (or the whole text) through it and
- * replaces it with the output. Nothing changes if the command fails. */
-void edit_filter(Editor *e);
-/* The same with the command given. */
+/* Alt+K (cmdlist.c chooses the command): pipes the selection (or the whole text) through a shell
+ * command and replaces it with the output. Nothing changes if the command fails. */
 void edit_filter_cmd(Editor *e, const char *cmd);
 
 /* Strips trailing blanks from every line of d (one undo step; before saving). */

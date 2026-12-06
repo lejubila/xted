@@ -9,8 +9,6 @@
 
 #define RUN_MAX_OUTPUT (5u << 20)
 
-/* Alt+R: asks for a command (the last one is offered) and runs it. */
-void run_prompt(Editor *e);
 /* F5: runs the last command again. */
 void run_again(Editor *e);
 /* Shift+F5: asks the command to end. */

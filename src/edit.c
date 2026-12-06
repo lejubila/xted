@@ -1469,16 +1469,6 @@ void edit_store_clip(Editor *e, char *text, size_t n, const char *verb)
 #define FILTER_TIMEOUT_MS 10000
 #define FILTER_MAX_OUTPUT (64u << 20)
 
-void edit_filter(Editor *e)
-{
-    char cmd[sizeof e->run.filter];
-
-    if (editor_prompt(e, tr("Filter with: "), e->run.filter, cmd, sizeof cmd) == 0)
-        return;
-    snprintf(e->run.filter, sizeof e->run.filter, "%s", cmd);
-    edit_filter_cmd(e, cmd);
-}
-
 void edit_filter_cmd(Editor *e, const char *cmd)
 {
     char *in;

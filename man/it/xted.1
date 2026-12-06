@@ -202,7 +202,7 @@ File recenti, in qualsiasi cartella, dal più recente; Invio ne apre uno dove er
 Elenco dei buffer.
 .TP
 .B Ctrl+W
-Chiude il buffer.
+Chiude il buffer; i suoi pannelli ricevono un buffer vuoto.
 .B Alt+.\&
 e
 .B Alt+,
@@ -247,12 +247,13 @@ Esce.
 Divide in verticale.
 .B Alt+\-
 divide in orizzontale.
+Il pannello nuovo ha un buffer vuoto suo; un file aperto lì ne prende il posto.
 .TP
 .B Alt+E
 Modalità di ridimensionamento (le frecce spostano il bordo).
 .TP
 .B Alt+Q
-Chiude il pannello.
+Chiude il pannello, e il suo buffer se è vuoto (salvo che un altro pannello lo mostri).
 .TP
 .BR Alt+O ", " Alt+Destra ", " Ctrl+Tab
 Pannello successivo.
@@ -356,12 +357,18 @@ la duplica.
 Commenta o decommenta.
 .TP
 .B Alt+K
-Filtra la selezione con un comando di shell.
+Filtra la selezione con un comando di shell, scritto o scelto da una lista (vedi
+.BR Alt+R ).
 .TP
 .B Alt+Shift+F
 Formatta il documento con il formattatore del suo linguaggio (chiave
 .BR format ),
-senza salvare.
+senza salvare; se non ce n'è uno si apre \(lqFormattatore...\(rq e formatta dopo la scelta.
+\(lqFormattatore...\(rq elenca le scelte per il linguaggio del documento:
+.BR auto " (con quello che trova ora), " off ,
+i formattatori che xted conosce, un altro comando (Ctrl+E cambia quello scelto).
+La scelta vale subito; \(lqSalva le impostazioni...\(rq la scrive come
+.BR format .
 .TP
 .BR Tab ", " Shift+Tab
 Indenta o toglie l'indentazione.
@@ -432,6 +439,18 @@ Il file è controllato quando si salva, e i suoi snippet sono subito pronti.
 .B Alt+R
 Esegue un comando di shell; l'output compare in un pannello
 .BR [Output] .
+Il comando si scrive (la prima riga della lista, \(lqEsegui: ...\(rq) o si sceglie: quelli
+della sezione
+.B [run]
+del
+.B .xted
+del progetto, quelli del file dell'utente, gli ultimi 10 eseguiti (ricordati in
+.IR $XDG_STATE_HOME/xted/commands ).
+Invio esegue, Ctrl+E cambia prima il comando, Ins lo salva con un nome (nel file dell'utente o
+nel
+.B .xted
+del progetto), Canc lo toglie. Alt+K ha la stessa lista per la sua sezione
+.BR [filters] .
 .B F5
 lo ripete,
 .B Shift+F5
@@ -840,6 +859,15 @@ con righe
 .BR "opus = claude \-p \-\-model opus" );
 \(lqModello AI...\(rq nel menu AI li elenca: Invio ne sceglie uno, Ins ne aggiunge uno,
 Ctrl+E ne cambia il comando, Canc lo toglie, e il file dell'utente viene scritto subito.
+.TP
+.BR [run] ", " [filters]
+I comandi salvati per Alt+R e Alt+K, una riga
+.IB nome " = " comando
+ciascuno (un comando non può contenere
+.BR # ,
+che inizia un commento); anche nel
+.B .xted
+di un progetto.
 .TP
 .B ai_chat
 .BR below " (predefinito) oppure " side :

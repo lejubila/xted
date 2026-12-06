@@ -41,8 +41,11 @@ typedef struct {
 } KeyLine;
 
 typedef struct {
-    char *name, *cmd;           /* [ai] "sonnet = claude -p --model sonnet" */
-} AiModel;
+    char *name, *cmd;           /* [ai] "sonnet = claude -p --model sonnet", [run] "tests = make" */
+} NamedCmd;
+
+/* The commands kept for Alt+R and Alt+K: [run] and [filters], "name = command". */
+enum { CMDS_RUN, CMDS_FILTER, CMDS_KINDS };
 
 typedef struct {
     LangCfg base;               /* settings outside any section, over the defaults */
@@ -69,8 +72,10 @@ typedef struct {
     size_t nlang, langcap;
     KeyLine *keys;
     size_t nkeys, keycap;
-    AiModel *ai_models;         /* the [ai] section, in the order of the file */
+    NamedCmd *ai_models;        /* the [ai] section, in the order of the file */
     size_t nai;
+    NamedCmd *cmds[CMDS_KINDS]; /* [run] and [filters], in the order of the file */
+    size_t ncmds[CMDS_KINDS];
     int nerrors;
     char first_error[160];      /* "riga 3: ..." */
 } Config;
@@ -84,6 +89,13 @@ const char *config_ai_cmd(const Config *c);
 long config_ai_model(const Config *c);
 /* Sets (cmd not NULL) or removes the model called name. */
 void config_ai_set(Config *c, const char *name, const char *cmd);
+
+/* Sets (cmd not NULL) or removes the command called name of [run] or [filters]. */
+void config_cmd_set(Config *c, int kind, const char *name, const char *cmd);
+/* The index of the command called name, -1 if none. */
+long config_cmd_find(const Config *c, int kind, const char *name);
+/* The section of a kind: "run", "filters". */
+const char *config_cmd_section(int kind);
 
 /* Parses text; returns the number of bad lines (also in c->nerrors). */
 int config_parse(Config *c, const char *text, size_t n);

@@ -28,6 +28,8 @@ typedef struct {
     size_t sel;             /* position in shown */
     size_t top;             /* first visible position in shown */
     int loading;            /* items are still being added: the renderer shows an indicator */
+    int free_row;           /* item 0 is a label for the query itself ("Run: make"): first while
+                             * there is a query, hidden without one */
     unsigned spin;          /* steps of that loading so far */
 } Picker;
 

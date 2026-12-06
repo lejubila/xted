@@ -20,6 +20,8 @@ typedef struct {
 
 /* The file of the list (its folder is made when missing); malloc'ed, NULL if there is no home. */
 char *recent_file(void);
+/* The same for another file of the state folder ("commands"). */
+char *recent_state_file(const char *name);
 /* Reads the list; a missing or malformed file gives an empty one. */
 void recent_load(const char *file, Recent *r);
 /* path at the top (once). pos (line, byte) updates the cursor; NULL keeps the one it had. */

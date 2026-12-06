@@ -202,7 +202,7 @@ Recent files, in any folder, newest first; Enter opens one where its cursor was.
 List of the buffers.
 .TP
 .B Ctrl+W
-Close the buffer.
+Close the buffer; its panes get an empty buffer.
 .B Alt+.\&
 and
 .B Alt+,
@@ -246,12 +246,13 @@ Quit.
 Split vertically.
 .B Alt+\-
 splits horizontally.
+The new pane has an empty buffer of its own; a file opened there takes its place.
 .TP
 .B Alt+E
 Resize mode (arrow keys move the border).
 .TP
 .B Alt+Q
-Close the pane.
+Close the pane, and its buffer if empty (unless another pane shows it).
 .TP
 .BR Alt+O ", " Alt+Right ", " Ctrl+Tab
 Next pane.
@@ -353,12 +354,18 @@ duplicates it.
 Comment or uncomment.
 .TP
 .B Alt+K
-Filter the selection through a shell command.
+Filter the selection through a shell command, typed or chosen from a list (see
+.BR Alt+R ).
 .TP
 .B Alt+Shift+F
 Format the document with the formatter of its language (key
 .BR format ),
-without saving.
+without saving; with none, \(lqFormatter...\(rq opens and formats once one is chosen.
+\(lqFormatter...\(rq lists the choices for the document's language:
+.BR auto " (with what it finds now), " off ,
+the formatters xted knows for it, another command (Ctrl+E changes the one chosen).
+The choice applies at once; \(lqSave settings...\(rq writes it as
+.BR format .
 .TP
 .BR Tab ", " Shift+Tab
 Indent or unindent.
@@ -431,6 +438,18 @@ The file is checked when it is saved, and its snippets are ready at once.
 Run a shell command; the output appears in an
 .B [Output]
 pane.
+The command is typed (the first row of the list, \(lqRun: ...\(rq) or chosen: those of the
+.B [run]
+section of the project's
+.BR .xted ,
+those of the user's file, the last 10 run (kept in
+.IR $XDG_STATE_HOME/xted/commands ).
+Enter runs, Ctrl+E changes the command first, Ins keeps it with a name (in the user's file or
+in the project's
+.BR .xted ),
+Del removes it. Alt+K has the same list for its
+.B [filters]
+section.
 .B F5
 repeats it,
 .B Shift+F5
@@ -824,6 +843,14 @@ section, whose lines are
 .BR "opus = claude \-p \-\-model opus" );
 \(lqAI model...\(rq in the AI menu lists them: Enter uses one, Ins adds one, Ctrl+E changes
 its command, Del removes it, and the user's file is written at once.
+.TP
+.BR [run] ", " [filters]
+The commands kept for Alt+R and Alt+K, a line
+.IB name " = " command
+each (a command cannot hold
+.BR # ,
+which starts a comment); also in a project's
+.BR .xted .
 .TP
 .B ai_chat
 .BR below " (default) or " side :

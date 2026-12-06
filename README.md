@@ -341,8 +341,10 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   colonna perde la parte centrale (`un_nome_di_f…browser.php`: restano l'inizio e l'estensione) e,
   quando lo si sceglie, compare intero nella riga dei messaggi; le cartelle annidate rientrano di
   una colonna per livello.
-- **Split** orizzontali e verticali, anche dello stesso file; i bordi si ridimensionano con
-  il mouse o con la modalità ridimensionamento (`Alt+E`).
+- **Split** orizzontali e verticali; i bordi si ridimensionano con il mouse o con la modalità
+  ridimensionamento (`Alt+E`). Il pannello nuovo (`Alt+\`, `Alt+-`) ha un buffer vuoto suo, dove
+  si apre il file che si sceglie; chiudere un buffer (`Ctrl+W`) lascia nel suo pannello un buffer
+  vuoto, e chiudere un pannello (`Alt+Q`) chiude anche il suo buffer vuoto.
 - **Salvataggio** atomico (file temporaneo e `rename`) che conserva i permessi; salva, salva
   con nome, salva tutto.
 - **Protezioni**: conferma prima di chiudere file non salvati, avviso se il file è cambiato
@@ -456,7 +458,8 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Multi-cursore**: `Ctrl+D` aggiunge la prossima occorrenza della parola, `Alt+D` tutte,
   `Alt+Shift+Su/Giù` un cursore sopra o sotto, `Alt+clic` un cursore dove si clicca.
 - **Filtro**: `Alt+K` passa la selezione a un comando esterno e la sostituisce con l'output
-  (`sort`, un formattatore, …).
+  (`sort`, un formattatore, …). Il comando si sceglie da una lista o si scrive (la prima riga è
+  «Filtra con: …» con quello che si scrive); vedi sotto, «Comandi salvati».
 - **Formattazione al salvataggio** (chiave `format`, spenta finché non la si scrive): prima di
   scrivere, Ctrl+S passa il testo a un formattatore esterno e salva quello che restituisce;
   Ctrl+Z riporta il testo di prima. `format = auto` usa quello che il progetto dichiara con i suoi
@@ -482,7 +485,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   10 secondi, il file viene salvato così com'è e la riga dei messaggi dice perché. «Formatta il
   documento» (`Alt+Shift+F`) formatta senza salvare e dice quale formattatore ha usato; «Salva
   senza formattare» salva una volta saltandolo. Per phpcbf, che esce con 1 quando ha corretto
-  qualcosa: `format = phpcbf -q - ; test $? -le 1`.
+  qualcosa: `format = phpcbf -q - ; test $? -le 1`. «Formattatore…» sceglie il formattatore del
+  linguaggio del documento: `auto` (con quello che trova ora), `off`, quelli noti (pint,
+  php-cs-fixer, black, ruff, prettier, clang-format, rustfmt, gofmt, shfmt, stylua) o un altro
+  comando (`Ctrl+E` cambia quello scelto); vale subito e «Salva le impostazioni…» lo scrive come
+  `format`. Se manca un formattatore, `Alt+Shift+F` apre questa lista e formatta dopo la scelta.
 - **Folding** di blocchi (`Alt+Z`), per parentesi o per indentazione.
 - **Bracketed paste**: l'incollato dal terminale non viene interpretato come tasti.
 - **Indentazione per file**: rileva se il file usa tabulatori o N spazi; si può cambiare con
@@ -705,6 +712,19 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Esecuzione di comandi** (`Alt+R`, poi `F5` per ripeterlo, `Shift+F5` per interromperlo):
   l'output compare in un pannello `[Output]`. `F8` e `Shift+F8` saltano all'errore
   successivo e precedente (formato `file:riga:colonna` di gcc, tsc, Python).
+- **Comandi salvati** (`Alt+R` e `Alt+K`): una lista con in cima «Esegui: …» (o «Filtra con:
+  …») con il testo scritto, poi i comandi del progetto (`.xted`), quelli salvati nella
+  configurazione dell'utente e gli ultimi 10 usati (in `$XDG_STATE_HOME/xted/commands`).
+  `Invio` esegue, `Ctrl+E` modifica il comando prima di eseguirlo, `Ins` lo salva con un nome
+  (nella configurazione o nel `.xted` del progetto), `Canc` lo toglie. Nei file sono le sezioni
+  `[run]` e `[filters]`, una riga `nome = comando` (senza `#`, che inizia un commento):
+
+  ```
+  [run]
+  test = make test
+  [filters]
+  ordina = sort -u
+  ```
 - **Indicatori Git** nel margine (riga aggiunta, modificata, cancellata), usando il comando
   `git` se presente.
 - **Chi ha cambiato la riga** (`Alt+Shift+B`, `git blame`): la riga dei messaggi mostra commit,
@@ -1315,7 +1335,7 @@ salvataggio delle impostazioni, comandi e comportamento dell'editor senza termin
 
 ## Stato del progetto
 
-Versione 0.20.0 (`src/version.h`).
+Versione 0.21.0 (`src/version.h`).
 
 Le fasi della roadmap di `SPEC.md` sono completate: nucleo, editing, sintassi, multifile,
 ricerca, produttività, strumenti e, della fase avanzata, mouse e linguaggi aggiuntivi. Restano
@@ -1327,5 +1347,5 @@ xted è distribuito con licenza **MIT**: puoi usarlo, modificarlo e ridistribuir
 anche in programmi chiusi, mantenendo l'avviso di copyright. Il testo completo è nel file
 [`LICENSE`](LICENSE).
 
-Copyright (c) 2026 David Bigagli. La versione attuale è la **0.20.0** (`xted --version`, «Informazioni su
+Copyright (c) 2026 David Bigagli. La versione attuale è la **0.21.0** (`xted --version`, «Informazioni su
 xted» nella palette, l'intestazione della guida `F1`).

@@ -64,6 +64,7 @@ typedef struct Doc {
     int invisibles;         /* line ends, tabs and trailing spaces drawn */
     int wrap;               /* long lines go on in the rows below (never in a scratch document) */
     int man_wrap;           /* switched with a command: 0 not, 1 on, 2 off */
+    char man_format[256];   /* chosen with "Formatter…" (wins over the files), "" when not */
     char format[256];       /* the "format" of its language: "", "off", "auto" or a command */
     char *title;            /* name shown instead of a file name (scratch documents) */
     int scratch;            /* not a file: never saved, kept out of sessions and exit checks */

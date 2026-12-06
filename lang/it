@@ -501,8 +501,6 @@ Format document	Formatta il documento
 %s exited with an error	%s è uscito con un errore
 cannot run %s	impossibile eseguire %s
 The formatter needs the file's name: save it first	Il formattatore ha bisogno del nome del file: salvalo prima
-The project declares no formatter for %s	Il progetto non dichiara un formattatore per %s
-No formatter for %s (key format)	Nessun formattatore per %s (chiave format)
 Formatting failed: %s	Formattazione non riuscita: %s
 Formatted with %s	Formattato con %s
 Already formatted (%s)	Già formattato (%s)
@@ -858,3 +856,32 @@ xted: --diff compares two files\n	xted: --diff confronta due file\n
 Compare with… (hex)	Confronta con… (esadecimale)
 List of the differences (hex)	Elenco delle differenze (esadecimale)
   The bytes of the file: offset, hex digits, the same as text.\n  Tab goes between the hex and the text column; Ins switches between\n  overwrite and insert; Del and Backspace delete bytes.\n  Ctrl+G goes to an offset (0x1A0, 416, +16), Ctrl+F finds bytes\n  (de ad be ef) or a text; Ctrl+C copies the selection as hex digits,\n  or as text from the text column. Files over 64 MB are read-only.\n  «Compare with…» puts another file beside it, the bytes that differ\n  highlighted; F8 and Shift+F8 go to the next and previous difference.\n	  I byte del file: offset, cifre esadecimali, gli stessi come testo.\n  Tab passa tra la colonna esadecimale e quella del testo; Ins alterna\n  sovrascrittura e inserimento; Canc e Backspace cancellano byte.\n  Ctrl+G va a un offset (0x1A0, 416, +16), Ctrl+F cerca byte\n  (de ad be ef) o un testo; Ctrl+C copia la selezione come cifre\n  esadecimali, o come testo dalla colonna del testo. I file oltre 64 MB\n  sono in sola lettura.\n  «Confronta con…» mette accanto un altro file, con i byte diversi\n  evidenziati; F8 e Shift+F8 vanno alla differenza successiva e precedente.\n
+Filter	Filtra
+Run:	Esegui:
+Filter with:	Filtra con:
+Saved	Salvati
+Recent	Recenti
+Type a command; Ins keeps it in the list	Scrivi un comando; Ins lo tiene nella lista
+Name of the command: 	Nome del comando: 
+Keep it in: u = your configuration, p = the project (.xted), Esc = cancel	Salvarlo in: u = la tua configurazione, p = il progetto (.xted), Esc = annulla
+«%s» kept in %s	«%s» salvato in %s
+Remove «%s»? (y/n)	Togliere «%s»? (s/n)
+«%s» removed	«%s» tolto
+Formatter (%s)	Formattatore (%s)
+plain text	testo semplice
+what the project declares (the file needs a name)	quello che dichiara il progetto (il file deve avere un nome)
+now %s (%s)	ora %s (%s)
+the project declares none	il progetto non ne dichiara
+no formatting	nessuna formattazione
+custom	personalizzato
+Other command…	Altro comando…
+%s the file, %s a copy the program rewrites	%s il file, %s una copia che il programma riscrive
+No formatter for %s: choose one	Nessun formattatore per %s: scegline uno
+Formatter: %s («Save settings…» keeps it)	Formattatore: %s («Salva le impostazioni…» lo conserva)
+Formatter command: 	Comando del formattatore: 
+Formatter…	Formattatore…
+run	esegui
+edit	modifica
+keep	salva
+Commands to run and filters (Alt+R, Alt+K)	Comandi da eseguire e filtri (Alt+R, Alt+K)
+  Type a command or choose one: the project's and your own\n  ([run], [filters]), then the last ones run. Enter runs, Ctrl+E changes it\n  first, Ins keeps it with a name, Del removes it.\n	  Scrivi un comando o scegline uno: quelli del progetto e i tuoi\n  ([run], [filters]), poi gli ultimi eseguiti. Invio esegue, Ctrl+E prima lo\n  modifica, Ins lo salva con un nome, Canc lo toglie.\n

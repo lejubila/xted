@@ -13,6 +13,11 @@
 
 char *recent_file(void)
 {
+    return recent_state_file("recent");
+}
+
+char *recent_state_file(const char *name)
+{
     const char *state = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
     SBuf b = SBUF_INIT;
     char *base, *app;
@@ -32,7 +37,8 @@ char *recent_file(void)
     sys_mkdir(base, 0700);
     sys_mkdir(app, 0700);
     sbuf_adds(&b, app);
-    sbuf_adds(&b, "/recent");
+    sbuf_adds(&b, "/");
+    sbuf_adds(&b, name);
     sbuf_add(&b, "", 1);
     free(base);
     free(app);

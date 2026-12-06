@@ -48,6 +48,7 @@ void config_init(Config *c)
 void config_free(Config *c)
 {
     size_t i;
+    int k;
 
     for (i = 0; i < c->nlang; i++)
         free(c->lang[i].name);
@@ -62,17 +63,69 @@ void config_free(Config *c)
         free(c->ai_models[i].cmd);
     }
     free(c->ai_models);
+    for (k = 0; k < CMDS_KINDS; k++) {
+        for (i = 0; i < c->ncmds[k]; i++) {
+            free(c->cmds[k][i].name);
+            free(c->cmds[k][i].cmd);
+        }
+        free(c->cmds[k]);
+    }
     memset(c, 0, sizeof *c);
+}
+
+static long named_find(const NamedCmd *v, size_t n, const char *name)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        if (strcmp(v[i].name, name) == 0)
+            return (long)i;
+    return -1;
 }
 
 static long ai_find(const Config *c, const char *name)
 {
-    size_t i;
+    return named_find(c->ai_models, c->nai, name);
+}
 
-    for (i = 0; i < c->nai; i++)
-        if (strcmp(c->ai_models[i].name, name) == 0)
-            return (long)i;
-    return -1;
+/* Sets (cmd not NULL) or removes the command called name of a list. */
+static void named_set(NamedCmd **v, size_t *n, const char *name, const char *cmd)
+{
+    long m = named_find(*v, *n, name);
+
+    if (!cmd) {
+        if (m < 0)
+            return;
+        free((*v)[m].name);
+        free((*v)[m].cmd);
+        memmove(&(*v)[m], &(*v)[m + 1], (*n - (size_t)m - 1) * sizeof **v);
+        (*n)--;
+        return;
+    }
+    if (m >= 0) {
+        free((*v)[m].cmd);
+        (*v)[m].cmd = xstrdup(cmd);
+        return;
+    }
+    *v = xrealloc(*v, (*n + 1) * sizeof **v);
+    (*v)[*n].name = xstrdup(name);
+    (*v)[*n].cmd = xstrdup(cmd);
+    (*n)++;
+}
+
+void config_cmd_set(Config *c, int kind, const char *name, const char *cmd)
+{
+    named_set(&c->cmds[kind], &c->ncmds[kind], name, cmd);
+}
+
+long config_cmd_find(const Config *c, int kind, const char *name)
+{
+    return named_find(c->cmds[kind], c->ncmds[kind], name);
+}
+
+const char *config_cmd_section(int kind)
+{
+    return kind == CMDS_FILTER ? "filters" : "run";
 }
 
 long config_ai_model(const Config *c)
@@ -91,27 +144,7 @@ const char *config_ai_cmd(const Config *c)
 
 void config_ai_set(Config *c, const char *name, const char *cmd)
 {
-    long m = ai_find(c, name);
-
-    if (!cmd) {
-        if (m < 0)
-            return;
-        free(c->ai_models[m].name);
-        free(c->ai_models[m].cmd);
-        memmove(&c->ai_models[m], &c->ai_models[m + 1],
-                (c->nai - (size_t)m - 1) * sizeof *c->ai_models);
-        c->nai--;
-        return;
-    }
-    if (m >= 0) {
-        free(c->ai_models[m].cmd);
-        c->ai_models[m].cmd = xstrdup(cmd);
-        return;
-    }
-    c->ai_models = xrealloc(c->ai_models, (c->nai + 1) * sizeof *c->ai_models);
-    c->ai_models[c->nai].name = xstrdup(name);
-    c->ai_models[c->nai].cmd = xstrdup(cmd);
-    c->nai++;
+    named_set(&c->ai_models, &c->nai, name, cmd);
 }
 
 static void complain(Config *c, int line, const char *fmt, ...) XTED_PRINTF(3, 4);
@@ -269,7 +302,8 @@ int config_parse(Config *c, const char *text, size_t n)
 {
     size_t pos = 0;
     int lineno = 0;
-    enum { TOP, LANG, KEYS, AI } where = TOP;
+    enum { TOP, LANG, KEYS, AI, CMDS } where = TOP;
+    int kind = 0;
     LangSection *sec = NULL;
 
     while (pos < n) {
@@ -310,6 +344,9 @@ int config_parse(Config *c, const char *text, size_t n)
                 where = KEYS;
             } else if (!strcmp(key, "ai")) {
                 where = AI;
+            } else if (!strcmp(key, "run") || !strcmp(key, "filters")) {
+                where = CMDS;
+                kind = !strcmp(key, "run") ? CMDS_RUN : CMDS_FILTER;
             } else {
                 where = LANG;
                 sec = section(c, key);
@@ -326,11 +363,13 @@ int config_parse(Config *c, const char *text, size_t n)
         *eq = '\0';
         val = trim(eq + 1);
         key = trim(key);
-        if (where == AI) {
+        if (where == AI || where == CMDS) {
             if (!*key || !*val)
                 complain(c, lineno, tr("missing command for «%s»"), key);
-            else
+            else if (where == AI)
                 config_ai_set(c, key, val);
+            else
+                config_cmd_set(c, kind, key, val);
             free(line);
             continue;
         }

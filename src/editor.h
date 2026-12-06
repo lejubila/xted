@@ -31,7 +31,8 @@
 
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
        PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
-       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS, PK_AIMODELS };
+       PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS, PK_AIMODELS,
+       PK_CMDLIST, PK_FORMATTER };
 
 /* The editor of the shortcuts (keyedit.c): waiting for the key that replaces or joins those of a
  * command, for the answer to a question about it, or showing what each key pressed does. */
@@ -198,6 +199,7 @@ typedef struct Editor {
     int enc_save;           /* PK_ENCODINGS: save in the encoding chosen (else reopen in it) */
     unsigned pend;          /* PEND_*: changed since they were last saved */
     char *proj;             /* the .xted whose global settings were applied at start, or NULL */
+    struct CmdList *cmdl;   /* the list of Alt+R, Alt+K or "Formatter…" (cmdlist.c) */
     SaveDest *dests;        /* PK_SAVECFG: what each item of the list means */
     size_t ndests;
     FScan *fscan;           /* PK_FILES: the walk of the project, still going on (else NULL) */
@@ -683,6 +685,16 @@ void editor_cmd_toggle_menubar(Editor *e);
 void editor_cmd_menu(Editor *e);
 void editor_cmd_toggle_wrap(Editor *e);
 void editor_cmd_format(Editor *e);
+/* cmdlist.c: the commands kept for Alt+R and Alt+K, the formatters of a language */
+void editor_cmd_run_list(Editor *e);
+void editor_cmd_filter_list(Editor *e);
+void editor_cmd_formatter(Editor *e);
+/* "Formatter…" when Alt+Shift+F finds none: the document is formatted once one is chosen. */
+void editor_formatter_ask(Editor *e);
+int editor_cmdlist_key(Editor *e, Key k);
+void editor_cmdlist_free(Editor *e);
+/* The settings of d computed again (after a command changed one of its own). */
+void editor_apply_cfg(Editor *e, Doc *d);
 void editor_cmd_save_no_format(Editor *e);
 void editor_cmd_toggle_clipboard(Editor *e);
 void editor_cmd_language(Editor *e);

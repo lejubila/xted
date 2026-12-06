@@ -29,6 +29,7 @@ void picker_open(Picker *p, const char *title)
     p->sel = p->top = 0;
     p->loading = 0;
     p->spin = 0;
+    p->free_row = 0;
 }
 
 void picker_add(Picker *p, const char *text)
@@ -59,6 +60,8 @@ void picker_filter(Picker *p)
     int *scores = xmalloc((p->nitems ? p->nitems : 1) * sizeof *scores);
 
     for (i = 0; i < p->nitems; i++) {
+        if (i == 0 && p->free_row)
+            continue;
         if (p->items[i][0] == PICKER_HEAD) {
             scores[i] = p->query[0] ? -1 : 0;
             if (scores[i] >= 0)
@@ -74,6 +77,12 @@ void picker_filter(Picker *p)
         g_scores = scores;
         qsort(p->shown, n, sizeof *p->shown, cmp);
         g_scores = NULL;
+        if (p->free_row) {
+            memmove(p->shown + 1, p->shown, n * sizeof *p->shown);
+            p->shown[0] = 0;
+            n++;
+            p->nshown = n;
+        }
     }
     free(scores);
     p->sel = p->top = 0;

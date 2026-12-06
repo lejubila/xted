@@ -584,10 +584,10 @@ def light_theme():
     check("light theme: the separator and the last row are as the text",
           s.back[2][edge] == text_bg and s.back[s.rows - 1][s.cols - 1] == text_bg,
           repr((s.back[2][edge], s.back[s.rows - 1][s.cols - 1])))
-    r.type(ESC, alt("x"), "split", ENTER)
+    r.type(ESC, "z", alt("x"), "split", ENTER)
     check("light theme: the line between two panes has a background",
           r.screen().lines()[2].count("\u2502") == 2 and not bare(), repr(bare()[:5]))
-    r.type("z", ctrl("q"))
+    r.type(ctrl("q"))
     check("light theme: a question has a background",
           "unsaved" in r.screen().text().lower() and not bare(), repr(bare()[:5]))
     r.type("n")
@@ -1590,6 +1590,24 @@ def dotenv_file():
 
 
 @scenario
+def palette_cursor():
+    b = Box()
+    b.write(".cfg/xted/config", "theme = light\n")
+    b.write("a.txt", "text\n")
+    r = b.run(["a.txt"])
+    r.type(alt("x"), "toggle auto-p", 0.3)
+    s = r.screen()
+    line = s.lines()[s.r]
+    # the bar's background is the theme's text colour, the cursor's too: on it, it is not seen
+    check("the cursor of a list's query is after it, on a field in the text's colours",
+          line[:s.c].endswith("toggle auto-p") and s.back[s.r][s.c] != s.back[s.r][0] and
+          s.back[s.r][s.c] == s.back[0][0], repr((line, s.c, s.back[s.r][s.c], s.back[s.r][0])))
+    r.type(ESC)
+    quit_(r)
+    b.close()
+
+
+@scenario
 def palette_colors():
     b = Box()
     b.write("a.c", "int main(void) { return 0; }\n")
@@ -1707,26 +1725,26 @@ def version_and_credits():
     import subprocess
     out = subprocess.run([EXE, "--version"], capture_output=True, text=True, env=dict(os.environ, LANG="C", LC_ALL=""))
     check("xted --version prints the version and the credits",
-          out.returncode == 0 and out.stdout.startswith("xted 0.20.0\nCopyright (C) 2026 David Bigagli\nMIT license")
+          out.returncode == 0 and out.stdout.startswith("xted 0.21.0\nCopyright (C) 2026 David Bigagli\nMIT license")
           and "https://xted.dev\nhttps://github.com/lejubila/xted\n" in out.stdout,
           out.stdout)
     b = Box()
     r = b.run([], cols=100)
     t = r.screen().text()
     check("with nothing to open the start screen shows name, version, credits and keys",
-          "xted 0.20.0" in t and "a text editor for the terminal" in t and "Copyright (C) 2026 David Bigagli" in t
+          "xted 0.21.0" in t and "a text editor for the terminal" in t and "Copyright (C) 2026 David Bigagli" in t
           and "https://xted.dev" in t and "F1 help" in t, t)
     # the terminal reports the focus (ESC [ I) as soon as xted starts: that is no key
     r.type("\x1b[I", 0.3, "\x1b[O", 0.2, "\x1b[I", 0.3)
-    check("the focus events the terminal sends leave the start screen", "xted 0.20.0" in r.screen().text(),
+    check("the focus events the terminal sends leave the start screen", "xted 0.21.0" in r.screen().text(),
           r.screen().text())
     r.type("x", 0.3)
     t = r.screen().text()
-    check("the first key takes it away", "xted 0.20.0" not in t and "Copyright" not in t, t)
+    check("the first key takes it away", "xted 0.21.0" not in t and "Copyright" not in t, t)
     r.type(alt("x"), "About", 0.3, ENTER, 0.3)
     t = r.screen().text()
     check("About xted shows the version and the credits in a page of its own",
-          "[About]" in t and "xted 0.20.0" in t and "MIT license" in t and
+          "[About]" in t and "xted 0.21.0" in t and "MIT license" in t and
           "https://xted.dev" in t and "https://github.com/lejubila/xted" in t, t[:800])
     r.type(ctrl("w"), ctrl("q"), 0.3, "n", 0.3)
     b.write("a.txt", "x\n")
@@ -2163,10 +2181,12 @@ def numbers_and_invisibles():
     check("a drag over the numbers selects whole lines", "\tif (a)\t{" in r.screen().text() or
           "if (a)" in r.screen().text(), r.screen().text()[:300])
     r.type(ctrl("w"), 0.2, "n", 0.3)
-    r.type(alt("j"), 0.3)
-    check("Alt+J: trailing spaces, tabs and line ends shown", lines()[0].startswith("  1 int x;\u00b7\u00b7\u00b7\u21b5") and
-          lines()[1].startswith("  2 \u2192") and "\u2192 {\u21b5" in lines()[1] and lines()[3].startswith("  4 fine") and
-          "\u21b5" not in lines()[3], repr(lines()[:4]))
+    check("Ctrl+W leaves an empty buffer in the pane", "[Untitled]" in lines()[0], repr(lines()[:2]))
+    r.type(alt(","), 0.2, alt("j"), 0.3)
+    t = lines()[1:]                         # under the tabs: the empty buffer is one of them
+    check("Alt+J: trailing spaces, tabs and line ends shown", t[0].startswith("  1 int x;\u00b7\u00b7\u00b7\u21b5") and
+          t[1].startswith("  2 \u2192") and "\u2192 {\u21b5" in t[1] and t[3].startswith("  4 fine") and
+          "\u21b5" not in t[3], repr(t[:4]))
     quit_(r)
     r = b.run(["w.txt"], rows=10, cols=60)
     check("a CR LF file: \u00b6 at the line ends (the settings stay off unless saved)",
@@ -2321,7 +2341,7 @@ def help_page():
     r.type("\x1bOP")
     t = r.screen().text()
     check("F1 opens the help page with the commands and their keys",
-          "xted 0.20.0: help" in t and "Copyright (C) 2026 David Bigagli, MIT license" in t and "Ctrl+S" in t and "Save" in t and "[Help]" in t, t[:600])
+          "xted 0.21.0: help" in t and "Copyright (C) 2026 David Bigagli, MIT license" in t and "Ctrl+S" in t and "Save" in t and "[Help]" in t, t[:600])
     r.type("x")
     check("the help page cannot be changed", "read-only" in r.screen().text())
     r.type(ctrl("w"))
@@ -2331,7 +2351,7 @@ def help_page():
     r = b.run(["a.txt"], rows=40, env={"LANG": "it_IT.UTF-8"})
     r.type("\x1bOP")
     t = r.screen().text()
-    check("the help page follows the language", "xted 0.20.0: guida" in t and "Salva" in t, t[:400])
+    check("the help page follows the language", "xted 0.21.0: guida" in t and "Salva" in t, t[:400])
     quit_(r)
     b.close()
 
@@ -2352,6 +2372,74 @@ def panes_and_quick_open():
     quit_(r)
     b.close()
 
+
+
+@scenario
+def pane_buffers():
+    b = Box()
+    b.write("one.txt", "first\n")
+    b.write("two.txt", "second\n")
+    r = b.run(["one.txt"])
+    r.type(alt("\\"), 0.3)
+    t = r.screen().text()
+    check("a new pane has an empty buffer of its own", "│" in t and "[Untitled]" in t and
+          t.count("first") == 1, t[:400])
+    r.type(ctrl("p"), "two", 0.5, ENTER, 0.3)
+    t = r.screen().text()
+    check("a file opened in it takes the empty buffer's place", "two.txt" in t and
+          "second" in t and "[Untitled]" not in t, t[:400])
+    r.type(ctrl("w"), 0.3)
+    t = r.screen().text()
+    check("Ctrl+W leaves an empty buffer in the pane", "[Untitled]" in t and "second" not in t
+          and "first" in t, t[:400])
+    r.type(alt("q"), 0.3)
+    t = r.screen().text()
+    check("closing the pane closes its empty buffer", "│" not in t and "[Untitled]" not in t and
+          "first" in t, t[:400])
+    r.type(alt("\\"), 0.3)
+    quit_(r)
+    r = b.run([])
+    t = r.screen().text()
+    check("the session gives the empty pane an empty buffer again, not the file",
+          "│" in t and "[Untitled]" in t and t.count("first") == 1, t[:400])
+    quit_(r)
+    b.close()
+
+
+
+@scenario
+def command_lists():
+    b = Box()
+    b.write(".cfg/xted/config", "[run]\nhello = echo hello-saved\n")
+    b.write("a.txt", "pear\napple\n")
+    r = b.run(["a.txt"])
+    r.type(alt("k"), 0.3)
+    t = r.screen().text()
+    check("Alt+K opens the list of the filters, with its keys", "Filter ›" in t and "keep" in t,
+          t[-500:])
+    r.type("sort", 0.3)
+    t = r.screen().text()
+    check("what is typed is the first row", "Filter with: sort" in t, t[-500:])
+    r.type(ENTER, 0.5)
+    check("Enter runs it through the text", r.screen().lines()[0].startswith("apple"),
+          r.screen().text()[:200])
+    r.type(alt("k"), 0.3)
+    t = r.screen().text()
+    check("the filter run last is in the list", "Recent" in t and "sort" in t, t[-500:])
+    r.type(ESC, alt("r"), 0.3)
+    t = r.screen().text()
+    check("Alt+R lists the commands kept in the configuration", "Saved" in t and "hello" in t and
+          "echo hello-saved" in t, t[-500:])
+    r.type(ENTER, 1.0)
+    t = r.screen().text()
+    check("Enter runs the one chosen", "hello-saved" in t and "$ echo hello-saved" in t, t[-800:])
+    r.type(alt("x"), "Formatter", 0.3, ENTER, 0.3)
+    t = r.screen().text()
+    check("Formatter… lists the choices for the language", "Formatter (plain text)" in t and
+          "auto" in t and "Other command" in t, t[-800:])
+    r.type(ESC)
+    quit_(r)
+    b.close()
 
 def main():
     if not os.access(EXE, os.X_OK):
