@@ -20,6 +20,9 @@
 #include "fuzzy.h"
 #include "git.h"
 #include "hex.h"
+#include "image.h"
+#include "gfx.h"
+#include "term_in.h"
 #include "langs.h"
 #include "layout.h"
 #include "search.h"
@@ -9276,6 +9279,11 @@ static void test_color_depth(void)
     CHECK(c.glyphs == 0 && c.nerrors == 1);
     config_parse(&c, "glyphs = fancy\n", 15);
     CHECK(c.nerrors == 2);
+    CHECK(c.images == -1);
+    config_parse(&c, "images = sixel\n", 15);
+    CHECK(c.images == GFX_SIXEL);
+    config_parse(&c, "images = photos\n", 16);
+    CHECK(c.images == -1 && c.nerrors == 3);
     config_free(&c);
     if (keep_t) setenv("TERM", keep_t, 1); else unsetenv("TERM");
     if (keep_c) setenv("COLORTERM", keep_c, 1); else unsetenv("COLORTERM");
@@ -10130,6 +10138,356 @@ static void test_hex_state(void)
     rm_rf(dir);
 }
 
+#include "test_images.inc"
+
+static unsigned long fnv_px(const Image *im)
+{
+    unsigned long h = 2166136261UL;
+    size_t i;
+
+    for (i = 0; i < (size_t)im->w * (size_t)im->h * 4; i++)
+        h = ((h ^ im->px[i]) * 16777619UL) & 0xFFFFFFFFUL;
+    return h;
+}
+
+/* The decoders, against what PIL reads in the same files; the image view in the editor. */
+static void test_images(void)
+{
+    static const struct {
+        const unsigned char *p;
+        size_t n;
+        int w, h, fmt;
+        unsigned long sum;
+    } fx[] = {
+        { fx_png_pal, sizeof fx_png_pal, FX_PNG_PAL_W, FX_PNG_PAL_H, IMG_PNG, FX_PNG_PAL_SUM },
+        { fx_png_rgba, sizeof fx_png_rgba, FX_PNG_RGBA_W, FX_PNG_RGBA_H, IMG_PNG,
+          FX_PNG_RGBA_SUM },
+        { fx_png_adam7, sizeof fx_png_adam7, FX_PNG_ADAM7_W, FX_PNG_ADAM7_H, IMG_PNG,
+          FX_PNG_ADAM7_SUM },
+        { fx_gif, sizeof fx_gif, FX_GIF_W, FX_GIF_H, IMG_GIF, FX_GIF_SUM },
+        { fx_bmp, sizeof fx_bmp, FX_BMP_W, FX_BMP_H, IMG_BMP, FX_BMP_SUM },
+        { fx_ppm, sizeof fx_ppm, FX_PPM_W, FX_PPM_H, IMG_PNM, FX_PPM_SUM },
+        { fx_ico, sizeof fx_ico, FX_ICO_W, FX_ICO_H, IMG_ICO, FX_ICO_SUM },
+    };
+    static const struct {
+        const unsigned char *p;
+        size_t n;
+        const int (*px)[5];
+    } jp[] = {
+        { fx_jpeg, sizeof fx_jpeg, fx_jpeg_px },
+        { fx_jpeg_prog, sizeof fx_jpeg_prog, fx_jpeg_prog_px },
+        { fx_jpeg_444, sizeof fx_jpeg_444, fx_jpeg_444_px },
+    };
+    /* an icon of 2 x 2 pixels of 24 bits with its AND mask: the top right one transparent */
+    static const unsigned char ico[] = {
+        0, 0, 1, 0, 1, 0, 2, 2, 0, 0, 1, 0, 24, 0, 64, 0, 0, 0, 22, 0, 0, 0,
+        40, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 1, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        /* bottom row first: blue, white; then red, green */
+        255, 0, 0, 255, 255, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0,
+        /* the mask, bottom row first */
+        0, 0, 0, 0, 0x40, 0, 0, 0
+    };
+    char dir[64], path[256], path2[256], err[256];
+    Image im;
+    size_t i, k;
+    Editor e;
+    Doc *d;
+    ImgGeom g;
+    Rgb c;
+
+    for (i = 0; i < sizeof fx / sizeof fx[0]; i++) {
+        CHECK(image_detect(fx[i].p, fx[i].n) == fx[i].fmt);
+        CHECK(image_decode(&im, fx[i].p, fx[i].n, err, sizeof err) == 0);
+        CHECK(im.w == fx[i].w && im.h == fx[i].h && fnv_px(&im) == fx[i].sum);
+        image_free(&im);
+    }
+    for (i = 0; i < sizeof jp / sizeof jp[0]; i++) {
+        CHECK(image_decode(&im, jp[i].p, jp[i].n, err, sizeof err) == 0 && im.w == 24 &&
+              im.h == 16 && im.fmt == IMG_JPEG && !im.alpha);
+        for (k = 0; k < 6; k++) {
+            const int *q = jp[i].px[k];
+            const unsigned char *o = im.px + ((size_t)q[1] * 24 + (size_t)q[0]) * 4;
+
+            CHECK(abs(o[0] - q[2]) <= 4 && abs(o[1] - q[3]) <= 4 && abs(o[2] - q[4]) <= 4);
+        }
+        image_free(&im);
+    }
+    CHECK(image_decode(&im, ico, sizeof ico, err, sizeof err) == 0 && im.w == 2 && im.h == 2);
+    CHECK(im.px[0] == 255 && im.px[1] == 0 && im.px[3] == 255 && im.px[7] == 0 &&
+          im.px[8] == 0 && im.px[10] == 255 && im.px[12] == 255 && im.px[14] == 255);
+    image_free(&im);
+    /* not an image, damaged, too large */
+    CHECK(image_decode(&im, (const unsigned char *)"hello", 5, err, sizeof err) < 0);
+    CHECK(image_decode(&im, fx_png_rgba, 40, err, sizeof err) < 0 && strstr(err, "damaged"));
+    {
+        unsigned char big[sizeof fx_png_rgba];
+
+        memcpy(big, fx_png_rgba, sizeof big);
+        big[18] = big[22] = 0x7f;           /* 32517 x 32515 */
+        CHECK(image_decode(&im, big, sizeof big, err, sizeof err) < 0 && strstr(err, "large"));
+    }
+    CHECK(image_name_like("a/b.JPG") && image_name_like("x.png") && !image_name_like("a.png/x"));
+
+    /* the editor: an image opens as one, fit to the pane */
+    CHECK(make_dir(dir, sizeof dir) != NULL);
+    snprintf(path, sizeof path, "%s/a.png", dir);
+    snprintf(path2, sizeof path2, "%s/b.ppm", dir);
+    write_file(path, (const char *)fx_png_rgba, sizeof fx_png_rgba);
+    write_file(path2, (const char *)fx_ppm, sizeof fx_ppm);
+    editor_init(&e);
+    e.clipboard_osc52 = 0;
+    e.rows = 12;
+    e.cols = 40;
+    d = editor_open_doc(&e, path, err, sizeof err);
+    CHECK(d && d->img && d->readonly && !d->numbers && e.ndocs == 1);
+    editor_render_prepare(&e);
+    editor_img_geom(e.layout.active, d, &e.layout.active->view, &g);
+    /* 5 x 3: as wide as the pane, or as high */
+    CHECK((g.dw == g.W && g.dh <= g.H2) || (g.dh == g.H2 && g.dw <= g.W));
+    CHECK(editor_img_pixel(&e, d, &g, g.ox + g.dw - 1, g.oy, &c) && c.r == 200 && c.g == 0);
+    CHECK(!editor_img_pixel(&e, d, &g, 0, g.oy - 1, &c));
+    /* the pixel with alpha 40 on the checkerboard */
+    CHECK(editor_img_pixel(&e, d, &g, g.ox, g.oy, &c) && c.r != 10);
+    play_src(&e, "type 1\n");
+    editor_img_geom(e.layout.active, d, &e.layout.active->view, &g);
+    CHECK(g.num == 1 && g.den == 1 && g.dw == 5 && g.ox == (g.W - 5) / 2);
+    play_src(&e, "type +\ntype +\n");
+    CHECK(e.layout.active->view.izoom == 2000);
+    play_src(&e, "type -\n");
+    CHECK(e.layout.active->view.izoom == 1500);
+    play_src(&e, "type 0\n");
+    CHECK(e.layout.active->view.izoom == 0);
+    /* larger than the pane: the arrows scroll, as far as the edge */
+    play_src(&e, "type ++++++++++++\nright\nright\n");
+    CHECK(e.layout.active->view.izoom == 16000 && e.layout.active->view.ix > 0);
+    play_src(&e, "end\n");
+    editor_img_geom(e.layout.active, d, &e.layout.active->view, &g);
+    CHECK(e.layout.active->view.ix == g.dw - g.W && e.layout.active->view.iy == g.dh - g.H2);
+    /* text commands are refused; saving too */
+    play_src(&e, "ctrl+d\n");
+    CHECK(strstr(e.msg, "image") != NULL);
+    play_src(&e, "ctrl+s\n");
+    {
+        size_t fn;
+        char *fp = read_file(path, &fn);
+
+        CHECK(fn == sizeof fx_png_rgba && memcmp(fp, fx_png_rgba, fn) == 0);
+        free(fp);
+    }
+    /* the next image of the folder, in its place */
+    play_src(&e, "pgdn\n");
+    CHECK(e.doc->img && e.doc->img->im.fmt == IMG_PNM && e.ndocs == 1 && strstr(e.msg, "2 / 2"));
+    play_src(&e, "pgdn\n");
+    CHECK(strstr(e.msg, "No more images") != NULL);
+    play_src(&e, "pgup\n");
+    CHECK(e.doc->img && e.doc->img->im.fmt == IMG_PNG);
+    /* its bytes and back */
+    play_src(&e, "alt+shift+h\n");
+    CHECK(e.doc->hex && !e.doc->img && hex_get(e.doc->hex, 1) == 'P');
+    play_src(&e, "alt+shift+h\n");
+    CHECK(e.doc->img && !e.doc->hex);
+    editor_free(&e);
+
+    /* an image xted cannot read: its bytes */
+    write_file(path, (const char *)fx_png_rgba, 60);
+    editor_init(&e);
+    d = editor_open_doc(&e, path, err, sizeof err);
+    CHECK(d && d->hex && !d->img && strstr(e.msg, "damaged") != NULL);
+    editor_free(&e);
+    write_file(path, (const char *)fx_png_rgba, sizeof fx_png_rgba);
+
+    /* the browser on an image: it is shown in the active pane, Enter takes it */
+    editor_init(&e);
+    e.rows = 12;
+    e.cols = 60;
+    editor_show_tree(&e, dir);
+    for (i = 0; i < e.tree.n && strcmp(e.tree.e[i].path, path) != 0; i++)
+        ;
+    CHECK(i < e.tree.n);
+    e.tree.sel = i;
+    e.sidebar_focus = 1;
+    editor_render_prepare(&e);
+    CHECK(e.peek && e.peek->img && e.ndocs == 1 && !e.doc->img);
+    d = e.peek;
+    kkey(&e, KEY_ENTER, 0);
+    CHECK(!e.peek && e.doc == d && e.doc->img);
+    e.sidebar_focus = 0;
+    editor_render_prepare(&e);
+    CHECK(!e.peek && !e.peek_path);
+    editor_free(&e);
+
+    /* xted --cat: half blocks as wide as asked, or the bytes */
+    editor_init(&e);
+    {
+        SBuf out = SBUF_INIT;
+
+        d = editor_view_load(&e, path, NULL, err, sizeof err);
+        CHECK(d && d->img);
+        editor_view_print(&e, d, NULL, 80, 0, &out);
+        CHECK(out.len == sizeof fx_png_rgba && memcmp(out.p, fx_png_rgba, out.len) == 0);
+        out.len = 0;
+        editor_view_print(&e, d, NULL, 3, 1, &out);
+        sbuf_add(&out, "", 1);
+        /* 3 columns, so 3 x 2 pixels: one row of half blocks and a half row */
+        {
+            const char *q = out.p;
+            int blocks = 0;
+
+            while ((q = strstr(q, "\xe2\x96\x80")) != NULL) {
+                blocks++;
+                q += 3;
+            }
+            CHECK(blocks == 3 && strchr(out.p, '\n') == out.p + out.len - 2);
+        }
+        sbuf_free(&out);
+        doc_free(d);
+    }
+    editor_free(&e);
+    rm_rf(dir);
+}
+
+/* The graphics protocols: the answers of the terminal, the images written in them, the panes
+ * drawn with them. */
+static void test_gfx(void)
+{
+    static const char da_sixel[] = "\x1b[?62;4;22c", da[] = "\x1b[?64;1;22c";
+    unsigned char px[3 * 7 * 4];
+    Gfx g;
+    Key k;
+    SBuf o = SBUF_INIT;
+    Image im;
+    char err[128];
+    size_t i, n;
+
+    /* the answers: kitty's, a cell, the attributes last */
+    memset(&g, 0, sizeof g);
+    CHECK(!gfx_reply(&g, "\x1b[6;18;9t", 9, NULL, NULL) && g.cw == 9 && g.ch == 18);
+    CHECK(gfx_reply(&g, da_sixel, strlen(da_sixel), NULL, NULL) && g.found == GFX_SIXEL);
+    memset(&g, 0, sizeof g);
+    CHECK(gfx_reply(&g, "\x1b_Gi=31;OK\x1b\\\x1b[?62;4c", 20, NULL, NULL) &&
+          g.found == GFX_KITTY);
+    memset(&g, 0, sizeof g);
+    CHECK(!gfx_reply(&g, "\x1b_Gi=31;ENOTSUPPORTED:x\x1b\\", 26, NULL, NULL) && !g.kitty);
+    CHECK(gfx_reply(&g, da, strlen(da), NULL, NULL) && g.found == GFX_BLOCKS);
+    CHECK(gfx_reply(&g, da, strlen(da), "WezTerm", NULL) && g.found == GFX_ITERM);
+    CHECK(gfx_reply(&g, da, strlen(da), NULL, "iTerm2") && g.found == GFX_ITERM);
+    /* 14 is not 4 */
+    CHECK(gfx_reply(&g, "\x1b[?14;41c", 10, NULL, NULL) && g.found == GFX_BLOCKS);
+    CHECK(gfx_preset("/tmp/tmux-1000/default,1,0", NULL) == GFX_BLOCKS &&
+          gfx_preset(NULL, "1.pts") == GFX_BLOCKS && gfx_preset("", NULL) == -1);
+    g.mode = GFX_SIXEL;
+    CHECK(gfx_proto(&g) == GFX_SIXEL);
+    g.mode = GFX_AUTO;
+    g.found = 0;
+    CHECK(gfx_proto(&g) == GFX_BLOCKS);
+    CHECK(gfx_parse("iterm") == GFX_ITERM && gfx_parse("x") < 0 &&
+          strcmp(gfx_name(GFX_BLOCKS), "blocks") == 0);
+
+    /* the answers come from the terminal as KEY_REPLY, not as keys; Alt+_ stays a key */
+    {
+        static const char in[] = "\x1b[?62;4c" "\x1b_Gi=31;OK\x1b\\" "\x1b[6;20;10t" "a" "\x1b_";
+
+        memcpy(term_inbuf, in, sizeof in - 1);
+        term_inpos = 0;
+        term_inlen = sizeof in - 1;
+        {
+            static const char *const want[] = {
+                "\x1b[?62;4c", "\x1b_Gi=31;OK\x1b\\", "\x1b[6;20;10t"
+            };
+            const char *t;
+
+            for (i = 0; i < 3; i++) {
+                term_read_key(&k);
+                t = term_reply_text(&n);
+                CHECK(k.code == KEY_REPLY && n == strlen(want[i]) && memcmp(t, want[i], n) == 0);
+            }
+        }
+        term_read_key(&k);
+        CHECK(k.code == 'a');
+        term_read_key(&k);
+        CHECK(k.code == '_' && k.mods == MOD_ALT);
+    }
+
+    /* 3 x 7 pixels: red, then a transparent column, then green */
+    for (i = 0; i < 21; i++) {
+        unsigned char *p = px + i * 4;
+
+        p[0] = i % 3 == 0 ? 255 : 0;
+        p[1] = i % 3 == 2 ? 255 : 0;
+        p[2] = 0;
+        p[3] = i % 3 == 1 ? 0 : 255;
+    }
+    gfx_sixel(&o, px, 3, 7);
+    sbuf_add(&o, "", 1);
+    /* the header with the size, red (5, 0, 0) and green (0, 6, 0) of the palette, two bands */
+    CHECK(strncmp(o.p, "\x1bP0;1;0q\"1;1;3;7", 16) == 0);
+    CHECK(strstr(o.p, "#210;2;100;0;0") && strstr(o.p, "#36;2;0;100;0"));
+    /* the first band: red in the first column (six pixels: ~), green in the third */
+    CHECK(strstr(o.p, "-#210~-") == NULL && strstr(o.p, "#210~$#36??~-") != NULL);
+    /* the second band: the last row only (@ is the top pixel) */
+    CHECK(strstr(o.p, "-#210@$#36??@-\x1b\\") != NULL);
+    o.len = 0;
+
+    /* the PNG of iTerm2 reads back the same */
+    gfx_png(&o, px, 3, 7);
+    CHECK(image_decode(&im, (const unsigned char *)o.p, o.len, err, sizeof err) == 0 &&
+          im.w == 3 && im.h == 7 && memcmp(im.px, px, sizeof px) == 0);
+    image_free(&im);
+    o.len = 0;
+    gfx_iterm(&o, px, 3, 7, 1, 1);
+    CHECK(strncmp(o.p, "\x1b]1337;File=inline=1;size=", 26) == 0 && o.p[o.len - 1] == 7);
+    o.len = 0;
+
+    /* kitty: pieces of 4096 base64 bytes, the last with m=0 */
+    {
+        unsigned char *big = xmalloc(64 * 64 * 4);
+
+        memset(big, 7, 64 * 64 * 4);
+        gfx_kitty(&o, big, 64, 64, 3, 6, 3);
+        sbuf_add(&o, "", 1);
+        CHECK(strncmp(o.p, "\x1b_Ga=T,f=32,s=64,v=64,i=3,c=6,r=3,q=2,C=1,m=1;",
+                      strlen("\x1b_Ga=T,f=32,s=64,v=64,i=3,c=6,r=3,q=2,C=1,m=1;")) == 0);
+        /* 16384 bytes: 21848 of base64, in 6 pieces */
+        CHECK(strstr(o.p, "\x1b_Gm=1;") && strstr(o.p, "\x1b_Gm=0;") &&
+              strstr(strstr(o.p, "\x1b_Gm=0;") + 1, "\x1b_G") == NULL);
+        free(big);
+    }
+    sbuf_free(&o);
+
+    /* a pane with a protocol: a cell is its pixels, 1:1 is a pixel of the image for each */
+    {
+        char dir[64], path[256];
+        Editor e;
+        Doc *d;
+        ImgGeom gm;
+
+        CHECK(make_dir(dir, sizeof dir) != NULL);
+        snprintf(path, sizeof path, "%s/a.png", dir);
+        write_file(path, (const char *)fx_png_rgba, sizeof fx_png_rgba);
+        editor_init(&e);
+        e.rows = 12;
+        e.cols = 40;
+        d = editor_open_doc(&e, path, err, sizeof err);
+        e.gfx.mode = GFX_KITTY;
+        e.gfx.cw = 10;
+        e.gfx.ch = 20;
+        play_src(&e, "type 1\n");
+        editor_render_prepare(&e);
+        editor_img_geom(e.layout.active, d, &e.layout.active->view, &gm);
+        CHECK(gm.cw == 10 && gm.ch == 20 && gm.W == 10L * win_text_w(e.layout.active) &&
+              gm.dw == 5 && gm.dh == 3);
+        /* the setting goes round, and back to half blocks */
+        play_src(&e, "cmd images\ncmd images\ncmd images\ncmd images\n");
+        CHECK(e.gfx.mode == GFX_AUTO && (e.pend & PEND_IMAGES) && strstr(e.msg, "auto"));
+        editor_render_prepare(&e);
+        editor_img_geom(e.layout.active, d, &e.layout.active->view, &gm);
+        CHECK(gm.cw == 1 && gm.ch == 2);
+        editor_free(&e);
+        rm_rf(dir);
+    }
+}
+
 static void test_config_merge(void)
 {
     Config user, proj;
@@ -10668,6 +11026,8 @@ int main(void)
     test_hex();
     test_hex_compare();
     test_hex_state();
+    test_images();
+    test_gfx();
     test_syntax_incremental();
     test_syntax_brackets();
     test_theme();

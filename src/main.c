@@ -200,7 +200,7 @@ static int md_cat(int argc, char **argv, const char *lang, int hex)
     Editor e;
     SBuf out = SBUF_INIT;
     char err[256];
-    int i, rc = 0, n = 0, rows, width = 80, tty = isatty(STDOUT_FILENO);
+    int i, rc = 0, n = 0, rows = 24, width = 80, tty = isatty(STDOUT_FILENO), asked = 0;
     const char *c = getenv("COLUMNS");
 
     if (tty)
@@ -235,6 +235,13 @@ static int md_cat(int argc, char **argv, const char *lang, int hex)
             continue;
         }
         out.len = 0;
+        if (tty && d->img && !asked) {
+            /* how the terminal takes images: asked once, before the first one */
+            fflush(stdout);
+            e.rows = rows;
+            editor_gfx_sync(&e);
+            asked = 1;
+        }
         editor_view_print(&e, d, lang, width, tty, &out);
         fwrite(out.p, 1, out.len, stdout);
         doc_free(d);
@@ -292,6 +299,7 @@ static int md_view(int argc, char **argv, const char *lang, int hex)
         editor_free(&e);
         return 1;
     }
+    e.gfx.term = 1;
     editor_run(&e);
     term_restore();
     editor_free(&e);
@@ -477,6 +485,7 @@ int main(int argc, char **argv)
         fputs(tr("xted: an interactive terminal is needed\n"), stderr);
         return 1;
     }
+    e.gfx.term = 1;
     /* the first xted gets the files opened from the desktop (xted --remote) */
     if (e.cfg.single_instance != 0) {
         intptr_t h = ipc_listen();

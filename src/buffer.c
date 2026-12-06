@@ -351,12 +351,13 @@ static int read_all(int fd, size_t hint, char **out, size_t *outlen)
 }
 
 /* Replaces the contents with the bytes read from fd, which stays open. */
+static void load_data(Buffer *b, char *data, size_t len, int enc, int force);
+
 static int load_fd(Buffer *b, int fd, int enc, int force, char *err, size_t errlen)
 {
     struct stat st;
     char *data;
-    size_t len, nl_count = 0;
-    const char *p, *end, *first_nl;
+    size_t len;
 
     if (fstat(fd, &st) < 0) {
         snprintf(err, errlen, "%s", strerror(errno));
@@ -366,6 +367,24 @@ static int load_fd(Buffer *b, int fd, int enc, int force, char *err, size_t errl
         snprintf(err, errlen, "%s", strerror(errno));
         return -1;
     }
+    load_data(b, data, len, enc, force);
+    return 0;
+}
+
+int buf_load_mem(Buffer *b, const char *p, size_t n)
+{
+    char *data = xmalloc(n + 1);
+
+    memcpy(data, p, n);
+    load_data(b, data, n, ENC_AUTO, 0);
+    return 0;
+}
+
+/* The lines of data (malloc'd, taken), decoded from enc. */
+static void load_data(Buffer *b, char *data, size_t len, int enc, int force)
+{
+    size_t nl_count = 0;
+    const char *p, *end, *first_nl;
 
     lines_clear(b);
     undo_free(&b->undo);
@@ -403,7 +422,6 @@ static int load_fd(Buffer *b, int fd, int enc, int force, char *err, size_t errl
     b->path = NULL;
     b->modified = 0;
     b->is_new = 0;
-    return 0;
 }
 
 int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen)

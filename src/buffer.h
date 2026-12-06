@@ -62,6 +62,8 @@ int buf_load(Buffer *b, const char *path, char *err, size_t errlen);
 int buf_load_as(Buffer *b, const char *path, int enc, int force, char *err, size_t errlen);
 /* Like buf_load, from an open descriptor: the buffer gets no name. */
 int buf_load_fd(Buffer *b, int fd, char *err, size_t errlen);
+/* The same from the n bytes at p (read already); the buffer has no name. */
+int buf_load_mem(Buffer *b, const char *p, size_t n);
 /* Atomic save (temp file + rename), keeping mode and, if possible, owner.
  * path == NULL saves to b->path. Returns bytes written, or -1 with err. */
 long buf_save(Buffer *b, const char *path, char *err, size_t errlen);

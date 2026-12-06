@@ -1,5 +1,6 @@
 #include "term.h"
 #include "term_in.h"
+#include "util.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -113,6 +114,64 @@ int term_init(void)
 int term_print_init(void)
 {
     return 0;
+}
+
+int term_cell_px(int *cw, int *ch)
+{
+    struct winsize ws;
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) < 0 || ws.ws_col == 0 || ws.ws_row == 0 ||
+        ws.ws_xpixel < ws.ws_col || ws.ws_ypixel < ws.ws_row)
+        return -1;
+    *cw = ws.ws_xpixel / ws.ws_col;
+    *ch = ws.ws_ypixel / ws.ws_row;
+    return 0;
+}
+
+int term_query(const char *q, char *out, size_t n, int timeout_ms)
+{
+    struct termios old, raw;
+    int fd = open("/dev/tty", O_RDWR | O_NOCTTY | O_CLOEXEC);
+    size_t len = 0;
+    long long until;
+    ssize_t r;
+
+    if (fd < 0 || n == 0)
+        return -1;
+    if (tcgetattr(fd, &old) < 0) {
+        close(fd);
+        return -1;
+    }
+    raw = old;
+    raw.c_lflag &= (tcflag_t)~(ECHO | ICANON);
+    raw.c_cc[VMIN] = 0;
+    raw.c_cc[VTIME] = 0;
+    tcsetattr(fd, TCSANOW, &raw);
+    r = write(fd, q, strlen(q));
+    (void)r;
+    until = mono_ms() + timeout_ms;
+    for (;;) {
+        struct pollfd p = { 0, POLLIN, 0 };
+        long long left = until - mono_ms();
+        char *da;
+
+        p.fd = fd;
+        if (left <= 0 || poll(&p, 1, (int)left) <= 0)
+            break;
+        r = read(fd, out + len, n - 1 - len);
+        if (r <= 0)
+            break;
+        len += (size_t)r;
+        out[len] = '\0';
+        /* the attributes are asked last: their answer is the end */
+        da = strstr(out, "\x1b[?");
+        if ((da && strchr(da, 'c')) || len + 1 >= n)
+            break;
+    }
+    out[len] = '\0';
+    tcsetattr(fd, TCSANOW, &old);
+    close(fd);
+    return (int)len;
 }
 
 void term_size(int *rows, int *cols)

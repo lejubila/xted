@@ -6,6 +6,7 @@ Every scenario runs in its own temporary folder, with its own configuration and 
 so the user's files and sessions are never touched."""
 import glob
 import os
+import re
 import signal
 import shutil
 import subprocess
@@ -61,7 +62,7 @@ class Box:
         with open(self.path(name)) as f:
             return f.read()
 
-    def run(self, args, rows=24, cols=80, env=None):
+    def run(self, args, rows=24, cols=80, env=None, replies=None):
         # the channel of the single instance is the box's: never the one of a real xted
         # and no graphical session: the copies never reach the clipboard of the desktop
         e = {"XDG_CONFIG_HOME": self.cfg, "XDG_STATE_HOME": self.state,
@@ -74,7 +75,7 @@ class Box:
         if "menubar" not in text:
             with open(cfg, "w") as f:
                 f.write("menubar = off\n" + text)
-        return Run(EXE, args, rows, cols, e, cwd=self.dir)
+        return Run(EXE, args, rows, cols, e, cwd=self.dir, replies=replies)
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -379,6 +380,176 @@ def hex_compare():
     check("typing changes nothing", "00000000  30 31" in r.screen().text(), r.screen().text())
     r.type("q")
     check("q leaves it", r.finish() == 0)
+    b.close()
+
+
+def png_bytes(w, h, pixel):
+    """A PNG of w x h RGB pixels, pixel(x, y) giving each one: written with the standard library."""
+    import struct, zlib
+    raw = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(w)) for y in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+@scenario
+def image_view():
+    b = Box()
+    red = png_bytes(40, 20, lambda x, y: (255, 0, 0) if x < 20 else (0, 0, 255))
+    with open(b.path("red.png"), "wb") as f:
+        f.write(red)
+    with open(b.path("sky.png"), "wb") as f:
+        f.write(png_bytes(8, 8, lambda x, y: (0, 200, 255)))
+    b.write("notes.txt", "x\n")
+    env = {"COLORTERM": "truecolor"}
+    r = b.run(["red.png"], rows=16, cols=80, env=env)
+    s = r.screen()
+    t = s.text()
+    check("an image opens as pixels: half blocks, its size in the status line",
+          "\u2580" in t and "PNG  40\u00d720" in t and "fit" in t, t)
+    row = s.lines().index(next(x for x in s.lines() if "\u2580" in x))
+    cells = [s.back[row][x] for x in range(s.cols) if s.cells[row][x] == "\u2580"]
+    check("the colors of the image: red on the left, blue on the right",
+          cells and cells[0] == (255, 0, 0) and cells[-1] == (0, 0, 255), repr(cells[:3]))
+    r.type("1", 0.3)
+    check("1: a pixel for each half cell", "100%" in r.screen().text(), r.screen().lines()[-2])
+    r.type("+", 0.3)
+    check("+ zooms in", "150%" in r.screen().text(), r.screen().lines()[-2])
+    r.type("0", 0.3)
+    check("0: as large as the pane again", "(fit)" in r.screen().text(), r.screen().lines()[-2])
+    r.type("\t", 0.3)
+    check("Tab switches the checkerboard", "Checkerboard off" in r.screen().text(),
+          r.screen().lines()[-1])
+    r.type("\x1b[6~", 0.4)
+    t = r.screen().text()
+    check("PgDn: the next image of the folder, in its place", "sky.png (2 / 2)" in t and
+          "PNG  8\u00d78" in t and "red.png" not in r.screen().lines()[0], t)
+    r.type(alt("H"), 0.4)
+    check("Alt+Shift+H: its bytes", "89 50 4e 47" in r.screen().text(), r.screen().text())
+    r.type(alt("H"), 0.4)
+    check("and back to the image", "PNG  8\u00d78" in r.screen().text(), r.screen().text())
+    quit_(r)
+
+    # the file browser shows the image it is on; Enter opens it
+    r = b.run(["notes.txt"], rows=16, cols=80, env=env)
+    r.type(ctrl("b"), 0.3)
+    for _ in range(4):
+        if "PNG  40\u00d720" in r.screen().text():
+            break
+        r.type("\x1b[B", 0.3)
+    t = r.screen().text()
+    check("the browser on an image: the pane shows it", "PNG  40\u00d720" in t and "\u2580" in t, t)
+    r.type("\x1b[B", 0.3)
+    check("on the next file: that one", "PNG  8\u00d78" in r.screen().text(), r.screen().text())
+    r.type(ESC, 0.3)
+    t = r.screen().text()
+    check("Esc: the text again", "\u2580" not in t and "PNG" not in t, t)
+    r.type(ctrl("b"), 0.3)
+    for _ in range(4):
+        if "PNG  8\u00d78" in r.screen().text():
+            break
+        r.type("\x1b[B", 0.3)
+    r.type(ENTER, 0.4)
+    t = r.screen().text()
+    check("Enter opens it in a tab", "sky.png" in t and "PNG  8\u00d78" in t, t)
+    quit_(r)
+
+    out = subprocess.run([EXE, "--cat", "red.png"], cwd=b.dir, capture_output=True)
+    check("--cat into a pipe: the bytes of the file", out.stdout == red, repr(out.stdout[:20]))
+    r = b.run(["--cat", "red.png"], cols=30, env=env)
+    r.finish()
+    check("--cat on a terminal: the image in half blocks, as wide as the terminal",
+          r.status == 0 and "\u2580".encode() in r.out and b"48;2;255;0;0" in r.out, r.out[:200])
+    r = b.run(["--view", "red.png"], rows=12, cols=60, env=env)
+    t = r.screen().text()
+    check("--view: the image, no menu", "\u2580" in t and "File  Edit" not in t, t)
+    r.type("q")
+    check("q leaves it", r.finish() == 0)
+    b.close()
+
+
+SIXEL_TERM = {b"\x1b[16t": b"\x1b[6;20;10t", b"\x1b[c": b"\x1b[?62;4;22c"}
+KITTY_TERM = {b"a=q": b"\x1b_Gi=31;OK\x1b\\", b"\x1b[16t": b"\x1b[6;20;10t",
+              b"\x1b[c": b"\x1b[?62;22c"}
+
+
+@scenario
+def image_gfx():
+    b = Box()
+    with open(b.path("red.png"), "wb") as f:
+        f.write(png_bytes(40, 20, lambda x, y: (255, 0, 0) if x < 20 else (0, 0, 255)))
+    env = {"COLORTERM": "truecolor"}
+
+    # a terminal with Sixel: asked once, the image drawn in it, half blocks under a menu
+    r = b.run(["red.png"], rows=16, cols=80, env=env, replies=SIXEL_TERM)
+    r.wait(0.5)
+    s = r.screen()
+    check("the terminal is asked about images once",
+          r.out.count(b"\x1b[c") == 1 and r.out.count(b"a=q") == 1, repr(r.out[:300]))
+    check("Sixel: the image as pixels, in the pane, no half blocks",
+          [i[0] for i in s.images] == ["sixel"] and "\u2580" not in s.text() and
+          "\"1;1;560;280" in s.images[0][3], repr([i[:3] for i in s.images]))
+    n = len(s.images)
+    r.type("\x1b[21~", 0.4)                # F10: the menu covers the pane
+    s = r.screen()
+    check("a menu over the image: half blocks until it closes",
+          "\u2580" in s.text() and len(s.images) == n, s.text())
+    r.type(ESC, 0.4)
+    s = r.screen()
+    check("closed: the image drawn again", len(s.images) == n + 1 and "\u2580" not in s.text(),
+          repr([i[:3] for i in s.images]))
+    r.type("1", 0.4)
+    s = r.screen()
+    size = re.search(r'"1;1;(\d+);(\d+)', s.images[-1][3])
+    check("1:1 is a pixel of the image for a pixel of the screen (in whole cells)",
+          size and int(size.group(1)) in (40, 50) and int(size.group(2)) in (20, 40) and
+          "100%" in s.text(), s.images[-1][3][:40])
+    r.type(alt("x"), "Images", 0.4)
+    check("the palette shows how images are drawn", "auto (sixel)" in r.screen().text(),
+          r.screen().text())
+    r.type(ENTER, 0.4)
+    check("Enter: the next way (kitty), the palette stays", "kitty" in r.screen().text(),
+          r.screen().text())
+    r.type(ESC, 0.4)
+    s = r.screen()
+    check("the list closed: the image drawn with kitty", s.images[-1][0] == "kitty",
+          repr([i[:3] for i in s.images]))
+    r.type(ctrl("q"), 0.3)
+    r.finish()
+
+    # kitty: the image goes away (deleted) when a list covers it
+    r = b.run(["red.png"], rows=16, cols=80, env=env, replies=KITTY_TERM)
+    r.wait(0.5)
+    s = r.screen()
+    check("kitty: the image drawn with its protocol", s.images and s.images[-1][0] == "kitty",
+          repr([i[:3] for i in s.images]))
+    r.type(alt("x"), 0.4)
+    s = r.screen()
+    check("a list over it: deleted, half blocks", s.images[-1][0] == "kitty-delete" and
+          "\u2580" in s.text(), repr([i[:3] for i in s.images]))
+    r.type(ESC, ctrl("q"), 0.3)
+    r.finish()
+
+    # images = blocks: nothing asked, nothing drawn but half blocks
+    b.write(".cfg/xted/config", "menubar = off\nimages = blocks\n")
+    r = b.run(["red.png"], rows=16, cols=80, env=env, replies=SIXEL_TERM)
+    r.wait(0.5)
+    check("images = blocks: the terminal is not asked",
+          b"\x1b[c" not in r.out and not r.screen().images and "\u2580" in r.screen().text(),
+          repr(r.out[:200]))
+    r.type(ctrl("q"), 0.3)
+    r.finish()
+    b.write(".cfg/xted/config", "menubar = off\n")
+
+    # --cat on a terminal with Sixel: the image, and the cursor under it
+    r = b.run(["--cat", "red.png"], rows=16, cols=30, env=env, replies=SIXEL_TERM)
+    r.finish()
+    s = r.screen()
+    check("--cat with Sixel: the image under the cursor, as wide as the terminal",
+          r.status == 0 and s.images and s.images[0][0] == "sixel" and
+          "\"1;1;40;20" in s.images[0][3], repr(r.out[-200:]))
     b.close()
 
 

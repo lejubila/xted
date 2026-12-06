@@ -24,7 +24,8 @@ enum {
     KEY_PASTE,      /* bracketed paste: the text is in term_paste_text() */
     KEY_MOUSE,      /* a mouse event: see term_mouse_event() */
     KEY_EOF,
-    KEY_CMD         /* a button of the message row for a command with no key: its index in mods */
+    KEY_CMD,        /* a button of the message row for a command with no key: its index in mods */
+    KEY_REPLY       /* the terminal answering a question (term_reply_text): not a key */
 };
 
 #define CTRL(c) ((c) & 0x1f)
@@ -71,6 +72,15 @@ void term_read_key(Key *k);
 const char *term_paste_text(size_t *n);
 /* Sets that text (a paste played back from a macro). */
 void term_paste_set(const char *s, size_t n);
+/* The bytes of the last KEY_REPLY: a device attributes report (ESC [ ? … c), a size in pixels
+ * (ESC [ 4/6 ; h ; w t) or an APC string (ESC _ … ESC \\). */
+const char *term_reply_text(size_t *n);
+/* The size of a cell in pixels from the system, when it knows it: 0, or -1. */
+int term_cell_px(int *cw, int *ch);
+/* Without term_init (xted --cat): writes q to the terminal and collects what it answers until
+ * a device attributes report (ESC [ ? … c), at most timeout_ms; the bytes in out (NUL-ended),
+ * their number, or -1 when there is no terminal to ask. */
+int term_query(const char *q, char *out, size_t n, int timeout_ms);
 /* Reports clicks, drags and the wheel (xterm SGR protocol) as KEY_MOUSE; off by default. */
 void term_mouse(int on);
 /* The event of the last KEY_MOUSE. */

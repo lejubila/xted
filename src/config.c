@@ -1,5 +1,6 @@
 #include "sys.h"
 #include "config.h"
+#include "gfx.h"
 #include "i18n.h"
 #include "util.h"
 
@@ -39,6 +40,7 @@ void config_init(Config *c)
     c->colors = -1;
     c->glyphs = -1;
     c->keybar = -1;
+    c->images = -1;
     c->ai_context = -1;
     c->ai_side = -1;
 }
@@ -422,6 +424,10 @@ int config_parse(Config *c, const char *text, size_t n)
                         r = -2;
                     if (r != -2)
                         r = 0;
+                } else if (!strcmp(key, "images")) {
+                    /* how images are drawn: auto, kitty, sixel, iterm, blocks */
+                    c->images = gfx_parse(lv);
+                    r = c->images < 0 ? -2 : 0;
                 } else if (!strcmp(key, "glyphs")) {
                     /* the symbols drawn: unicode (▸ ▾ │ ●), windows (► ▼, which every
                      * Windows console font has) or ascii (+ - | *), for fonts that lack them */

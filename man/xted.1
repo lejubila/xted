@@ -114,6 +114,8 @@ wide (80 without it).
 Any other file is printed as it is: on a terminal with the colours of its language and the tabs
 as spaces (the tab width of its configuration), into a pipe or a file byte for byte, with no
 escape sequences.
+An image is printed with colored half blocks, as wide as the terminal (see IMAGES); into a pipe,
+byte for byte.
 The language is the one the editor would choose (name, first line);
 .B \-
 reads the text from standard input, Markdown unless its first line tells another language.
@@ -550,6 +552,43 @@ opens below a list of the ranges that differ (offset, length, first bytes of bot
 on a line goes there.
 .B "xted \-\^\-hex \-\^\-diff a b"
 starts with the two files compared.
+.SH IMAGES
+PNG (every kind, interlaced too), JPEG (baseline and progressive, turned as the camera says), GIF
+(the first frame), BMP, ICO and PNM files open as pictures, read-only, drawn with colored half
+blocks: two pixels in each cell (without colors, characters by brightness).
+The picture fits the pane;
+.B +
+and
+.B \-
+zoom,
+.B 0
+fits it again,
+.B 1
+shows a pixel for each half cell; the arrows, Home, End, the wheel and dragging scroll a picture
+larger than the pane;
+.B PgUp
+and
+.B PgDn
+go to the other images of the folder, by name;
+.B Tab
+switches the checkerboard under the transparent pixels.
+The status line shows the format, the size in pixels, the bytes of the file and the zoom;
+Alt+Shift+H shows the bytes and goes back.
+In the file browser, the image it is on is shown in the active pane, and Enter opens it.
+Files over 64 MB, images over 50 megapixels and images xted cannot read open as bytes.
+.B "xted \-\^\-view photo.jpg"
+shows the image in the whole terminal,
+.B "xted \-\^\-cat photo.jpg"
+prints it as wide as the terminal (into a pipe, the bytes of the file).
+.PP
+In a terminal with a graphics protocol (kitty, Sixel, iTerm2) the image is drawn with its real
+pixels, and
+.B 1
+shows a pixel of the image for each pixel of the screen.
+The first time an image is shown xted asks the terminal which one it has (see
+.B images
+under CONFIGURATION); until it answers, in tmux and screen, and while a menu or a list covers
+the pane, half blocks.
 .SH SEARCH BAR
 While the search bar is open:
 .B Alt+C
@@ -740,6 +779,13 @@ off for the other languages.
 .B keybar
 Where the keys of the context go (they are buttons for the mouse):
 .BR message " (default: in the message row), " line " (a row of their own) or " off .
+.TP
+.B images
+How images are drawn:
+.B auto
+(default: the terminal is asked the first time one is shown; half blocks in tmux and screen),
+.BR kitty ", " sixel ", " iterm " (the graphics protocols) or " blocks
+(half blocks, in any terminal).
 .TP
 .B keep_unsaved
 .BR on " (default) or " off :

@@ -402,6 +402,7 @@ check	controlla
 definition	definizione
 Key bar	Barra dei tasti
 Key bar: %s	Barra dei tasti: %s
+Images: %s	Immagini: %s
 usage: xted [file[:line[:column]] ...]\n     xted -       reads the text from stdin\n     xted -V      shows the version (also --version)\n     xted --remote file...  opens the files in the xted already open, if there is one\n     xted --cat file...     prints the files: Markdown rendered, sources coloured\n                            ('-': stdin)\n     xted --view file       shows the file to read, as --cat does (q quits)\n     xted --lang name       with --cat and --view: the language ('text': none)\n     xted --hex file...     opens the files in hex (with --cat, --view: as bytes)\n     xted --hex --diff a b  compares two files in hex, side by side\nconfiguration: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n	uso: xted [file[:riga[:colonna]] ...]\n     xted -       legge il testo da stdin\n     xted -V      mostra la versione (anche --version)\n     xted --remote file...  apre i file nello xted già aperto, se ce n\'è uno\n     xted --cat file...     stampa i file: Markdown reso, sorgenti colorati\n                            ('-': stdin)\n     xted --view file       mostra il file da leggere, come fa --cat (q esce)\n     xted --lang nome       con --cat e --view: il linguaggio ('text': nessuno)\n     xted --hex file...     apre i file in esadecimale (con --cat e --view: come byte)\n     xted --hex --diff a b  confronta due file in esadecimale, affiancati\nconfigurazione: %APPDATA%\\xted: config, syntax\\, themes\\, lang\\\n
   Alt+C  match case          Alt+W  whole words\n  Up, Down  previous and next match     Enter  keep it     Esc  go back\n  Replacing: y replaces, n skips, a replaces all the others, Esc stops.\n	  Alt+C  maiuscole e minuscole   Alt+W  parole intere\n  Su, Giù  occorrenza precedente e successiva     Invio  la tiene     Esc  torna indietro\n  Sostituendo: s sostituisce, n salta, t sostituisce tutte le altre, Esc si ferma.\n
 New file: 	Nuovo file: 
@@ -812,6 +813,29 @@ text	testo
 the file is too large	il file è troppo grande
 the file is too large to change	il file è troppo grande per modificarlo
 Hex view (Alt+Shift+H)	Vista esadecimale (Alt+Shift+H)
+fit	adatta
+The largest zoom	Lo zoom massimo
+The smallest zoom	Lo zoom minimo
+No more images after this one	Nessun'altra immagine dopo questa
+No more images before this one	Nessun'altra immagine prima di questa
+%s: not available in the image view	%s: non disponibile nella vista dell'immagine
+Checkerboard on	Scacchiera accesa
+Checkerboard off	Scacchiera spenta
+the image is damaged	l'immagine è danneggiata
+the image is too large (%ld x %ld pixels)	l'immagine è troppo grande (%ld x %ld pixel)
+compressed BMP images are not supported	le immagini BMP compresse non sono supportate
+not an image xted can show	non è un'immagine che xted sa mostrare
+the file is too large to be shown	il file è troppo grande per essere mostrato
+JPEG images of 12 bits are not supported	le immagini JPEG a 12 bit non sono supportate
+this kind of JPEG image is not supported	questo tipo di immagine JPEG non è supportato
+«%s» is not shown as an image (%s): its bytes	«%s» non si mostra come immagine (%s): i suoi byte
+An image is not saved by xted	xted non salva le immagini
+zoom	zoom
+next image	immagine seguente
+checkerboard	scacchiera
+bytes	byte
+Images	Immagini
+  PNG, JPEG, GIF, BMP, ICO and PNM files open as pictures (also from the\n  file browser, which shows the one it is on): + and - zoom, 0 fits the\n  pane, 1 shows a pixel for each half cell, the arrows and the mouse\n  scroll, PgUp and PgDn go to the other images of the folder, Tab\n  switches the checkerboard under transparent pixels. In a terminal with\n  kitty, Sixel or iTerm2 images the real pixels are drawn (as the images\n  setting says).\n	  I file PNG, JPEG, GIF, BMP, ICO e PNM si aprono come immagini (anche dal\n  browser dei file, che mostra quella su cui si trova): + e - cambiano lo\n  zoom, 0 adatta al pannello, 1 mostra un pixel per mezza cella, le frecce\n  e il mouse scorrono, PgSu e PgGiù passano alle altre immagini della\n  cartella, Tab accende e spegne la scacchiera sotto i pixel trasparenti. In un\n  terminale con le immagini di kitty, Sixel o iTerm2 si disegnano i pixel\n  veri (come dice l'impostazione images).\n
   %zu differences	  %zu differenze
 No more differences after this one	Nessun'altra differenza dopo questa
 No more differences before this one	Nessun'altra differenza prima di questa

@@ -62,7 +62,8 @@ static const char *const m_options[] = {
     "toggle_mouse", "toggle_autosuggest", "toggle_autopair", "toggle_overwrite", "toggle_git",
     "toggle_clipboard", "toggle_menubar", "toggle_recover", "-", "indent_tabs", "indent_spaces_2",
     "indent_spaces_4", "indent_spaces_8", "indent_detect", "indent_to_spaces", "indent_to_tabs",
-    "-", "colors", "glyphs", "keybar", "keyboard_shortcuts", "language", "-", "save_settings",
+    "-", "colors", "glyphs", "keybar", "images", "keyboard_shortcuts", "language", "-",
+    "save_settings",
     NULL
 };
 static const char *const m_help[] = { "help", "about", NULL };
@@ -259,8 +260,10 @@ int menu_enabled(const Editor *e, int cmd)
     id = commands[cmd].id;
     if (e->doc->hex && !editor_hex_cmd_on(cmd))
         return 0;
+    if (e->doc->img && !editor_img_cmd_on(cmd))
+        return 0;
     if (strcmp(id, "hex") == 0 || strcmp(id, "hex_compare") == 0)
-        return e->doc->hex || (has_file(e->doc) && !e->doc->buf.is_new);
+        return e->doc->hex || e->doc->img || (has_file(e->doc) && !e->doc->buf.is_new);
     if (strcmp(id, "hex_compare_list") == 0)
         return e->hcmp.a != NULL;
     if (e->doc->hex && (strcmp(id, "undo") == 0 || strcmp(id, "redo") == 0))

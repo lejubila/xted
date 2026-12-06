@@ -397,6 +397,16 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
   byte diversi evidenziati, pannelli che scorrono insieme, il numero delle differenze nella
   barra di stato, `F8`/`Shift+F8` alla successiva e alla precedente; «Elenco delle differenze»
   le elenca in un pannello sotto (Invio ci va). Da riga di comando: `xted --hex --diff a b`.
+- **Immagini**: PNG, JPEG, GIF, BMP, ICO e PNM si aprono come immagini, disegnate a colori con
+  mezzi blocchi (funziona in ogni terminale con i colori, anche PuTTY e via SSH). `+` e `-`
+  cambiano lo zoom, `0` adatta al pannello, `1` mostra un pixel per mezza cella, frecce, rotella
+  e trascinamento scorrono, `PgSu`/`PgGiù` passano alle altre immagini della cartella, `Tab`
+  accende e spegne la scacchiera sotto la trasparenza. Il browser dei file mostra l'immagine su
+  cui si trova, Invio la apre. `xted --view foto.jpg` la mostra a tutto schermo, `xted --cat
+  foto.jpg` la stampa nel terminale. Nei terminali con un protocollo grafico (kitty, WezTerm,
+  foot, Konsole, xterm con Sixel, iTerm2, Windows Terminal 1.22+) l'immagine usa i pixel veri:
+  xted lo chiede al terminale la prima volta; `images = blocks` (o il comando «Immagini»)
+  torna ai mezzi blocchi.
 - **UTF-8 completo**, con larghezza corretta dei caratteri larghi (CJK, emoji).
 - **Sessione** per cartella (file aperti e cursore, pannelli, la chat dell'AI se aperta: il suo
   testo e la conversazione, che prosegue), in `$XDG_STATE_HOME/xted/sessions/`.
@@ -963,6 +973,7 @@ clipboard = on            # copie anche negli appunti di sistema (OSC 52)
 colors = auto             # auto | truecolor | 256 | 16 | none
 glyphs = unicode          # unicode (▸ ▾ │) | windows (► ▼, in tutti i font di Windows) | ascii (+ - |)
 keybar = message          # i tasti del contesto: message (nella riga dei messaggi) | line (riga a sé) | off
+images = auto             # le immagini: auto (chiede al terminale) | kitty | sixel | iterm | blocks
 line_numbers = off        # i numeri di riga (Alt+G)
 show_invisibles = off     # fine riga, tab e spazi finali visibili (Alt+J)
 

@@ -200,6 +200,7 @@ const Command commands[] = {
     { "colors", N_("Colors"), "", editor_cmd_colors, 0, 0, G_SETTINGS, ST_COLORS },
     { "glyphs", N_("Glyphs"), "", editor_cmd_glyphs, 0, 0, G_SETTINGS, ST_GLYPHS },
     { "keybar", N_("Key bar"), "", editor_cmd_keybar, 0, 0, G_SETTINGS, ST_KEYBAR },
+    { "images", N_("Images"), "", editor_cmd_images, 0, 0, G_SETTINGS, ST_IMAGES },
     { "language", N_("Language"), "", editor_cmd_language, 0, 0, G_SETTINGS, ST_LANG },
     { "keyboard_shortcuts", N_("Keyboard shortcuts…"), "", editor_cmd_keys, 0, 0, G_SETTINGS,
       ST_NONE },
@@ -269,6 +270,9 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
         return 2;
     case ST_KEYBAR:
         snprintf(val, n, "%s", editor_keybar_name(e->keybar));
+        return 2;
+    case ST_IMAGES:
+        editor_images_label(e, val, n);
         return 2;
     default:
         val[0] = '\0';

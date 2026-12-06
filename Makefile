@@ -112,7 +112,7 @@ TERMSRC  = src/term.c
 SHELLSRC = src/shell.c src/ipc_unix.c src/launch.c src/clip_unix.c src/sys_unix.c
 endif
 LIBSRC   = src/util.c src/utf8.c $(TERMSRC) src/term_keys.c src/undo.c src/clip.c src/buffer.c \
-           src/syntax.c src/langs.c src/theme.c src/themeedit.c src/doc.c src/layout.c src/fuzzy.c src/picker.c src/lineedit.c src/files.c src/session.c src/recent.c src/search.c src/find.c src/commands.c src/complete.c src/snippet.c src/snipedit.c src/cursors.c src/fold.c src/wrap.c src/menu.c src/format.c $(SHELLSRC) src/ipc.c src/unsaved.c src/recover.c src/run.c src/errors.c src/keymap.c src/keyedit.c src/macro.c src/macrocmd.c src/ai.c src/aicmd.c src/hex.c src/hexcmd.c src/config.c src/git.c src/tags.c src/mouse.c src/symbols.c src/stdsym.c src/indent.c src/editorconfig.c src/cfgsave.c src/i18n.c src/imports.c src/json.c src/md.c \
+           src/syntax.c src/langs.c src/theme.c src/themeedit.c src/doc.c src/layout.c src/fuzzy.c src/picker.c src/lineedit.c src/files.c src/session.c src/recent.c src/search.c src/find.c src/commands.c src/complete.c src/snippet.c src/snipedit.c src/cursors.c src/fold.c src/wrap.c src/menu.c src/format.c $(SHELLSRC) src/ipc.c src/unsaved.c src/recover.c src/run.c src/errors.c src/keymap.c src/keyedit.c src/macro.c src/macrocmd.c src/ai.c src/aicmd.c src/hex.c src/hexcmd.c src/image.c src/png.c src/jpeg.c src/imgcmd.c src/gfx.c src/config.c src/git.c src/tags.c src/mouse.c src/symbols.c src/stdsym.c src/indent.c src/editorconfig.c src/cfgsave.c src/i18n.c src/imports.c src/json.c src/md.c \
            src/render.c src/edit.c src/editor.c
 OBJ      = $(LIBSRC:src/%.c=$(BUILD)/%.o) $(BUILD)/main.o
 ifeq ($(MODE),win)
@@ -122,8 +122,8 @@ EXTRA    = $(BUILD)/xtedw.exe
 endif
 
 
-ifeq ($(MODE),cross)
-# a binary of another CPU never takes the place of ./xted
+# a binary of another CPU never takes the place of ./xted (./xted.exe is the x86_64 one)
+ifneq ($(filter cross winarm64,$(MODE) $(MODE)$(ARCH)),)
 MAIN     = $(BUILD)/$(PROG)
 else
 MAIN     = $(PROG)
@@ -168,9 +168,9 @@ $(BUILD)/xtedw.exe: src/xtedw.c src/ipc.c src/ipc_win.c src/win/appid.h $(BUILD)
 	$(STRIP) -s $@
 
 # on Windows with the program's manifest: the tests run with its UTF-8 code page
-$(BUILD)/test_core$(EXE): tests/test_core.c $(LIBSRC) $(RESOBJ)
+$(BUILD)/test_core$(EXE): tests/test_core.c tests/test_images.inc $(LIBSRC) $(RESOBJ)
 	@mkdir -p $(BUILD)
-	$(CC) $(WARN) $(DEFS) $(CFLAGS) -Isrc -o $@ $^ $(LDFLAGS) $(LDLIBS)
+	$(CC) $(WARN) $(DEFS) $(CFLAGS) -Isrc -o $@ $(filter-out %.inc,$^) $(LDFLAGS) $(LDLIBS)
 
 ifeq ($(MODE),win)
 # built here, run on Windows (from its folder: it makes \tmp on the drive)

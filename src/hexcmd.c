@@ -4,6 +4,7 @@
 #include "edit.h"
 #include "editor.h"
 #include "hex.h"
+#include "image.h"
 #include "i18n.h"
 #include "utf8.h"
 #include "util.h"
@@ -511,7 +512,7 @@ static const char *const plain_ids[] = {
     "hex_compare", "hex_compare_list",
     "ai_model", "help", "about", "palette", "menu", "redraw", "hex", "toggle_mouse",
     "toggle_menubar", "toggle_recover", "toggle_clipboard", "theme", "theme_edit", "colors",
-    "glyphs", "keybar", "language", "keyboard_shortcuts"
+    "glyphs", "keybar", "images", "language", "keyboard_shortcuts"
 };
 static const char *const own_ids[] = {
     "undo", "redo", "copy", "cut", "paste", "select_all", "find", "find_next", "find_prev",
@@ -780,6 +781,9 @@ Doc *editor_hex_switch(Editor *e, Doc *d, int hex)
         if (doc_load_hex(nd, d->buf.path, HEX_MEM_MAX, err, sizeof err) < 0)
             goto fail;
         v.hoff = off < hex_size(nd->hex) ? off : hex_size(nd->hex);
+    } else if (image_detect_file(d->buf.path) != IMG_NONE &&
+               doc_load_image(nd, d->buf.path, err, sizeof err) == 0) {
+        /* an image goes back to being one */
     } else {
         /* the line and the byte of the cursor's byte */
         for (i = 0; i < dv->hoff; i++) {

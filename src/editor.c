@@ -20,6 +20,7 @@
 #include "format.h"
 #include "git.h"
 #include "hex.h"
+#include "image.h"
 #include "menu.h"
 #include "i18n.h"
 #include "mouse.h"
@@ -338,6 +339,10 @@ void editor_free(Editor *e)
 
     layout_free(&e->layout);
     editor_ted_free(e);
+    doc_free(e->peek);
+    free(e->peek_path);
+    e->peek = NULL;
+    e->peek_path = NULL;
     free(e->sn_proj);
     e->sn_proj = NULL;
     snip_set_user_dir(NULL);
@@ -504,7 +509,7 @@ static void apply_cfg(Editor *e, Doc *d)
     d->numbers = !d->scratch && (e->man_numbers ? e->man_numbers == 1 : l.line_numbers);
     d->invisibles = !d->scratch && (e->man_invis ? e->man_invis == 1 : l.invisibles);
     d->wrap = !d->scratch && !d->md && (d->man_wrap ? d->man_wrap == 1 : l.wrap);
-    if (d->hex)
+    if (d->hex || d->img)
         d->numbers = d->wrap = 0;           /* the hex rows have their offsets */
     snprintf(d->format, sizeof d->format, "%s", d->scratch ? "" : l.format);
     d->suggest_min = l.suggest_min;
@@ -563,6 +568,8 @@ void editor_load_config(Editor *e)
         e->glyphs = e->cfg.glyphs;
     if (e->cfg.keybar >= 0)
         e->keybar = e->cfg.keybar;
+    if (e->cfg.images >= 0)
+        e->gfx.mode = e->cfg.images;
     if (e->cfg.theme[0]) {
         int t = theme_by_name(e->cfg.theme);
 
@@ -608,7 +615,8 @@ static void git_refresh_doc(Editor *e, Doc *d)
     size_t i;
     int r;
 
-    if (e->git_off || e->cfg.git == 0 || !d->buf.path || d->buf.modified || d->scratch || d->hex)
+    if (e->git_off || e->cfg.git == 0 || !d->buf.path || d->buf.modified || d->scratch || d->hex ||
+        d->img)
         return;
     if (stat(d->buf.path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > (20 << 20))
         return;
@@ -700,6 +708,26 @@ Doc *editor_open_doc(Editor *e, const char *path, char *err, size_t errlen)
             show_doc(e, e->docs[i]);
             return e->docs[i];
         }
+    if ((d = editor_img_take_peek(e, path)) != NULL || image_detect_file(path) != IMG_NONE) {
+        /* an image: shown as such; one xted cannot show, as bytes */
+        char why[256];
+
+        if (!d) {
+            d = doc_new();
+            if (doc_load_image(d, path, why, sizeof why) < 0) {
+                if (doc_load_hex(d, path, HEX_MEM_MAX, err, errlen) < 0) {
+                    doc_free(d);
+                    return NULL;
+                }
+                editor_set_err(e, MSG_TTL_MS, tr("«%s» is not shown as an image (%s): its bytes"),
+                               doc_base_name(d), why);
+            }
+        }
+        install_doc(e, d);
+        recent_doc(e, d, NULL);
+        rec_attach(e, d, 1);
+        return d;
+    }
     d = doc_new();
     if (doc_load(d, path, err, errlen) < 0) {
         doc_free(d);
@@ -875,6 +903,8 @@ static void prepare_frame(Editor *e)
     scroll(e);
     editor_store_view(e);
     editor_hex_frame(e);
+    editor_img_peek(e);
+    editor_gfx_frame(e);
     n = layout_wins(&e->layout, w, 64);
     for (i = 0; i < n && i < 64; i++) {
         Doc *d = w[i]->doc;
@@ -884,6 +914,8 @@ static void prepare_frame(Editor *e)
             md_refresh(e, w[i]);
         if (d->hex)
             editor_hex_scroll(w[i], w[i] == e->layout.active);
+        if (d->img)
+            editor_img_prepare(w[i], d, &w[i]->view);
         view_clamp(&d->buf, &w[i]->view);
         if (w[i] != e->layout.active)
             scroll_view(&d->buf, &w[i]->view, th, (size_t)win_text_w(w[i]), d->tabw,
@@ -947,6 +979,7 @@ void editor_render_prepare(Editor *e)
 static void resize(Editor *e)
 {
     term_size(&e->rows, &e->cols);
+    e->gfx.cw = e->gfx.ch = e->gfx.sized = 0;   /* the font may have changed too */
     relayout(e);
     render_invalidate(e->render);
 }
@@ -1055,6 +1088,13 @@ static int next_key(Editor *e, Key *k)
                 continue;
         }
         term_read_key(k);
+        if (k->code == KEY_REPLY) {
+            size_t n;
+            const char *s = term_reply_text(&n);
+
+            editor_gfx_reply(e, s, n);
+            continue;
+        }
         if (k->code == KEY_EOF) {
             e->quit = 1;
             return -1;
@@ -1501,7 +1541,43 @@ Doc *editor_view_load(Editor *e, const char *arg, const char *lang, char *err, s
         doc_free(d);
         return NULL;
     }
-    r = in ? doc_load_fd(d, STDIN_FILENO, err, n) : doc_load(d, arg, err, n);
+    /* an image (not with --lang): its pixels; one xted cannot read, as text */
+    if (!lang && !in && image_detect_file(arg) != IMG_NONE &&
+        doc_load_image(d, arg, err, n) == 0) {
+        apply_cfg(e, d);
+        return d;
+    }
+    if (!lang && in) {
+        SBuf b = SBUF_INIT;
+        char chunk[65536];
+        ssize_t got;
+        ImgDoc *g;
+
+        while ((got = read(STDIN_FILENO, chunk, sizeof chunk)) > 0 && b.len <= IMG_FILE_MAX)
+            sbuf_add(&b, chunk, (size_t)got);
+        g = xmalloc(sizeof *g);
+        memset(g, 0, sizeof *g);
+        if (image_detect((const unsigned char *)b.p, b.len) != IMG_NONE &&
+            image_decode(&g->im, (const unsigned char *)b.p, b.len, err, n) == 0) {
+            g->checker = 1;
+            g->fsize = (long long)b.len;
+            g->rawn = b.len;
+            g->raw = (unsigned char *)sbuf_steal(&b);
+            d->img = g;
+            d->readonly = 1;
+            apply_cfg(e, d);
+            return d;
+        }
+        free(g);
+        r = buf_load_mem(&d->buf, b.p ? b.p : "", b.len);
+        sbuf_free(&b);
+        if (r == 0) {
+            d->disk_known = 0;
+            doc_set_syntax(d, syn_detect(&d->buf));
+        }
+    } else {
+        r = in ? doc_load_fd(d, STDIN_FILENO, err, n) : doc_load(d, arg, err, n);
+    }
     if (r == 0 && !in && d->buf.is_new) {
         snprintf(err, n, "%s", strerror(ENOENT));
         r = -1;
@@ -1529,7 +1605,9 @@ int editor_view_md(const Doc *d, const char *lang)
 
 void editor_view_print(Editor *e, Doc *d, const char *lang, int width, int styled, SBuf *out)
 {
-    if (editor_view_md(d, lang))
+    if (d->img)
+        editor_img_print(e, d, width, styled, out);
+    else if (editor_view_md(d, lang))
         editor_md_print(e, &d->buf, width, styled, out);
     else
         render_src_print(out, e, d, styled);
@@ -2087,6 +2165,10 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     }
     if (d->hex)
         return editor_hex_save(e, d, target);
+    if (d->img) {
+        editor_set_err(e, MSG_TTL_MS, "%s", tr("An image is not saved by xted"));
+        return -1;
+    }
     if (d->trim_space)
         edit_trim_trailing(e, d);
     if (d->final_nl)
@@ -2318,7 +2400,7 @@ void editor_swap_doc(Editor *e, Doc *old, Doc *nd, const View *v)
 
 void editor_doc_ready(Editor *e, Doc *d)
 {
-    if (!d->scratch && !d->hex && d->buf.nlines > 1)
+    if (!d->scratch && !d->hex && !d->img && d->buf.nlines > 1)
         detect_indent(d);
     apply_cfg(e, d);
     git_refresh_doc(e, d);
@@ -4494,6 +4576,8 @@ static int viewer_key(Editor *e, Key k)
     }
     if (e->doc->hex)
         return editor_hex_viewer_key(e, k);
+    if (e->doc->img)
+        return editor_img_viewer_key(e, k);
     for (i = 0; cmd >= 0 && i < sizeof ok / sizeof ok[0]; i++)
         if (strcmp(commands[cmd].id, ok[i]) == 0) {
             if (strcmp(ok[i], "quit") == 0)
@@ -4569,6 +4653,8 @@ static void handle_key_now(Editor *e, Key k)
     if (e->sidebar_on && e->sidebar_focus && handle_tree(e, k))
         return;
     if (e->doc->hex && editor_hex_key(e, k))
+        return;
+    if (e->doc->img && editor_img_key(e, k))
         return;
     if (e->doc->hexlist && k.code == KEY_ENTER && !k.mods && editor_hex_list_enter(e))
         return;
@@ -4881,6 +4967,26 @@ void editor_cmd_keybar(Editor *e)
     relayout(e);
     render_invalidate(e->render);
     editor_set_msg(e, MSG_TTL_MS, tr("Key bar: %s"), editor_keybar_name(e->keybar));
+}
+
+/* How images are drawn: auto -> kitty -> sixel -> iterm -> blocks -> auto. */
+void editor_cmd_images(Editor *e)
+{
+    char v[64];
+
+    e->gfx.mode = (e->gfx.mode + 1) % (GFX_BLOCKS + 1);
+    e->pend |= PEND_IMAGES;
+    render_invalidate(e->render);
+    editor_images_label(e, v, sizeof v);
+    editor_set_msg(e, MSG_TTL_MS, tr("Images: %s"), v);
+}
+
+void editor_images_label(const Editor *e, char *out, size_t n)
+{
+    if (e->gfx.mode == GFX_AUTO && e->gfx.found)
+        snprintf(out, n, "auto (%s)", gfx_name(e->gfx.found));
+    else
+        snprintf(out, n, "%s", gfx_name(e->gfx.mode));
 }
 
 /* The symbols of the file browser, the pane borders and the palette: unicode -> windows ->
@@ -5308,7 +5414,7 @@ static unsigned long doc_gen(const Doc *d)
 
 static int rec_wanted(const Editor *e, const Doc *d)
 {
-    return e->cfg.recover != 0 && d->buf.path && !d->scratch && !e->viewer &&
+    return e->cfg.recover != 0 && d->buf.path && !d->scratch && !e->viewer && !d->img &&
            !(d->hex && d->hex->big);
 }
 
@@ -5806,6 +5912,14 @@ void editor_cmd_help(Editor *e)
                      "  or as text from the text column. Files over 64 MB are read-only.\n"
                      "  «Compare with…» puts another file beside it, the bytes that differ\n"
                      "  highlighted; F8 and Shift+F8 go to the next and previous difference.\n"));
+    sbuf_addf(&t, "\n%s\n", tr("Images"));
+    sbuf_adds(&t, tr("  PNG, JPEG, GIF, BMP, ICO and PNM files open as pictures (also from the\n"
+                     "  file browser, which shows the one it is on): + and - zoom, 0 fits the\n"
+                     "  pane, 1 shows a pixel for each half cell, the arrows and the mouse\n"
+                     "  scroll, PgUp and PgDn go to the other images of the folder, Tab\n"
+                     "  switches the checkerboard under transparent pixels. In a terminal with\n"
+                     "  kitty, Sixel or iTerm2 images the real pixels are drawn (as the images\n"
+                     "  setting says).\n"));
     sbuf_addf(&t, "\n%s\n", tr("Mouse"));
     sbuf_adds(&t, tr("  Click moves the cursor, a double click selects a word, a triple click a line;\n"
                      "  dragging selects; Alt+click adds a cursor; the wheel scrolls; dragging a border\n"
@@ -5930,6 +6044,11 @@ static void project_globals(Editor *e, int live)
         e->cfg.glyphs = c.glyphs;
         if (live)
             e->glyphs = c.glyphs;
+    }
+    if (c.images >= 0) {
+        e->cfg.images = c.images;
+        if (live)
+            e->gfx.mode = c.images;
     }
     if (c.keybar >= 0) {
         e->cfg.keybar = c.keybar;
@@ -6082,6 +6201,10 @@ static void pending_get(const Editor *e, Pending *p)
         p->gp[p->ng].key = "keybar";
         p->gp[p->ng++].value = editor_keybar_name(e->keybar);
     }
+    if (e->pend & PEND_IMAGES) {
+        p->gp[p->ng].key = "images";
+        p->gp[p->ng++].value = gfx_name(e->gfx.mode);
+    }
     if (e->pend & PEND_NUMBERS) {
         p->gp[p->ng].key = "line_numbers";
         p->gp[p->ng++].value = e->man_numbers == 1 ? "on" : "off";
@@ -6208,6 +6331,7 @@ static int proj_sets_globals(const Editor *e, const Pending *p)
             (strcmp(k, "recover") == 0 && c.recover >= 0) ||
             (strcmp(k, "language") == 0 && c.language[0]) || (strcmp(k, "colors") == 0 && c.colors >= 0) ||
             (strcmp(k, "glyphs") == 0 && c.glyphs >= 0) || (strcmp(k, "keybar") == 0 && c.keybar >= 0) ||
+            (strcmp(k, "images") == 0 && c.images >= 0) ||
             (strcmp(k, "line_numbers") == 0 && c.base.line_numbers >= 0) ||
             (strcmp(k, "show_invisibles") == 0 && c.base.invisibles >= 0))
             r = 1;

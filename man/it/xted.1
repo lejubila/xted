@@ -114,6 +114,8 @@ lasciano solo questi); in una pipe o in un file è testo semplice, largo
 Ogni altro file è stampato com'è: su un terminale con i colori del suo linguaggio e i tab come
 spazi (la larghezza del tab della sua configurazione), in una pipe o in un file byte per byte,
 senza sequenze di escape.
+Un'immagine è stampata con mezzi blocchi colorati, larga quanto il terminale (vedi IMMAGINI); in
+una pipe, byte per byte.
 Il linguaggio è quello che sceglierebbe l'editor (nome, prima riga);
 .B \-
 legge il testo dallo standard input, Markdown se la prima riga non indica un altro linguaggio.
@@ -558,6 +560,45 @@ apre sotto un elenco degli intervalli diversi (offset, lunghezza, primi byte dei
 su una riga ci va.
 .B "xted \-\^\-hex \-\^\-diff a b"
 parte con i due file a confronto.
+.SH IMMAGINI
+I file PNG (di ogni tipo, anche interlacciati), JPEG (baseline e progressivi, ruotati come dice
+la fotocamera), GIF (il primo fotogramma), BMP, ICO e PNM si aprono come immagini, in sola
+lettura, disegnate con mezzi blocchi colorati: due pixel per cella (senza colori, caratteri
+secondo la luminosità).
+L'immagine è adattata al pannello;
+.B +
+e
+.B \-
+cambiano lo zoom,
+.B 0
+la adatta di nuovo,
+.B 1
+mostra un pixel per mezza cella; le frecce, Home, Fine, la rotella e il trascinamento scorrono
+un'immagine più grande del pannello;
+.B PgSu
+e
+.B PgGiù
+passano alle altre immagini della cartella, in ordine di nome;
+.B Tab
+accende e spegne la scacchiera sotto i pixel trasparenti.
+La riga di stato mostra il formato, le dimensioni in pixel, i byte del file e lo zoom;
+Alt+Shift+H mostra i byte e torna indietro.
+Nel browser dei file l'immagine su cui si trova è mostrata nel pannello attivo, e Invio la apre.
+I file oltre 64 MB, le immagini oltre 50 megapixel e quelle che xted non sa leggere si aprono
+come byte.
+.B "xted \-\^\-view foto.jpg"
+mostra l'immagine a tutto schermo,
+.B "xted \-\^\-cat foto.jpg"
+la stampa larga quanto il terminale (in una pipe, i byte del file).
+.PP
+In un terminale con un protocollo grafico (kitty, Sixel, iTerm2) l'immagine è disegnata con i
+suoi pixel veri, e
+.B 1
+mostra un pixel dell'immagine per ogni pixel dello schermo.
+La prima volta che si mostra un'immagine xted chiede al terminale quale ha (vedi
+.B images
+in CONFIGURAZIONE); finché non risponde, in tmux e screen e mentre un menu o una lista coprono il
+pannello, mezzi blocchi.
 .SH BARRA DI RICERCA
 Con la barra di ricerca aperta:
 .B Alt+C
@@ -753,6 +794,14 @@ spento per gli altri linguaggi.
 .B keybar
 Dove vanno i tasti del contesto (col mouse sono pulsanti):
 .BR message " (predefinito: nella riga dei messaggi), " line " (una riga a sé) oppure " off .
+.TP
+.B images
+Come si disegnano le immagini:
+.B auto
+(predefinito: la prima volta che se ne mostra una si chiede al terminale; mezzi blocchi in tmux
+e screen),
+.BR kitty ", " sixel ", " iterm " (i protocolli grafici) oppure " blocks
+(mezzi blocchi, in ogni terminale).
 .TP
 .B keep_unsaved
 .BR on " (predefinito) oppure " off :

@@ -139,6 +139,22 @@ int term_print_init(void)
     return 0;
 }
 
+int term_cell_px(int *cw, int *ch)
+{
+    (void)cw;
+    (void)ch;
+    return -1;                      /* Windows Terminal says it with ESC [ 16 t */
+}
+
+int term_query(const char *q, char *out, size_t n, int timeout_ms)
+{
+    (void)q;
+    (void)out;
+    (void)n;
+    (void)timeout_ms;
+    return -1;
+}
+
 void term_size(int *rows, int *cols)
 {
     CONSOLE_SCREEN_BUFFER_INFO bi;

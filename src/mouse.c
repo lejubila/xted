@@ -420,6 +420,12 @@ static void press_left(Editor *e, const MouseEv *ev, const MouseHit *h)
         e->mouse.drag = DRAG_SIDEBAR;
         break;
     case MH_TEXT:
+        if (h->win->doc->img) {
+            editor_img_press(e, h->win, ev->x, ev->y);
+            e->sidebar_focus = 0;
+            e->mouse.drag = DRAG_TEXT;
+            break;
+        }
         if (h->win->doc->hex) {
             count_press(e, ev);
             editor_hex_press(e, h->win, ev->x, ev->y, (ev->mods & MOD_SHIFT) != 0);
@@ -453,7 +459,9 @@ void mouse_event(Editor *e, const MouseEv *ev)
     if (ev->kind == MOUSE_DRAG) {
         if (e->picker.on)
             return;
-        if (e->mouse.drag == DRAG_TEXT && e->doc->hex)
+        if (e->mouse.drag == DRAG_TEXT && e->doc->img)
+            editor_img_drag(e, ev->x, ev->y);
+        else if (e->mouse.drag == DRAG_TEXT && e->doc->hex)
             editor_hex_drag(e, ev->x, ev->y);
         else if (e->mouse.drag == DRAG_TEXT || e->mouse.drag == DRAG_LINES)
             drag_to(e, ev);
@@ -477,6 +485,8 @@ void mouse_event(Editor *e, const MouseEv *ev)
                 t->sel = t->sel > (size_t)-n ? t->sel + (size_t)n : 0;
             else
                 t->sel = t->sel + (size_t)n < t->n ? t->sel + (size_t)n : t->n - 1;
+        } else if ((h.kind == MH_TEXT || h.kind == MH_STATUS) && h.win->doc->img) {
+            editor_img_wheel(h.win, n);
         } else if ((h.kind == MH_TEXT || h.kind == MH_STATUS) && h.win->doc->hex) {
             editor_hex_wheel(h.win, n);
         } else if (h.kind == MH_TEXT || h.kind == MH_STATUS) {

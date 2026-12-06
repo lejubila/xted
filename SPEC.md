@@ -96,6 +96,25 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 
 ## Editing
 
+- **Immagini**: i file PNG (tutti i tipi, interlacciati), JPEG (baseline e progressivo,
+  orientamento EXIF), GIF (il primo fotogramma), BMP, ICO e PNM si aprono come immagini, con
+  decodificatori scritti a mano (`image.c`, `png.c`, `jpeg.c`), disegnate con mezzi blocchi
+  `▀` a colori (due pixel per cella; senza colori, caratteri secondo la luminosità). Una tab in
+  sola lettura: adattata al pannello, `+`/`-` zoom, `0` adatta, `1` un pixel per mezza cella,
+  frecce, rotella e trascinamento scorrono, PgSu/PgGiù le altre immagini della cartella (per
+  nome), Tab la scacchiera sotto i pixel trasparenti (accesa di base); la barra di stato dà
+  formato, dimensioni, peso e zoom; Alt+Shift+H i byte e ritorno. Il browser dei file mostra
+  l'immagine su cui si trova nel pannello attivo, Invio la apre in una tab. `xted foto.png`,
+  `xted --view foto.png` (a tutto schermo), `xted --cat foto.png` (mezzi blocchi larghi quanto
+  il terminale; in una pipe i byte del file). File oltre 64 MB e immagini oltre 50 megapixel
+  non si mostrano (si aprono i byte), come un'immagine che xted non sa leggere. Con un terminale
+  che ha un protocollo grafico (kitty, Sixel, iTerm2) l'immagine è disegnata con i pixel veri
+  (`gfx.c`): la prima volta che se ne mostra una xted chiede al terminale (la domanda di kitty,
+  la dimensione della cella, poi gli attributi DA1: `4` è Sixel; iTerm2 e WezTerm dalle
+  variabili d'ambiente), mezzi blocchi finché non risponde e sempre in tmux e screen; mezzi
+  blocchi anche mentre un menu o una lista coprono il pannello. Chiave `images = auto | kitty |
+  sixel | iterm | blocks` (comando «Immagini» nella palette e nel menu Impostazioni, salvabile).
+  `--cat` usa lo stesso protocollo sul terminale.
 - **Movimento**: frecce, Home/End («smart home»), PgUp/PgDn, inizio e fine file, parola per
   parola.
 - **Selezione**: Shift+movimento, tutto, parola, riga; selezione a blocco (colonne) *(da fare)*.

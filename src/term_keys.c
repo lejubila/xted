@@ -22,6 +22,7 @@ size_t term_inpos, term_inlen;
 int term_in_eof;
 int term_bs_ctrl = 1;
 static SBuf paste_buf;
+static SBuf reply_buf;
 static MouseEv last_mouse;
 
 int term_has_input(void)
@@ -152,6 +153,12 @@ void term_paste_set(const char *s, size_t n)
     sbuf_add(&paste_buf, s, n);
 }
 
+const char *term_reply_text(size_t *n)
+{
+    *n = reply_buf.len;
+    return reply_buf.p ? reply_buf.p : "";
+}
+
 const char *term_paste_text(size_t *n)
 {
     *n = paste_buf.len;
@@ -160,12 +167,16 @@ const char *term_paste_text(size_t *n)
 
 static void parse_csi(Key *k)
 {
-    int params[3] = { 0, 0, 0 }, idx = 0, c, sgr = 0;
+    int params[3] = { 0, 0, 0 }, idx = 0, c, sgr = 0, ask = 0;
+    char raw[128];
+    size_t rl = 0;
 
     for (;;) {
         c = next_byte(ESC_TIMEOUT_MS);
         if (c < 0)
             return;
+        if (rl < sizeof raw)
+            raw[rl++] = (char)c;
         if (c >= '0' && c <= '9') {
             if (params[idx] < 10000)
                 params[idx] = params[idx] * 10 + (c - '0');
@@ -175,6 +186,8 @@ static void parse_csi(Key *k)
         } else if (c >= 0x20 && c <= 0x3F) {
             if (c == '<')
                 sgr = 1;
+            if (c == '?' && rl == 1)
+                ask = 1;
             continue;
         } else if (c >= 0x40 && c <= 0x7E) {
             break;
@@ -183,6 +196,14 @@ static void parse_csi(Key *k)
         }
     }
 
+    if ((ask && c == 'c') || (c == 't' && idx == 2 && (params[0] == 4 || params[0] == 6))) {
+        /* the terminal answering: its attributes, the size of the window or of a cell */
+        reply_buf.len = 0;
+        sbuf_adds(&reply_buf, "\x1b[");
+        sbuf_add(&reply_buf, raw, rl);
+        k->code = KEY_REPLY;
+        return;
+    }
     if (sgr) {
         /* mouse, "CSI < button ; x ; y M" (press, motion) or "m" (release) */
         int b = params[0];
@@ -264,6 +285,18 @@ static void parse_escape(Key *k)
         c = next_byte(ESC_TIMEOUT_MS);
         if (c >= 0)
             ss3_key(k, c);
+    } else if (c == '_' && term_inpos < term_inlen) {
+        /* an APC string (kitty's answer about images), up to ESC \; Alt+_ comes alone */
+        reply_buf.len = 0;
+        sbuf_adds(&reply_buf, "\x1b_");
+        while ((c = next_byte(PASTE_TIMEOUT_MS)) >= 0 && reply_buf.len < 4096) {
+            char ch = (char)c;
+
+            sbuf_add(&reply_buf, &ch, 1);
+            if (c == '\\' && reply_buf.p[reply_buf.len - 2] == 27)
+                break;
+        }
+        k->code = KEY_REPLY;
     } else if (c == 27) {
         /* PuTTY's Alt: ESC before the key's own sequence (ESC ESC [ C for Alt+Right, ESC ESC O C
          * in application mode); two ESC alone are an Esc */

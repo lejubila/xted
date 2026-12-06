@@ -1,6 +1,7 @@
 #include "sys.h"
 #include "doc.h"
 #include "hex.h"
+#include "image.h"
 #include "md.h"
 #include "editorconfig.h"
 #include "i18n.h"
@@ -41,6 +42,10 @@ void doc_free(Doc *d)
     if (d->hex) {
         hex_free(d->hex);
         free(d->hex);
+    }
+    if (d->img) {
+        imgdoc_free(d->img);
+        free(d->img);
     }
     free(d);
 }
@@ -135,7 +140,7 @@ int doc_reload(Doc *d, char *err, size_t errlen)
         return -1;
     }
     r = d->hex ? doc_load_hex(d, path, HEX_MEM_MAX, err, errlen)
-               : doc_load(d, path, err, errlen);
+        : d->img ? doc_load_image(d, path, err, errlen) : doc_load(d, path, err, errlen);
     free(path);
     return r;
 }
@@ -161,6 +166,32 @@ int doc_load_hex(Doc *d, const char *path, size_t limit, char *err, size_t errle
     d->buf.is_new = 0;
     record_disk(d);
     d->readonly |= d->hex->big;
+    return 0;
+}
+
+int doc_load_image(Doc *d, const char *path, char *err, size_t errlen)
+{
+    ImgDoc *g = xmalloc(sizeof *g);
+    struct stat st;
+
+    memset(g, 0, sizeof *g);
+    if (image_load(&g->im, path, err, errlen) < 0) {
+        free(g);
+        return -1;
+    }
+    g->checker = d->img ? d->img->checker : 1;
+    g->fsize = stat(path, &st) == 0 ? (long long)st.st_size : 0;
+    if (d->img) {
+        imgdoc_free(d->img);
+        free(d->img);
+    }
+    d->img = g;
+    free(d->buf.path);
+    d->buf.path = xstrdup(path);
+    d->buf.modified = 0;
+    d->buf.is_new = 0;
+    record_disk(d);
+    d->readonly = 1;
     return 0;
 }
 

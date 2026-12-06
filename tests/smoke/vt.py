@@ -23,6 +23,8 @@ class Screen:
         self.back = [[None] * cols for _ in range(rows)]
         self.bg = None
         self.r = self.c = 0
+        self.saved = (0, 0)
+        self.images = []                    # (protocol, row, column, body) of each image drawn
 
     def _sgr(self, nums):
         i = 0
@@ -68,11 +70,29 @@ class Screen:
                     self._csi(text[i + 2:j], text[j])
                     i = j + 1
                     continue
-                if i + 1 < n and text[i + 1] == "]":
+                if i + 1 < n and text[i + 1] in "]P_":
+                    # OSC, DCS, APC: strings up to BEL or ESC \; the images are noted
                     j = i + 2
                     while j < n and text[j] != "\x07" and not (text[j] == "\x1b" and j + 1 < n and text[j + 1] == "\\"):
                         j += 1
+                    body = text[i + 2:j]
+                    kind = text[i + 1]
+                    if kind == "P" and "q" in body[:8]:
+                        self.images.append(("sixel", self.r, self.c, body))
+                    elif kind == "_" and body.startswith("Ga=T"):
+                        self.images.append(("kitty", self.r, self.c, body))
+                    elif kind == "_" and body.startswith("Ga=d"):
+                        self.images.append(("kitty-delete", self.r, self.c, body))
+                    elif kind == "]" and body.startswith("1337;File="):
+                        self.images.append(("iterm", self.r, self.c, body))
                     i = j + (1 if j < n and text[j] == "\x07" else 2)
+                    continue
+                if i + 1 < n and text[i + 1] in "78":
+                    if text[i + 1] == "7":
+                        self.saved = (self.r, self.c)
+                    else:
+                        self.r, self.c = self.saved
+                    i += 2
                     continue
                 i += 3 if i + 1 < n and text[i + 1] in "()" else 2
                 continue
@@ -133,9 +153,11 @@ class Screen:
 class Run:
     """One session of the editor; keys go in with type(), the screen comes back with screen()."""
 
-    def __init__(self, exe, args, rows=24, cols=80, env=None, cwd=None):
+    def __init__(self, exe, args, rows=24, cols=80, env=None, cwd=None, replies=None):
         self.rows, self.cols = rows, cols
         self.out = b""
+        # what the terminal answers to the questions of the editor (b"\x1b[c" -> its reply…)
+        self.replies = replies or {}
         pid, fd = pty.fork()
         if pid == 0:
             try:
@@ -170,7 +192,14 @@ class Run:
                 d = os.read(self.fd, 65536)
                 if not d:
                     break
+                start = len(self.out)
                 self.out += d
+                for q, a in self.replies.items():
+                    # each question once, also when it came in two reads
+                    k = self.out.find(q, max(0, start - len(q) + 1))
+                    while k >= 0:
+                        os.write(self.fd, a)
+                        k = self.out.find(q, k + 1)
                 timeout = min(timeout, 0.15)
         except OSError:
             pass

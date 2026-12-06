@@ -10,6 +10,8 @@
 #include "fold.h"
 #include "git.h"
 #include "hex.h"
+#include "image.h"
+#include "gfx.h"
 #include "term.h"
 #include "theme.h"
 #include "themeedit.h"
@@ -22,6 +24,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* An image drawn with a graphics protocol: where, and all it depends on. Compared with memcmp
+ * from d (the slot is zeroed first); id is kitty's image. */
+#define GFX_SLOTS 8
+typedef struct {
+    int id;
+    const Doc *d;
+    const Win *w;
+    const View *v;
+    const unsigned char *px;
+    long num, den, ox, oy;
+    int x, y, cols, rows, cx0, cy0, cw, ch, proto, checker, has_bg;
+    Rgb bg;
+} GfxSlot;
+
 struct Render {
     char **prev;
     size_t *prevlen;
@@ -33,6 +49,9 @@ struct Render {
     Rgb cur_fg;
     int cur_depth;
     int cur_shape;              /* 0: the terminal's own cursor, 1: underlined (overwrite mode) */
+    int cur_hidden;             /* no cursor: an image in the active pane */
+    GfxSlot gs[GFX_SLOTS];      /* the images drawn with a graphics protocol, as they are */
+    int ngs;
     SBuf frame, row;
 };
 
@@ -1062,7 +1081,8 @@ int render_status_enc(const Win *w, int x)
 
 static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor *e)
 {
-    const Doc *d = w->doc;
+    /* the image the file browser is on, in place of the active pane's document */
+    const Doc *d = active && e->peek ? e->peek : w->doc;
     SBuf right = SBUF_INIT;
     const char *name = d->title ? d->title : d->buf.path ? d->buf.path : tr("[Untitled]");
     char mark[16];
@@ -1071,7 +1091,8 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     char scope_txt[160] = "";
     size_t scope_w = 0, name_w = 0, enc0 = 0, enc1 = 0;
 
-    snprintf(mark, sizeof mark, "%s%s", d->buf.modified ? " [+]" : "", d->readonly && !d->scratch ? " [RO]" : "");
+    snprintf(mark, sizeof mark, "%s%s", d->buf.modified ? " [+]" : "",
+             d->readonly && !d->scratch && !d->img ? " [RO]" : "");
     marklen = strlen(mark);
     if (scan >= 0 && cols >= 48)
         sbuf_addf(&right, tr(" Scanning %c "), "|/-\\"[scan & 3]);
@@ -1090,7 +1111,13 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         name_w = utf8_cols(name, strlen(name), strlen(name), 8);
         short_right = cols < 1 + marklen + (name_w < 16 ? name_w : 16) + 2 + scope_w + 1 + 62;
     }
-    if (d->hex) {
+    if (d->img) {
+        char is[120];
+
+        editor_img_status(w, d, active && e->peek ? &e->peek_view : &w->view, is, sizeof is);
+        if (utf8_cols(is, strlen(is), strlen(is), 8) + 18 <= cols)
+            sbuf_adds(&right, is);
+    } else if (d->hex) {
         char hs[200];
         size_t nw = utf8_cols(name, strlen(name), strlen(name), 8), room;
 
@@ -1462,6 +1489,21 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
     if (e->snip.on) {
         n = hint_key(h, n, max, KEY_TAB, N_("next field"));
         return hint_key(h, n, max, KEY_ESC, N_("done"));
+    }
+    if (e->peek && e->sidebar_on && e->sidebar_focus) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("open"));
+        return hint_key(h, n, max, KEY_ESC, N_("back to the text"));
+    }
+    if (e->doc->img) {
+        n = hint_key(h, n, max, '+', "");
+        n = hint_key(h, n, max, '-', N_("zoom"));
+        n = hint_key(h, n, max, '0', N_("fit"));
+        n = hint_key(h, n, max, '1', "1:1");
+        n = hint_key(h, n, max, KEY_PGDN, N_("next image"));
+        n = hint_key(h, n, max, KEY_TAB, N_("checkerboard"));
+        if (e->viewer)
+            return hint_key(h, n, max, 'q', N_("quit"));
+        return hint_add(h, n, max, "hex", N_("bytes"));
     }
     if (e->doc->hex && !e->viewer) {
         n = hint_key(h, n, max, KEY_TAB, N_("column"));
@@ -2264,6 +2306,79 @@ static const RowMap *rowmap_of(const Win *w)
     return NULL;
 }
 
+/* Row r of an image pane: two pixels in each cell, the top one as the color of an upper half
+ * block and the bottom one as the background; exactly w->w cells. */
+/* The panes whose image is drawn with a graphics protocol in this frame: their rows are only
+ * the background, under the image. */
+static const Win *gfx_wins[GFX_SLOTS];
+static int ngfx_wins;
+
+static void img_row(SBuf *o, const Editor *e, const Win *w, const Doc *d, const View *v,
+                    size_t r)
+{
+    ImgGeom g;
+    long x, W = win_text_w(w);
+    int colors = e->color_depth != COLOR_NONE, last = -1, i;
+    Rgb lf = { 0, 0, 0 }, lb = { 0, 0, 0 };
+
+    base_on(o, e, e->theme->bg);
+    for (i = 0; i < ngfx_wins; i++)
+        if (gfx_wins[i] == w) {
+            spaces(o, (size_t)w->w);
+            sbuf_adds(o, "\x1b[0m");
+            return;
+        }
+    editor_img_geom(w, d, v, &g);
+    W = W > 0 ? W : 0;
+    for (x = 0; x < W; x++) {
+        Rgb t, b;
+        /* the middle of each half of the cell, in screen pixels */
+        long X = x * g.cw + g.cw / 2, Y = (long)r * g.ch;
+        int ht = editor_img_pixel(e, d, &g, X, Y + g.ch / 4, &t);
+        int hb = editor_img_pixel(e, d, &g, X, Y + (3 * g.ch) / 4, &b);
+
+        if (!ht && !hb) {
+            if (last != 0) {
+                sbuf_adds(o, "\x1b[0m");
+                base_on(o, e, e->theme->bg);
+                last = 0;
+            }
+            sbuf_adds(o, " ");
+            continue;
+        }
+        if (!colors) {
+            /* no colors: the brightness as a character */
+            static const char ramp[] = " .:-=+*#%@";
+            Rgb c = ht ? t : b;
+            int lum = (c.r * 3 + c.g * 6 + c.b) / 10;
+
+            sbuf_add(o, &ramp[lum * 9 / 255], 1);
+            continue;
+        }
+        if (!ht || !hb) {
+            /* half of the cell is past the image: the background there */
+            if (last != 0) {
+                sbuf_adds(o, "\x1b[0m");
+                base_on(o, e, e->theme->bg);
+            }
+            theme_fg(o, e->color_depth, ht ? t : b);
+            sbuf_adds(o, ht ? "\xe2\x96\x80" : "\xe2\x96\x84");
+            last = 0;
+            continue;
+        }
+        if (last != 1 || lf.r != t.r || lf.g != t.g || lf.b != t.b)
+            theme_fg(o, e->color_depth, t);
+        if (last != 1 || lb.r != b.r || lb.g != b.g || lb.b != b.b)
+            theme_bg(o, e->color_depth, b);
+        lf = t;
+        lb = b;
+        last = 1;
+        sbuf_adds(o, "\xe2\x96\x80");
+    }
+    spaces(o, (size_t)w->w > (size_t)W ? (size_t)w->w - (size_t)W : 0);
+    sbuf_adds(o, "\x1b[0m");
+}
+
 enum { HX_SEL = 1, HX_CHG = 2, HX_ZERO = 4, HX_CTRL = 8, HX_TWIN = 16, HX_DIFF = 32 };
 
 /* One cell of a hex row (two digits or a character) with its attributes, then back to the
@@ -2429,7 +2544,11 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
                 ov.cand = &e->comp.v[e->comp.top + k];
                 ov.sel = e->comp.top + k == e->comp.sel;
             }
-            if (w->doc->hex)
+            if (w == e->layout.active && e->peek)
+                img_row(o, e, w, e->peek, &e->peek_view, r);
+            else if (w->doc->img)
+                img_row(o, e, w, w->doc, &w->view, r);
+            else if (w->doc->hex)
                 hex_row(o, e, w, r, w == e->layout.active);
             else
                 text_row(o, e, w, line, w == e->layout.active, use ? &ov : NULL, g);
@@ -2444,6 +2563,109 @@ static void pane_row(SBuf *o, const Editor *e, Win *const *wins, size_t nwins, i
         separator(o, pe);
         ted_row(o, pe, e->ted, y - e->text_y);
     }
+}
+
+/* ---- graphics protocols ------------------------------------------------------------------- */
+
+/* The image panes to draw with the protocol of the terminal: not those a menu or a list
+ * covers (half blocks there until it closes). */
+static int gfx_slots(const Editor *e, Win *const *wins, size_t nwins, const MenuDrop *md,
+                     GfxSlot *s)
+{
+    int proto = gfx_proto(&e->gfx), n = 0;
+    size_t i;
+
+    if (proto == GFX_BLOCKS || e->color_depth == COLOR_NONE)
+        return 0;
+    for (i = 0; i < nwins && n < GFX_SLOTS; i++) {
+        const Win *w = wins[i];
+        int peek = w == e->layout.active && e->peek;
+        const Doc *d = peek ? e->peek : w->doc;
+        const View *v = peek ? &e->peek_view : &w->view;
+        int tx = w->x + win_gutter(w), tw = win_text_w(w), th = w->h - 1;
+        long px0, px1, py0, py1;
+        ImgGeom g;
+
+        if (!d->img || tw < 1 || th < 1)
+            continue;
+        if (md && md->x < tx + tw && md->x + md->w > tx && md->y < w->y + th &&
+            md->y + md->h > w->y)
+            continue;
+        if (e->picker.on && w->y + th > e->rows - EDITOR_BOTTOM(e) - render_picker_height(e))
+            continue;
+        editor_img_geom(w, d, v, &g);
+        px0 = g.ox > 0 ? g.ox : 0;
+        py0 = g.oy > 0 ? g.oy : 0;
+        px1 = g.ox + g.dw < g.W ? g.ox + g.dw : g.W;
+        py1 = g.oy + g.dh < g.H2 ? g.oy + g.dh : g.H2;
+        if (px1 <= px0 || py1 <= py0)
+            continue;
+        memset(&s[n], 0, sizeof s[n]);
+        s[n].d = d;
+        s[n].w = w;
+        s[n].v = v;
+        s[n].px = d->img->im.px;
+        s[n].num = g.num;
+        s[n].den = g.den;
+        s[n].ox = g.ox;
+        s[n].oy = g.oy;
+        s[n].cw = g.cw;
+        s[n].ch = g.ch;
+        s[n].cx0 = (int)(px0 / g.cw);
+        s[n].cy0 = (int)(py0 / g.ch);
+        s[n].cols = (int)((px1 + g.cw - 1) / g.cw) - s[n].cx0;
+        s[n].rows = (int)((py1 + g.ch - 1) / g.ch) - s[n].cy0;
+        s[n].x = tx + s[n].cx0;
+        s[n].y = w->y + s[n].cy0;
+        s[n].proto = proto;
+        s[n].checker = d->img->checker;
+        s[n].has_bg = e->theme->has_bg;
+        s[n].bg = e->theme->bg;
+        gfx_wins[n] = w;
+        n++;
+    }
+    ngfx_wins = n;
+    return n;
+}
+
+static int gfx_same(const GfxSlot *a, const GfxSlot *b)
+{
+    return memcmp(&a->d, &b->d, sizeof *a - offsetof(GfxSlot, d)) == 0;
+}
+
+/* The cells of slot s as pixels (those outside the image left as they are) in its protocol. */
+static void gfx_draw(SBuf *o, const Editor *e, const GfxSlot *s)
+{
+    int W = s->cols * s->cw, H = s->rows * s->ch, i, j;
+    unsigned char *px = xmalloc((size_t)W * (size_t)H * 4);
+    ImgGeom g;
+
+    editor_img_geom(s->w, s->d, s->v, &g);
+    for (j = 0; j < H; j++)
+        for (i = 0; i < W; i++) {
+            unsigned char *p = px + ((size_t)j * (size_t)W + (size_t)i) * 4;
+            Rgb c;
+
+            if (editor_img_pixel(e, s->d, &g, (long)s->cx0 * s->cw + i,
+                                 (long)s->cy0 * s->ch + j, &c)) {
+                p[0] = c.r;
+                p[1] = c.g;
+                p[2] = c.b;
+                p[3] = 255;
+            } else {
+                p[0] = p[1] = p[2] = p[3] = 0;
+            }
+        }
+    sbuf_addf(o, "\x1b[%d;%dH", s->y + 1, s->x + 1);
+    if (s->proto == GFX_KITTY) {
+        sbuf_addf(o, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", s->id);
+        gfx_kitty(o, px, W, H, s->id, s->cols, s->rows);
+    } else if (s->proto == GFX_SIXEL) {
+        gfx_sixel(o, px, W, H);
+    } else {
+        gfx_iterm(o, px, W, H, s->cols, s->rows);
+    }
+    free(px);
 }
 
 /* ---- the theme editor ----------------------------------------------------------------------- */
@@ -2747,7 +2969,10 @@ static void menu_drop_row(SBuf *o, const Editor *e, const MenuDrop *d, int r)
 
 void render_frame(Render *r, const Editor *e)
 {
-    int y, changed = 0, cr, cc, pcol, drop;
+    int y, changed = 0, cr, cc, pcol, drop, hide = 0, ngs, i, k, redraw[GFX_SLOTS];
+    int cleared = r->need_clear;
+    GfxSlot gs[GFX_SLOTS];
+    char *rew;
     PopupGeom pg;
     MenuDrop md;
     Win *wins[64];
@@ -2804,6 +3029,43 @@ void render_frame(Render *r, const Editor *e)
     rowmaps_build(wins, nwins);
     popup_geom(e, &pg);
     drop = menu_drop_layout(e, &md);
+    /* the images of the graphics protocol: those gone or changed are taken away (kitty's
+     * deleted, the rows of the others written again), the new ones drawn after the rows */
+    ngs = gfx_slots(e, wins, nwins, drop ? &md : NULL, gs);
+    rew = xmalloc((size_t)e->rows);
+    memset(rew, 0, (size_t)e->rows);
+    for (i = 0; i < ngs; i++)
+        redraw[i] = 1;
+    for (k = 0; k < r->ngs; k++) {
+        const GfxSlot *old = &r->gs[k];
+
+        for (i = 0; i < ngs; i++)
+            if (redraw[i] && gfx_same(old, &gs[i]))
+                break;
+        if (i < ngs && !cleared) {
+            gs[i].id = old->id;
+            redraw[i] = 0;
+            continue;
+        }
+        if (old->proto == GFX_KITTY) {
+            sbuf_addf(&r->frame, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", old->id);
+        } else {
+            for (y = old->y; y < old->y + old->rows && y < r->nrows; y++) {
+                free(r->prev[y]);
+                r->prev[y] = NULL;
+            }
+        }
+    }
+    for (i = 0; i < ngs; i++)
+        if (!gs[i].id) {
+            /* kitty's id: the first not taken */
+            for (gs[i].id = 1;; gs[i].id++) {
+                for (k = 0; k < ngs && (k == i || gs[k].id != gs[i].id); k++)
+                    ;
+                if (k == ngs)
+                    break;
+            }
+        }
     pcol = -1;
     nhits = 0;
     for (y = 0; y < e->rows; y++) {
@@ -2839,11 +3101,29 @@ void render_frame(Render *r, const Editor *e)
         }
         sbuf_addf(&r->frame, "\x1b[%d;1H", y + 1);
         sbuf_add(&r->frame, row->p, row->len);
+        rew[y] = 1;
         r->prev[y] = xrealloc(r->prev[y], row->len);
         memcpy(r->prev[y], row->p, row->len);
         r->prevlen[y] = row->len;
     }
     rowmaps_free();
+    for (i = 0; i < ngs; i++) {
+        /* text written over a Sixel or iTerm2 image takes it away */
+        for (y = gs[i].y; !redraw[i] && gs[i].proto != GFX_KITTY && y < gs[i].y + gs[i].rows &&
+             y < e->rows; y++)
+            redraw[i] = rew[y];
+        if (!redraw[i])
+            continue;
+        if (!changed) {
+            sbuf_adds(&r->frame, "\x1b[?25l");
+            changed = 1;
+        }
+        gfx_draw(&r->frame, e, &gs[i]);
+    }
+    memcpy(r->gs, gs, sizeof gs);
+    r->ngs = ngs;
+    ngfx_wins = 0;
+    free(rew);
 
     if (drop) {
         cr = md.y + (e->menu.sel >= e->menu.top ? e->menu.sel - e->menu.top : 0) + 1;
@@ -2871,6 +3151,10 @@ void render_frame(Render *r, const Editor *e)
             cr = g.y0 + 2 + (g.one ? 0 : (int)(e->ted->sel - e->ted->top));
             cc = g.x0 + 2;
         }
+    } else if (aw->doc->img || (e->peek && !(e->sidebar_on && e->sidebar_focus))) {
+        hide = 1;                           /* nothing to point at in an image */
+        cr = aw->y + 1;
+        cc = aw->x + 1;
     } else if (aw->doc->hex) {
         const View *v = &aw->view;
         size_t per = (size_t)editor_hex_per_row(aw);
@@ -2899,8 +3183,12 @@ void render_frame(Render *r, const Editor *e)
             r->cur_shape = ovr;
         }
     }
-    if (changed)
+    if (hide && (changed || !r->cur_hidden)) {
+        sbuf_adds(&r->frame, "\x1b[?25l");
+    } else if (!hide && (changed || r->cur_hidden)) {
         sbuf_adds(&r->frame, "\x1b[?25h");
+    }
+    r->cur_hidden = hide;
     if (r->frame.len > 0)
         term_write(r->frame.p, r->frame.len);
 }

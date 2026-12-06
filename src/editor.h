@@ -4,6 +4,7 @@
 #include "buffer.h"
 #include "doc.h"
 #include "files.h"
+#include "gfx.h"
 #include "keymap.h"
 #include "layout.h"
 #include "macro.h"
@@ -56,7 +57,7 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
        PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
        PEND_SCOPE = 1024, PEND_MENUBAR = 2048, PEND_RECOVER = 4096,
-       PEND_AICHAT = 8192 };
+       PEND_AICHAT = 8192, PEND_IMAGES = 16384 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -240,6 +241,7 @@ typedef struct Editor {
     int colors_mode;        /* COLOR_* chosen in the palette or the configuration, -1 for auto */
     int glyphs;             /* GLYPHS_*: the symbols of the file browser, the borders, the palette */
     int keybar;             /* KEYBAR_*: where the keys of the context are shown */
+    Gfx gfx;                /* the graphics protocol of the terminal, for images */
     int man_numbers, man_invis; /* Alt+G, Alt+J for every document: 0 not used, 1 on, 2 off */
     int overwrite;          /* Ins: typing goes over the characters (the cursor is underlined) */
     int unsaved_owner;      /* this xted keeps the buffers with no file (unsaved.h) */
@@ -268,6 +270,12 @@ typedef struct Editor {
     char *unsaved_idx;      /* the index last written, to write it only when it changes */
     char hex_find[256];     /* the last search of the hex editor, as typed */
     HexCmp hcmp;            /* the files compared in hex (a NULL: none) */
+    /* the image the file browser is on, shown in the active pane while it stays there */
+    Doc *peek;
+    char *peek_path;
+    View peek_view;
+    int img_px, img_py;     /* a drag in an image: where it started, the scroll then */
+    long img_ix, img_iy;
     int viewer;             /* xted --view: only the preview of a file, read and left with q */
     int intro;              /* the start screen (name, version, credits) until the first key */
     const char *asking;     /* the answers of the question on the message row (ask), or NULL */
@@ -419,6 +427,16 @@ void editor_cmd_theme(Editor *e);
 void editor_cmd_colors(Editor *e);
 void editor_cmd_glyphs(Editor *e);
 void editor_cmd_keybar(Editor *e);
+void editor_cmd_images(Editor *e);
+/* The value of "images" for the palette: "auto (sixel)"… */
+void editor_images_label(const Editor *e, char *out, size_t n);
+/* From prepare_frame: asks the terminal about images when one is shown for the first time,
+ * and sets the pixels of a cell for the image panes. */
+void editor_gfx_frame(Editor *e);
+/* From next_key: an answer of the terminal (KEY_REPLY). */
+void editor_gfx_reply(Editor *e, const char *s, size_t n);
+/* xted --cat: asks the terminal and waits for the answer. */
+void editor_gfx_sync(Editor *e);
 void editor_cmd_about(Editor *e);
 void editor_cmd_json_check(Editor *e);
 void editor_cmd_md_preview(Editor *e);
@@ -572,6 +590,38 @@ void editor_hex_print(const Editor *e, Doc *d, int styled, FILE *f);
 Doc *editor_hex_load(Editor *e, const char *arg, char *err, size_t n);
 /* xted --view of a hex document: the keys that read (1: taken). */
 int editor_hex_viewer_key(Editor *e, Key k);
+
+/* An image in a pane (imgcmd.c): num/den screen pixels for a pixel of the image, which is
+ * dw x dh of them with its top left at (ox, oy) of the W x H2 pixels of the pane; a cell is
+ * cw x ch screen pixels (1 x 2 with half blocks, the real ones with a graphics protocol). */
+typedef struct {
+    long num, den, dw, dh, ox, oy, W, H2;
+    int cw, ch;
+} ImgGeom;
+
+/* The pixels of a cell for every image pane: 1 when they changed. */
+int editor_img_units(int cw, int ch);
+
+void editor_img_geom(const Win *w, const Doc *d, const View *v, ImgGeom *g);
+/* The color of pixel (X, Y) of the pane, on the checkerboard or the background when it is not
+ * opaque: 0 when it is outside the image. */
+int editor_img_pixel(const Editor *e, const Doc *d, const ImgGeom *g, long X, long Y, Rgb *c);
+/* From prepare_frame: the image shrunk for its zoom, the scroll kept inside it. */
+void editor_img_prepare(const Win *w, Doc *d, View *v);
+void editor_img_status(const Win *w, const Doc *d, const View *v, char *out, size_t n);
+/* The keys of the image view (1: taken); the commands of editor_img_cmd_on pass. */
+int editor_img_key(Editor *e, Key k);
+int editor_img_viewer_key(Editor *e, Key k);
+int editor_img_cmd_on(int idx);
+void editor_img_wheel(Win *w, int n);
+void editor_img_press(Editor *e, Win *w, int x, int y);
+void editor_img_drag(Editor *e, int x, int y);
+/* From prepare_frame: the image the file browser is on, as Editor.peek. */
+void editor_img_peek(Editor *e);
+/* The preview of path, given to the caller (NULL when it is not that one). */
+Doc *editor_img_take_peek(Editor *e, const char *path);
+/* xted --cat of an image: half blocks at most width wide (styled), or the bytes of the file. */
+void editor_img_print(const Editor *e, Doc *d, int width, int styled, SBuf *out);
 /* The keys of a hex document (before the text's): 1 if taken. A command that has no meaning
  * there is refused with a message; those of editor_hex_cmd_ok go on as usual. */
 int editor_hex_key(Editor *e, Key k);
