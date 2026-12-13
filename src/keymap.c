@@ -173,6 +173,9 @@ static const struct {
     { "ctrl+pgdn", "next_buffer" }, { "ctrl+pgup", "prev_buffer" },
     { "alt+n", "find_next" }, { "alt+p", "find_prev" },
     { "alt+backspace", "delete_word_left" },
+    /* the Markdown headings are Alt+Shift+digit: the character Shift+digit gives on a US
+     * keyboard (the defaults in commands[] are those of an Italian one) */
+    { "alt+@", "md_h2" }, { "alt+#", "md_h3" }, { "alt+^", "md_h6" }, { "alt+)", "md_h0" },
 };
 
 int command_by_id(const char *id)

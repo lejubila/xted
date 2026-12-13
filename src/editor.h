@@ -32,7 +32,7 @@
 enum { PK_BUFFERS = 1, PK_FILES, PK_RESULTS, PK_COMMANDS, PK_TAGS, PK_SYMBOLS, PK_SAVECFG, PK_THEMES, PK_RECENT,
        PK_CLIPS, PK_ENCODINGS, PK_RECOVER, PK_SNIPPETS, PK_SNIPLANGS, PK_SNIPDEST,
        PK_SNIPCOPY, PK_KEYS, PK_KEYDEL, PK_MACROS, PK_AIMODELS,
-       PK_CMDLIST, PK_FORMATTER };
+       PK_CMDLIST, PK_FORMATTER, PK_SAVEDIR };
 
 /* The editor of the shortcuts (keyedit.c): waiting for the key that replaces or joins those of a
  * command, for the answer to a question about it, or showing what each key pressed does. */
@@ -199,6 +199,7 @@ typedef struct Editor {
     int enc_save;           /* PK_ENCODINGS: save in the encoding chosen (else reopen in it) */
     unsigned pend;          /* PEND_*: changed since they were last saved */
     char *proj;             /* the .xted whose global settings were applied at start, or NULL */
+    struct SaveDir *sdir;   /* the folders of "Save as" while Tab shows them (savebrowse.c) */
     struct CmdList *cmdl;   /* the list of Alt+R, Alt+K or "Formatter…" (cmdlist.c) */
     SaveDest *dests;        /* PK_SAVECFG: what each item of the list means */
     size_t ndests;
@@ -304,6 +305,7 @@ typedef struct Editor {
     char prompt_text[512];
     size_t prompt_len;
     size_t prompt_back;     /* bytes after the cursor: 0, the end, whenever the text is set */
+    int prompt_browse;      /* the prompt is a path to save to: Tab shows the folders */
     char prompt_info[64];   /* shown at the right end of the prompt row */
     char *const *prompt_hist;   /* Up and Down in the prompt go through these (or NULL) */
     size_t prompt_nhist;
@@ -402,6 +404,15 @@ void editor_cmd_close_buffer(Editor *e);
 void editor_cmd_quit(Editor *e);
 void editor_cmd_next_buffer(Editor *e);
 void editor_cmd_prev_buffer(Editor *e);
+void editor_cmd_buffer_1(Editor *e);
+void editor_cmd_buffer_2(Editor *e);
+void editor_cmd_buffer_3(Editor *e);
+void editor_cmd_buffer_4(Editor *e);
+void editor_cmd_buffer_5(Editor *e);
+void editor_cmd_buffer_6(Editor *e);
+void editor_cmd_buffer_7(Editor *e);
+void editor_cmd_buffer_8(Editor *e);
+void editor_cmd_buffer_last(Editor *e);
 void editor_cmd_split_v(Editor *e);
 void editor_cmd_split_h(Editor *e);
 void editor_cmd_close_win(Editor *e);
@@ -693,6 +704,12 @@ void editor_cmd_formatter(Editor *e);
 void editor_formatter_ask(Editor *e);
 int editor_cmdlist_key(Editor *e, Key k);
 void editor_cmdlist_free(Editor *e);
+
+/* savebrowse.c: the folders of "Save as". editor_save_browse lists the folder of path (Tab in
+ * the prompt) until one is chosen: then path is the file to save to and it returns 1. */
+int editor_save_browse(Editor *e, char *path, size_t cap);
+int editor_savedir_key(Editor *e, Key k);
+int editor_savedir_is_file(const Editor *e, size_t item);
 /* The settings of d computed again (after a command changed one of its own). */
 void editor_apply_cfg(Editor *e, Doc *d);
 void editor_cmd_save_no_format(Editor *e);

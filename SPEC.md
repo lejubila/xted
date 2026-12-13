@@ -47,12 +47,17 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 
 - **Riga di comando**: `xted file1 file2 …`, `xted file.c:120` (alla riga 120, anche
   `file:riga:colonna`), `xted -` legge da stdin.
-- **Buffer multipli** con tab in alto (indicatore di modifica), elenco dei buffer, successivo e
-  precedente.
+- **Buffer multipli** con tab in alto (indicatore di modifica, la cifra di Alt+1…Alt+8 e
+  Alt+9 sull'ultimo), elenco dei buffer, successivo e precedente, Alt+1…Alt+8 il buffer in quella
+  posizione nel pannello corrente, Alt+9 l'ultimo.
 - **Split** orizzontale e verticale, con bordi ridimensionabili da tastiera e con il mouse: il
   pannello nuovo ha un buffer vuoto suo; chiudere un buffer (Ctrl+W) lascia nel suo pannello un
   buffer vuoto, e un buffer vuoto si chiude col suo pannello.
 - **File browser** nel pannello laterale: apri, crea file e cartelle, rinomina, elimina.
+- **Salva con nome**: nel prompt Tab apre l'elenco della cartella del percorso scritto
+  (sottocartelle, poi i file in grigio, i nascosti in fondo): Invio entra in una cartella o
+  sceglie un file, Backspace sale, Ins crea una cartella, scrivendo si filtra o si dà un nome
+  nuovo; il percorso scelto torna nel prompt.
 - **Apertura rapida** (Ctrl+P) con ricerca fuzzy dei file del progetto: l'elenco si apre subito e
   si riempie mentre la cartella viene letta, anche su dischi lenti.
 - **Salvataggio**: salva, salva con nome, salva tutti; scrittura atomica (file temporaneo e
@@ -161,7 +166,7 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   stringa (sulla stessa riga).
 - **Casi particolari**:
   - Markdown: anteprima resa in un pannello accanto (Alt+U), aggiornata mentre si scrive e
-    sincronizzata col cursore; scorciatoie di formattazione; suggerimenti a inizio riga, nei
+    sincronizzata col cursore; scorciatoie di formattazione (titoli con Alt+Shift+cifra); suggerimenti a inizio riga, nei
     blocchi di codice e nei link; gli elenchi continuano con Invio. Da riga di comando:
     `xted --cat file…` stampa l'anteprima ed esce (colori solo su un terminale; larga quanto
     il terminale, o `$COLUMNS`), `xted --view file` la mostra a tutto schermo da leggere

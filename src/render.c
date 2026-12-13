@@ -962,13 +962,19 @@ static void text_row(SBuf *o, const Editor *e, const Win *w, size_t y, int activ
 }
 
 /* Display name of the tab of document i: the file name, with its folder when
- * two open files share it. */
+ * two open files share it, after the digit of Alt+1..Alt+8 (Alt+9: the last tab). */
 static void tab_label(const Editor *e, size_t i, char *out, size_t outsz)
 {
     const Doc *d = e->docs[i];
     const char *base = doc_base_name(d), *p = d->buf.path;
     size_t k;
     int dup = 0;
+    char num[4] = "";
+
+    if (i < 8)
+        snprintf(num, sizeof num, "%d ", (int)i + 1);
+    else if (i == e->ndocs - 1)
+        snprintf(num, sizeof num, "9 ");
 
     for (k = 0; k < e->ndocs; k++)
         if (k != i && strcmp(doc_base_name(e->docs[k]), base) == 0)
@@ -984,7 +990,7 @@ static void tab_label(const Editor *e, size_t i, char *out, size_t outsz)
             base = prev;
         }
     }
-    snprintf(out, outsz, "%s%s", base, d->buf.modified ? "*" : "");
+    snprintf(out, outsz, "%s%s%s", num, base, d->buf.modified ? "*" : "");
 }
 
 /* Width of every tab (wd, one entry per document) and the first one shown: the bar scrolls so
@@ -1325,6 +1331,19 @@ static size_t find_hint(const Editor *e, size_t room, HintSeg *g, size_t *n)
         nt[1] = sizeof b / sizeof b[0];
         memcpy(t[2], c, sizeof c);
         nt[2] = sizeof c / sizeof c[0];
+    } else if (e->prompt_browse) {
+        HintSeg a[] = { { tr("Tab browses folders"), -1, KEY_TAB, 0 },
+                        { tr("Enter saves"), -1, KEY_ENTER, 0 },
+                        { tr("Esc cancels"), -1, KEY_ESC, 0 } };
+        HintSeg b[] = { { tr("Tab browses"), -1, KEY_TAB, 0 }, { "Esc", -1, KEY_ESC, 0 } };
+        HintSeg c[] = { { tr("Tab browses"), -1, KEY_TAB, 0 } };
+
+        memcpy(t[0], a, sizeof a);
+        nt[0] = 3;
+        memcpy(t[1], b, sizeof b);
+        nt[1] = 2;
+        memcpy(t[2], c, sizeof c);
+        nt[2] = 1;
     } else {
         return 0;
     }
@@ -1481,6 +1500,12 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_key(h, n, max, KEY_ENTER, N_("use"));
         n = hint_key(h, n, max, CTRL('e'), N_("edit"));
         return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
+    if (e->picker.on && e->picker_kind == PK_SAVEDIR) {
+        n = hint_key(h, n, max, KEY_ENTER, N_("choose"));
+        n = hint_key(h, n, max, KEY_INS, N_("new folder"));
+        n = hint_key(h, n, max, KEY_BACKSPACE, N_("up"));
+        return hint_key(h, n, max, KEY_ESC, N_("back"));
     }
     if (e->picker.on && e->picker_kind == PK_KEYS) {
         n = hint_key(h, n, max, KEY_ENTER, N_("change"));
@@ -2241,6 +2266,19 @@ static void picker_row(SBuf *o, const Editor *e, int k)
                 buffer_row(o, e, it, rev, &used);
             } else if (e->picker_kind == PK_CLIPS) {
                 clip_row(o, e, it, rev, &used);
+            } else if (e->picker_kind == PK_SAVEDIR && editor_savedir_is_file(e, p->shown[pos])) {
+                /* the files are there to see the names taken, the folders to go into */
+                int color = e->color_depth != COLOR_NONE && !rev;
+
+                if (color)
+                    theme_fg(o, e->color_depth, e->theme->cls[SC_COMMENT]);
+                else
+                    sbuf_adds(o, "\x1b[2m");
+                used += fit_cols(o, it, strlen(it), cols - used);
+                if (color)
+                    fg_back(o, e);
+                else
+                    sbuf_adds(o, "\x1b[22m");
             } else {
                 used += fit_cols(o, it, strlen(it), cols - used);
             }

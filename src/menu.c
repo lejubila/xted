@@ -37,9 +37,11 @@ static const char *const m_search[] = {
     "goto_tag", "match", "-", "jump_back", "jump_forward", NULL
 };
 static const char *const m_view[] = {
-    "buffers", "next_buffer", "prev_buffer", "-", "split_v", "split_h", "close_win", "next_win",
-    "prev_win", "resize_mode", "equalize_wins", "-", "toggle_tree", "-", "fold", "fold_all",
-    "unfold_all", "-", "toggle_numbers", "toggle_invisibles", "toggle_wrap", "toggle_scope", "-",
+    "buffers", "next_buffer", "prev_buffer", "buffer_1", "buffer_2", "buffer_3", "buffer_4",
+    "buffer_5", "buffer_6", "buffer_7", "buffer_8", "buffer_last", "-", "split_v", "split_h",
+    "close_win", "next_win", "prev_win", "resize_mode", "equalize_wins", "-", "toggle_tree", "-",
+    "fold", "fold_all", "unfold_all", "-", "toggle_numbers", "toggle_invisibles", "toggle_wrap",
+    "toggle_scope", "-",
     "hex", "hex_compare", "hex_compare_list", "-", "theme", "theme_edit", "redraw", NULL
 };
 static const char *const m_tools[] = {
@@ -216,6 +218,15 @@ int menu_drop_layout(const Editor *e, MenuDrop *d)
         return 0;
     menu_bar_layout(e, &b);
     d->n = menu_items(e->menu.open, d->cmd, MENU_ITEMS_MAX);
+    /* the items hidden now go, and a separator left with nothing after it */
+    for (i = keyw = 0; i < d->n; i++)
+        if (d->cmd[i] == MENU_SEP ? keyw > 0 && d->cmd[keyw - 1] != MENU_SEP
+                                  : !command_hidden(e, d->cmd[i]))
+            d->cmd[keyw++] = d->cmd[i];
+    while (keyw > 0 && d->cmd[keyw - 1] == MENU_SEP)
+        keyw--;
+    d->n = keyw;
+    keyw = 0;
     for (i = 0; i < d->n; i++) {
         if (d->cmd[i] < 0)
             continue;

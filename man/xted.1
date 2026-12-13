@@ -184,7 +184,9 @@ Save.
 .B Alt+S
 saves as,
 .B Alt+A
-saves all.
+saves all. In the prompt of the name, Tab lists the folders: Enter goes into a folder or takes
+the name of a file, Backspace goes up, Ins makes a folder, typing filters or gives a new name;
+the path chosen goes back into the prompt.
 .TP
 .B Ctrl+N
 A new empty buffer, with no name: Ctrl+S asks for one.
@@ -211,6 +213,9 @@ and
 and
 .BR Ctrl+PgUp )
 go to the next and the previous buffer.
+.TP
+.BR Alt+1 " ... " Alt+8 ", " Alt+9
+The buffer at that place of the tab bar (each tab shows its digit); Alt+9 the last one.
 .TP
 .B Ctrl+B
 Show or hide the file browser.
@@ -515,8 +520,9 @@ Bold, italic, inline code; Alt+C on several lines makes a fenced block.
 .B Ctrl+U
 A link: [selection](url), with url selected to be typed over.
 .TP
-.BR Alt+1 " ... " Alt+6 ", " Alt+0
-The heading of the lines, or none.
+.BR Alt+Shift+1 " ... " Alt+Shift+6 ", " Alt+Shift+0
+The heading of the lines, or none (the key is Alt with the character Shift+digit gives: Alt+!,
+Alt+" or Alt+@, ..., Alt+= or Alt+\(rp).
 .TP
 .B Alt+H
 A bulleted list on the lines, or none.

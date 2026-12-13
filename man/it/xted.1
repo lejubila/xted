@@ -184,7 +184,9 @@ Salva.
 .B Alt+S
 salva con nome,
 .B Alt+A
-salva tutto.
+salva tutto. Nel prompt del nome, Tab elenca le cartelle: Invio entra in una cartella o prende il
+nome di un file, Backspace sale, Ins crea una cartella, scrivendo si filtra o si dà un nome nuovo;
+il percorso scelto torna nel prompt.
 .TP
 .B Ctrl+N
 Un nuovo buffer vuoto, senza nome: Ctrl+S lo chiede.
@@ -211,6 +213,9 @@ e
 e
 .BR Ctrl+PgSu )
 vanno al buffer successivo e al precedente.
+.TP
+.BR Alt+1 " ... " Alt+8 ", " Alt+9
+Il buffer in quella posizione della barra dei tab (ogni tab mostra la sua cifra); Alt+9 l'ultimo.
 .TP
 .B Ctrl+B
 Mostra o nasconde il browser dei file.
@@ -519,8 +524,9 @@ Grassetto, corsivo, codice in linea; Alt+C su più righe fa un blocco di codice.
 .B Ctrl+U
 Un link: [selezione](url), con url selezionato da sovrascrivere.
 .TP
-.BR Alt+1 " ... " Alt+6 ", " Alt+0
-Il titolo delle righe, o nessuno.
+.BR Alt+Shift+1 " ... " Alt+Shift+6 ", " Alt+Shift+0
+Il titolo delle righe, o nessuno (il tasto è Alt con il carattere di Shift+cifra: Alt+!,
+Alt+" o Alt+@, ..., Alt+= o Alt+\(rp).
 .TP
 .B Alt+H
 Un elenco puntato sulle righe, o nessuno.

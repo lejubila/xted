@@ -1,6 +1,8 @@
 #include "commands.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "cursors.h"
 #include "edit.h"
 #include "find.h"
@@ -44,6 +46,24 @@ const Command commands[] = {
     { "close_buffer", N_("Close buffer"), "ctrl+w", editor_cmd_close_buffer, 0, 0, G_BUFFERS, ST_NONE },
     { "next_buffer", N_("Next buffer"), "alt+.", editor_cmd_next_buffer, 0, 0, G_BUFFERS, ST_NONE },
     { "prev_buffer", N_("Previous buffer"), "alt+,", editor_cmd_prev_buffer, 0, 0, G_BUFFERS, ST_NONE },
+    { "buffer_1", N_("Buffer 1"), "alt+1", editor_cmd_buffer_1, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_2", N_("Buffer 2"), "alt+2", editor_cmd_buffer_2, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_3", N_("Buffer 3"), "alt+3", editor_cmd_buffer_3, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_4", N_("Buffer 4"), "alt+4", editor_cmd_buffer_4, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_5", N_("Buffer 5"), "alt+5", editor_cmd_buffer_5, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_6", N_("Buffer 6"), "alt+6", editor_cmd_buffer_6, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_7", N_("Buffer 7"), "alt+7", editor_cmd_buffer_7, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_8", N_("Buffer 8"), "alt+8", editor_cmd_buffer_8, 0, 0, G_BUFFERS,
+      ST_NONE },
+    { "buffer_last", N_("Last buffer"), "alt+9", editor_cmd_buffer_last, 0, 0, G_BUFFERS,
+      ST_NONE },
     { "split_v", N_("Split pane vertically"), "alt+\\", editor_cmd_split_v, 0, 0, G_BUFFERS, ST_NONE },
     { "split_h", N_("Split pane horizontally"), "alt+-", editor_cmd_split_h, 0, 0, G_BUFFERS, ST_NONE },
     { "resize_mode", N_("Resize panes"), "alt+e", editor_cmd_resize_mode, 0, 0, G_BUFFERS, ST_NONE },
@@ -168,13 +188,13 @@ const Command commands[] = {
     { "md_code", N_("Code"), "alt+c", edit_md_code, 1, 0, G_MARKDOWN, ST_NONE },
     { "md_link", N_("Link"), "ctrl+u", edit_md_link, 1, 0, G_MARKDOWN, ST_NONE },
     { "md_list", N_("Bulleted list"), "alt+h", edit_md_list, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h1", N_("Heading 1"), "alt+1", edit_md_h1, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h2", N_("Heading 2"), "alt+2", edit_md_h2, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h3", N_("Heading 3"), "alt+3", edit_md_h3, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h4", N_("Heading 4"), "alt+4", edit_md_h4, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h5", N_("Heading 5"), "alt+5", edit_md_h5, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h6", N_("Heading 6"), "alt+6", edit_md_h6, 1, 0, G_MARKDOWN, ST_NONE },
-    { "md_h0", N_("Normal text"), "alt+0", edit_md_h0, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h1", N_("Heading 1"), "alt+!", edit_md_h1, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h2", N_("Heading 2"), "alt+\"", edit_md_h2, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h3", N_("Heading 3"), "alt+£", edit_md_h3, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h4", N_("Heading 4"), "alt+$", edit_md_h4, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h5", N_("Heading 5"), "alt+%", edit_md_h5, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h6", N_("Heading 6"), "alt+&", edit_md_h6, 1, 0, G_MARKDOWN, ST_NONE },
+    { "md_h0", N_("Normal text"), "alt+=", edit_md_h0, 1, 0, G_MARKDOWN, ST_NONE },
     { "toggle_mouse", N_("Toggle mouse"), "", editor_cmd_toggle_mouse, 0, 0, G_SETTINGS, ST_MOUSE },
     { "toggle_autosuggest", N_("Toggle autosuggest"), "", editor_cmd_toggle_autosuggest, 0, 0, G_SETTINGS, ST_SUGGEST },
     { "toggle_autopair", N_("Toggle auto-pairs"), "", editor_cmd_toggle_autopair, 0, 0, G_SETTINGS, ST_PAIR },
@@ -236,10 +256,39 @@ void command_run(Editor *e, int idx)
         e->want_col = editor_cursor_col(e);
 }
 
+/* The place in the tab bar of a buffer command (Alt+1..Alt+9): 1..8, 0 for the last buffer,
+ * -1 for any other command. */
+static int buffer_place(int idx)
+{
+    const char *id = commands[idx].id;
+
+    if (strncmp(id, "buffer_", 7) != 0)
+        return -1;
+    return strcmp(id + 7, "last") == 0 ? 0 : atoi(id + 7);
+}
+
+int command_hidden(const Editor *e, int idx)
+{
+    int n = buffer_place(idx);
+
+    /* the last one only when Alt+1..Alt+8 do not reach it */
+    return n > 0 ? (size_t)n > e->ndocs : n == 0 && e->ndocs < 9;
+}
+
 int command_state(const Editor *e, int idx, char *val, size_t n)
 {
-    int on;
+    int on, place = buffer_place(idx);
 
+    if (place >= 0) {
+        size_t i = place == 0 ? e->ndocs : (size_t)place;
+
+        if (i == 0 || i > e->ndocs) {
+            val[0] = '\0';
+            return -1;
+        }
+        snprintf(val, n, "%s", doc_base_name(e->docs[i - 1]));
+        return 2;
+    }
     switch (commands[idx].state) {
     case ST_MOUSE: on = e->mouse_on; break;
     case ST_SUGGEST: on = e->doc->autosuggest; break;

@@ -35,6 +35,9 @@ extern const char *const command_groups[G_COUNT];
  * the marker, or 2 for a value without a marker, with the text to show in val (the theme's
  * name, "attivo", ...). */
 int command_state(const Editor *e, int idx, char *val, size_t n);
+/* 1 if command idx is not listed in the menus and the palette now (Alt+N of a buffer that is
+ * not open). */
+int command_hidden(const Editor *e, int idx);
 
 /* Runs command idx as a key or the palette would: read-only check, undo group, wanted column. */
 void command_run(Editor *e, int idx);

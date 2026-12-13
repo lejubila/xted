@@ -768,7 +768,7 @@ scritta subito in `[keys]` della configurazione dell'utente, solo dove differisc
 | Tasto | Comando |
 |---|---|
 | `Ctrl+S` | Salva |
-| `Alt+S` | Salva con nome |
+| `Alt+S` | Salva con nome (`Tab` nel prompt sfoglia le cartelle, vedi sotto) |
 | `Alt+A` | Salva tutto |
 | `Ctrl+N` | Nuovo buffer vuoto, senza nome: `Ctrl+S` chiede il nome quando lo si salva (nel browser dei file: nuovo file nella cartella selezionata) |
 | `Ctrl+O` | Apri file |
@@ -778,12 +778,22 @@ scritta subito in `[keys]` della configurazione dell'utente, solo dove differisc
 | `Ctrl+W` | Chiudi buffer |
 | `Alt+.` · `Ctrl+PgDn` | Buffer successivo |
 | `Alt+,` · `Ctrl+PgUp` | Buffer precedente |
+| `Alt+1` … `Alt+8` | Il buffer in quella posizione della barra dei tab (ogni tab mostra la sua cifra) |
+| `Alt+9` | L'ultimo buffer |
 | `Ctrl+B` | Mostra/nascondi il browser dei file |
 | `Ins` | Alterna inserimento e sovrascrittura |
 | `Alt+G` | Mostra/nascondi i numeri di riga |
 | `Alt+J` | Mostra/nascondi i caratteri invisibili (fine riga, tab, spazi finali) |
 | `Alt+Shift+Z` | A capo delle righe lunghe sì/no |
 | `Ctrl+Q` | Esci |
+
+Nel prompt di «Salva con nome» (anche il primo salvataggio di un file nuovo) `Tab` apre l'elenco
+della cartella del percorso scritto: in cima «Salva qui», poi le sottocartelle e i file (in
+grigio), i nascosti in fondo. `Invio` entra in una cartella o prende il nome di un file,
+`Backspace` sale di una cartella, `Ins` ne crea una e ci entra; scrivendo si filtra, e il testo
+scritto è anche un nome nuovo («Salva in …:», la prima riga). Il percorso scelto torna nel prompt,
+dove `Invio` salva. Nel menu Visualizza e nella palette le voci `Alt+1`…`Alt+9` sono solo quelle
+dei buffer aperti, con il nome del file.
 
 ### Pannelli
 
@@ -888,8 +898,12 @@ Solo nei file Markdown (fuori lo dicono e non fanno nulla); con una selezione la
 | `Alt+I` | *Corsivo* `*…*` |
 | `Alt+C` | `Codice` in linea; su più righe un blocco ` ``` ` (tolto se c'è già) |
 | `Ctrl+U` | Link: `[selezione](url)` con `url` selezionato da sovrascrivere; un indirizzo selezionato va tra le parentesi |
-| `Alt+1` … `Alt+6` | Titolo di livello 1…6 sulle righe |
-| `Alt+0` | Toglie il titolo |
+| `Alt+Shift+1` … `Alt+Shift+6` | Titolo di livello 1…6 sulle righe |
+| `Alt+Shift+0` | Toglie il titolo |
+
+`Alt+Shift+cifra` arriva come Alt e il carattere che Shift+cifra scrive: valgono quelli della
+tastiera italiana (`Alt+!`, `Alt+"`, `Alt+£`, `Alt+$`, `Alt+%`, `Alt+&`, `Alt+=`) e quelli della
+tastiera US (`Alt+@`, `Alt+#`, `Alt+^`, `Alt+)`).
 | `Alt+H` | Elenco puntato `- ` sulle righe, o lo toglie |
 
 Nei file Markdown il popup dei suggerimenti propone anche la sintassi, dal primo carattere:

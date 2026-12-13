@@ -2293,8 +2293,9 @@ def markdown_keys():
     b.write("n.md", "titolo\nuna parola\n")
     b.write("a.txt", "parola\n")
     r = b.run(["n.md"], cols=100)
-    r.type(alt("2"), 0.2, DOWN, "\x1b[H", "\x1b[1;2C" * 3, alt("b"), 0.2, ctrl("s"), 0.3)
-    check("Alt+2 a heading, Alt+B bold on the selection", b.read("n.md") == "## titolo\n**una** parola\n",
+    r.type(alt("\""), 0.2, DOWN, "\x1b[H", "\x1b[1;2C" * 3, alt("b"), 0.2, ctrl("s"), 0.3)
+    check("Alt+Shift+2 (Alt+\") a heading, Alt+B bold on the selection",
+          b.read("n.md") == "## titolo\n**una** parola\n",
           repr(b.read("n.md")))
     r.type(alt("i"), 0.2, ctrl("u"), 0.2, "https://x.it", ctrl("s"), 0.3)
     check("Alt+I italic, Ctrl+U a link with url to type over",
@@ -2405,6 +2406,80 @@ def pane_buffers():
     quit_(r)
     b.close()
 
+
+@scenario
+def buffer_numbers():
+    b = Box()
+    b.write("one.txt", "first\n")
+    b.write("two.txt", "second\n")
+    b.write("three.md", "title\n")
+    r = b.run(["one.txt", "two.txt", "three.md"])
+    t = r.screen().text()
+    check("every tab shows the digit of its Alt key",
+          any("1 one.txt" in l and "2 two.txt" in l and "3 three.md" in l
+              for l in r.screen().lines()), t[:400])
+    r.type(alt("1"), 0.3)
+    check("Alt+1 shows the first buffer", "first" in r.screen().text(), r.screen().text()[:400])
+    r.type(alt("9"), 0.3)
+    check("Alt+9 shows the last one", "title" in r.screen().text(), r.screen().text()[:400])
+    r.type(alt("!"), 0.3)
+    check("Alt+Shift+1 (Alt+!) makes a heading", "# title" in r.screen().text(),
+          r.screen().text()[:400])
+    r.type(alt("\\"), 0.3, alt("2"), 0.3)
+    t = r.screen().text()
+    check("Alt+2 changes only the active pane", "│" in t and "second" in t and "# title" in t,
+          t[:400])
+    r.type(alt("8"), 0.3)
+    check("a place with no buffer says so", "No buffer 8" in r.screen().text(),
+          r.screen().text()[-300:])
+    r.type(alt("x"), "buffer", 0.4)
+    t = r.screen().text()
+    check("the palette lists the buffers open, with their names", "Buffer 2" in t and
+          "two.txt" in t and "Buffer 4" in t and "Buffer 5" not in t and "Last buffer" not in t,
+          t[-900:])
+    r.type(ESC, "\x1b[21~", 0.3)
+    for _ in range(6):
+        if "Split pane" in r.screen().text():
+            break
+        r.type(RIGHT, 0.2)
+    t = r.screen().text()
+    check("so does the View menu", "Buffer 1: one.txt" in t and "Buffer 3: three.md" in t and
+          "Buffer 5" not in t, t)
+    r.type(ESC, 0.2)
+    quit_(r, discard=True)
+    b.close()
+
+
+
+@scenario
+def save_browse():
+    b = Box()
+    b.write("a.txt", "alpha\n")
+    b.write("docs/old.txt", "old\n")
+    os.makedirs(b.path("Beta"))
+    r = b.run(["a.txt"], cols=100)
+    last = lambda: r.screen().lines()[-1]
+    r.type(alt("s"), 0.3)
+    check("the prompt of Save as says that Tab browses", "Tab browses" in last(), last())
+    r.type("\t", 0.4)
+    t = r.screen().text()
+    check("Tab lists the folder of the file: folders first, then the files",
+          "Save here:" in t and "a.txt" in t and t.index("Beta/") < t.index("docs/") and
+          "new folder" in t, t[-900:])
+    r.type("doc", 0.3, ENTER, 0.3)
+    t = r.screen().text()
+    check("typing filters and Enter goes into the folder", "old.txt" in t and
+          "/docs/a.txt" in t, t[-900:])
+    r.type("\x1b[2~", 0.3, "drafts", ENTER, 0.4)
+    t = r.screen().text()
+    check("Ins makes a folder and goes into it", "/docs/drafts/a.txt" in t, t[-900:])
+    r.type(ENTER, 0.3)
+    check("Enter puts the path into the prompt", last().startswith("Save as: ") and
+          "/docs/drafts/a.txt" in last(), last())
+    r.type(ENTER, 0.5)
+    check("and the file is written there", b.read("docs/drafts/a.txt") == "alpha\n")
+    quit_(r)
+    b.close()
 
 
 @scenario

@@ -2208,6 +2208,155 @@ static void test_pane_buffers(void)
     rm_rf(dir);
 }
 
+/* Alt+1..Alt+8 show the buffer at that place of the tab bar in the active pane, Alt+9 the last
+ * one; the Markdown headings moved to Alt with the character of Shift+digit. */
+static void test_buffer_numbers(void)
+{
+    Editor e;
+    char dir[] = "/tmp/xted-bufnum-XXXXXX", p[PATH_MAX], err[256];
+    const char *names[] = { "a.c", "b.c", "c.c" };
+    Doc *d[3];
+    size_t i;
+
+    CHECK(mkdtemp(dir) != NULL);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    for (i = 0; i < 3; i++) {
+        put_file(dir, names[i], "x\n");
+        snprintf(p, sizeof p, "%s/%s", dir, names[i]);
+        d[i] = editor_open_doc(&e, p, err, sizeof err);
+        CHECK(d[i] != NULL);
+    }
+    CHECK(e.ndocs == 3 && e.doc == d[2]);
+    editor_cmd_buffer_1(&e);
+    CHECK(e.doc == d[0]);
+    editor_cmd_buffer_last(&e);
+    CHECK(e.doc == d[2]);
+    editor_cmd_buffer_2(&e);
+    CHECK(e.doc == d[1]);
+    e.msg[0] = '\0';
+    editor_cmd_buffer_5(&e);
+    CHECK(e.doc == d[1] && strstr(e.msg, "No buffer 5") != NULL);
+    /* only the active pane changes; the new pane's empty buffer is the tab after b.c */
+    editor_cmd_split_v(&e);
+    CHECK(e.ndocs == 4 && e.docs[2] == e.doc && e.docs[3] == d[2]);
+    editor_cmd_buffer_4(&e);
+    CHECK(e.doc == d[2] && layout_count(&e.layout) == 2);
+    {
+        Win *w[2];
+
+        CHECK(layout_wins(&e.layout, w, 2) == 2 && w[0]->doc == d[1] && w[1]->doc == d[2]);
+    }
+    CHECK(keymap_find(&e.km, (Key){ '1', MOD_ALT }) == command_by_id("buffer_1"));
+    CHECK(keymap_find(&e.km, (Key){ '9', MOD_ALT }) == command_by_id("buffer_last"));
+    CHECK(keymap_find(&e.km, (Key){ '!', MOD_ALT }) == command_by_id("md_h1"));
+    CHECK(keymap_find(&e.km, (Key){ '"', MOD_ALT }) == command_by_id("md_h2"));
+    CHECK(keymap_find(&e.km, (Key){ '@', MOD_ALT }) == command_by_id("md_h2"));
+    CHECK(keymap_find(&e.km, (Key){ 0xA3, MOD_ALT }) == command_by_id("md_h3"));
+    CHECK(keymap_find(&e.km, (Key){ '#', MOD_ALT }) == command_by_id("md_h3"));
+    CHECK(keymap_find(&e.km, (Key){ '=', MOD_ALT }) == command_by_id("md_h0"));
+    CHECK(keymap_find(&e.km, (Key){ ')', MOD_ALT }) == command_by_id("md_h0"));
+    /* the menus and the palette list the buffers that are open, with their names */
+    CHECK(!command_hidden(&e, command_by_id("buffer_4")) &&
+          command_hidden(&e, command_by_id("buffer_5")) &&
+          command_hidden(&e, command_by_id("buffer_last")) &&
+          !command_hidden(&e, command_by_id("next_buffer")));
+    {
+        char val[64];
+        int m, k, seen = 0;
+        MenuDrop md;
+
+        CHECK(command_state(&e, command_by_id("buffer_2"), val, sizeof val) == 2 &&
+              strcmp(val, "b.c") == 0);
+        for (m = 0; m < menu_count(); m++) {
+            e.menu.open = m;
+            CHECK(menu_drop_layout(&e, &md));
+            for (k = 0; k < md.n; k++) {
+                CHECK(md.cmd[k] == MENU_SEP || !command_hidden(&e, md.cmd[k]));
+                CHECK(md.cmd[k] != MENU_SEP || (k > 0 && k < md.n - 1 &&
+                                                 md.cmd[k - 1] != MENU_SEP));
+                seen += md.cmd[k] == command_by_id("buffer_4");
+            }
+        }
+        e.menu.open = -1;
+        CHECK(seen == 1);
+        editor_cmd_palette(&e);
+        for (k = 0, seen = 0; k < (int)e.picker.nitems; k++) {
+            seen += strncmp(e.picker.items[k] + 1, "Buffer 4\x1f", 9) == 0;
+            CHECK(strncmp(e.picker.items[k] + 1, "Buffer 5", 8) != 0 &&
+                  strncmp(e.picker.items[k] + 1, "Last buffer", 11) != 0);
+        }
+        CHECK(seen == 1);
+        picker_close(&e.picker);
+    }
+    editor_free(&e);
+    rm_rf(dir);
+}
+
+static void play_src(Editor *e, const char *src);
+
+/* Tab in the prompt of "Save as" lists the folders: into one, a new one with Ins, up with
+ * Backspace, a name typed or a file chosen; the path goes back into the prompt. */
+static void test_save_browse(void)
+{
+    Editor e;
+    char dir[] = "/tmp/xted-savebr-XXXXXX", p[PATH_MAX], err[256];
+    struct stat st;
+    Doc *d;
+
+    CHECK(mkdtemp(dir) != NULL);
+    put_file(dir, "a.txt", "aaa\n");
+    snprintf(p, sizeof p, "%s/zeta", dir);
+    CHECK(mkdir(p, 0700) == 0);
+    snprintf(p, sizeof p, "%s/.hidden", dir);
+    CHECK(mkdir(p, 0700) == 0);
+    snprintf(p, sizeof p, "%s/Beta", dir);
+    CHECK(mkdir(p, 0700) == 0);
+    put_file(dir, "zeta/old.txt", "old\n");
+    put_file(dir, ".hidden/x", "x\n");
+    put_file(dir, "Beta/y", "y\n");
+    snprintf(p, sizeof p, "%s/a.txt", dir);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    d = editor_open_doc(&e, p, err, sizeof err);
+    CHECK(d != NULL);
+    /* "Save here", "../", then the folders without regard to case (Beta before zeta) */
+    play_src(&e, "cmd save_as\ntab\ndown\ndown\nenter\nenter\n"
+                 "enter\n");
+    snprintf(p, sizeof p, "%s/Beta/a.txt", dir);
+    CHECK(!e.picker.on && !e.prompt_on && access(p, F_OK) == 0 && e.sdir == NULL);
+    CHECK(d->buf.path && strstr(d->buf.path, "/Beta/a.txt") != NULL);
+    /* up with Backspace, into zeta by typing, a new folder with Ins (its prompt has no Tab),
+     * up again, and a new name typed: the first row */
+    play_src(&e, "cmd save_as\ntab\nbackspace\ntype zet\nenter\nins\n"
+                 "type nuova\ntab\nenter\nbackspace\ntype new.md\npgup\n"
+                 "enter\nenter\n");
+    snprintf(p, sizeof p, "%s/zeta/nuova", dir);
+    CHECK(stat(p, &st) == 0 && S_ISDIR(st.st_mode));
+    snprintf(p, sizeof p, "%s/zeta/new.md", dir);
+    CHECK(access(p, F_OK) == 0 && strstr(d->buf.path, "/zeta/new.md") != NULL);
+    /* Esc goes back to the prompt as it was; a file chosen takes its name (overwrite asked) */
+    play_src(&e, "cmd save_as\ntab\nesc\nesc\n");
+    CHECK(!e.picker.on && !e.prompt_on && strstr(d->buf.path, "/zeta/new.md") != NULL);
+    /* the prompt of a new folder leaves the text of Save as as it was */
+    play_src(&e, "cmd save_as\ntab\nins\ntype other\nenter\nesc\nenter\n");
+    snprintf(p, sizeof p, "%s/zeta/other", dir);
+    CHECK(!e.prompt_on && stat(p, &st) == 0 && strstr(d->buf.path, "/zeta/new.md") != NULL);
+    play_src(&e, "cmd save_as\ntab\ntype old.t\nenter\nenter\ntype y\n");
+    snprintf(p, sizeof p, "%s/zeta/old.txt", dir);
+    {
+        size_t n;
+        char *t = read_file(p, &n);
+
+        CHECK(strstr(d->buf.path, "/zeta/old.txt") != NULL && n == 4 && memcmp(t, "aaa\n", 4) == 0);
+        free(t);
+    }
+    editor_free(&e);
+    rm_rf(dir);
+}
+
 static void test_mouse_borders(void)
 {
     Editor e;
@@ -11182,6 +11331,8 @@ int main(void)
     test_menu();
     test_mouse_borders();
     test_pane_buffers();
+    test_buffer_numbers();
+    test_save_browse();
     test_resize_mode();
     test_syntax_detect();
     test_syntax_langs();

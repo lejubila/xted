@@ -168,6 +168,16 @@ Past the end: line %zu	Oltre la fine: riga %zu
 Paste	Incolla
 Paste previous entry	Incolla la voce precedente
 Previous buffer	Buffer precedente
+Buffer 1	Buffer 1
+Buffer 2	Buffer 2
+Buffer 3	Buffer 3
+Buffer 4	Buffer 4
+Buffer 5	Buffer 5
+Buffer 6	Buffer 6
+Buffer 7	Buffer 7
+Buffer 8	Buffer 8
+Last buffer	Ultimo buffer
+No buffer %zu	Nessun buffer %zu
 Previous error	Errore precedente
 Previous match	Occorrenza precedente
 Previous pane	Pannello precedente
@@ -885,3 +895,13 @@ edit	modifica
 keep	salva
 Commands to run and filters (Alt+R, Alt+K)	Comandi da eseguire e filtri (Alt+R, Alt+K)
   Type a command or choose one: the project's and your own\n  ([run], [filters]), then the last ones run. Enter runs, Ctrl+E changes it\n  first, Ins keeps it with a name, Del removes it.\n	  Scrivi un comando o scegline uno: quelli del progetto e i tuoi\n  ([run], [filters]), poi gli ultimi eseguiti. Invio esegue, Ctrl+E prima lo\n  modifica, Ins lo salva con un nome, Canc lo toglie.\n
+Save in %s%s:	Salva in %s%s:
+Save here: %s%s%s	Salva qui: %s%s%s
+This folder: %s%s%s	Questa cartella: %s%s%s
+Cannot read the folder %s	Impossibile leggere la cartella %s
+Cannot create the folder %s	Impossibile creare la cartella %s
+up	su
+back	indietro
+Tab browses folders	Tab sfoglia le cartelle
+Enter saves	Invio salva
+Tab browses	Tab sfoglia

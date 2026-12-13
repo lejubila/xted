@@ -1252,6 +1252,15 @@ static size_t prompt(Editor *e, const char *label, const char *init, char *out, 
             }
         } else if (k.code == KEY_ESC) {
             break;
+        } else if (k.code == KEY_TAB && !k.mods && e->prompt_browse) {
+            char path[sizeof e->prompt_text];
+
+            snprintf(path, sizeof path, "%s", e->prompt_text);
+            if (editor_save_browse(e, path, sizeof path)) {
+                snprintf(e->prompt_text, sizeof e->prompt_text, "%s", path);
+                e->prompt_len = strlen(e->prompt_text);
+                e->prompt_back = 0;
+            }
         } else if ((k.code == KEY_UP || k.code == KEY_DOWN) && e->prompt_hist && !k.mods) {
             if (k.code == KEY_UP && hi > 0)
                 hi--;
@@ -2177,7 +2186,12 @@ static int save_doc_as(Editor *e, Doc *d, int force_prompt)
     int was_new, fr = 0;
 
     if (!d->buf.path || force_prompt) {
-        if (prompt(e, tr("Save as: "), d->buf.path, name, sizeof name) == 0) {
+        size_t got;
+
+        e->prompt_browse = 1;
+        got = prompt(e, tr("Save as: "), d->buf.path, name, sizeof name);
+        e->prompt_browse = 0;
+        if (got == 0) {
             editor_set_msg(e, MSG_TTL_MS, tr("Save cancelled"));
             return -1;
         }
@@ -3035,7 +3049,8 @@ static void handle_picker(Editor *e, Key k)
 
     if ((e->picker_kind == PK_KEYS || e->picker_kind == PK_KEYDEL) && editor_keys_list_key(e, k))
         return;
-    if (editor_macro_list_key(e, k) || editor_ai_models_key(e, k) || editor_cmdlist_key(e, k))
+    if (editor_macro_list_key(e, k) || editor_ai_models_key(e, k) || editor_cmdlist_key(e, k) ||
+        editor_savedir_key(e, k))
         return;
     if (k.code == KEY_ESC || k.code == CTRL('p') || k.code == CTRL('e') ||
         k.code == CTRL('q')) {
@@ -4796,6 +4811,28 @@ void editor_cmd_close_buffer(Editor *e) { cmd_close_buffer(e); }
 void editor_cmd_quit(Editor *e) { cmd_quit(e); }
 void editor_cmd_next_buffer(Editor *e) { cycle_doc(e, 1); }
 void editor_cmd_prev_buffer(Editor *e) { cycle_doc(e, -1); }
+
+/* Alt+1..Alt+8: the buffer at that place of the tab bar; 0 is the last one (Alt+9). */
+static void nth_doc(Editor *e, size_t n)
+{
+    if (n == 0 && e->ndocs > 0)
+        n = e->ndocs;
+    if (n == 0 || n > e->ndocs) {
+        editor_set_msg(e, MSG_TTL_MS, tr("No buffer %zu"), n);
+        return;
+    }
+    switch_doc(e, e->docs[n - 1]);
+}
+
+void editor_cmd_buffer_1(Editor *e) { nth_doc(e, 1); }
+void editor_cmd_buffer_2(Editor *e) { nth_doc(e, 2); }
+void editor_cmd_buffer_3(Editor *e) { nth_doc(e, 3); }
+void editor_cmd_buffer_4(Editor *e) { nth_doc(e, 4); }
+void editor_cmd_buffer_5(Editor *e) { nth_doc(e, 5); }
+void editor_cmd_buffer_6(Editor *e) { nth_doc(e, 6); }
+void editor_cmd_buffer_7(Editor *e) { nth_doc(e, 7); }
+void editor_cmd_buffer_8(Editor *e) { nth_doc(e, 8); }
+void editor_cmd_buffer_last(Editor *e) { nth_doc(e, 0); }
 void editor_cmd_split_v(Editor *e) { cmd_split(e, 1); }
 void editor_cmd_split_h(Editor *e) { cmd_split(e, 0); }
 void editor_cmd_close_win(Editor *e) { cmd_close_win(e); }
@@ -5115,6 +5152,8 @@ static void palette_open(Editor *e, const char *query)
     for (i = 0; i < ncommands; i++) {
         char item[260], label[100];
 
+        if (command_hidden(e, (int)i))
+            continue;
         g = commands[i].group;
         if (g != last) {
             snprintf(item, sizeof item, "%c%s%s%s", PICKER_HEAD,
