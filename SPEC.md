@@ -74,6 +74,13 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   20 volte il tempo dell'ultima scrittura) e tolta al salvataggio o all'uscita; riaprendo il file
   dopo un crash xted propone di recuperarla (Ctrl+Z torna al file), «Recupera file…» elenca le
   copie rimaste; un file già aperto in un altro xted viene segnalato; `recover = off` le spegne.
+- **Nuova versione**: all'avvio, al più una volta al giorno, xted scarica in background con
+  `curl` (o `wget`) il `SHA256SUMS` dell'ultima release di GitHub e ne legge la versione (in
+  `$XDG_STATE_HOME/xted/update` l'ora e l'esito); una più nuova è segnalata da un messaggio e da un
+  segno `↑ 0.22.0` nella barra di stato, che apre la pagina «[Aggiornamento]» (versione, note,
+  comandi di `install.sh` e `install.ps1`). Senza rete non dice nulla. `update_check = off` (o
+  «Controllo aggiornamenti all'avvio» nelle Opzioni e nella palette) lo spegne; «Controlla
+  aggiornamenti» nella Guida chiede subito.
 - **Sessione** per cartella: file aperti e posizione del cursore, pannelli, e la chat dell'AI
   se è aperta all'uscita (testo, conversazione, file di riferimento; la proposta di F2 no).
 - **File recenti** (Alt+Shift+P): gli ultimi 100 file aperti in qualsiasi cartella, dal più
@@ -124,6 +131,12 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
 - **Movimento**: frecce, Home/End («smart home»), PgUp/PgDn, inizio e fine file, parola per
   parola.
 - **Selezione**: Shift+movimento, tutto, parola, riga; selezione a blocco (colonne) *(da fare)*.
+  Modalità selezione (Ctrl+Spazio o F7, per i terminali che non mandano Shift con le frecce): i
+  tasti di movimento estendono la selezione senza Shift, e come nel Visual mode di Vim valgono
+  `h j k l`, `w b e`, `0 ^ $`, `gg G`, `o` (scambia i capi), `V` (righe intere), `y` copia, `d`/`x`
+  tagliano, `p` incolla, Canc cancella; queste azioni chiudono la modalità, Esc la chiude
+  togliendo la selezione, le altre lettere non scrivono e gli altri comandi la chiudono e agiscono
+  sulla selezione.
 - **Appunti**: interni con storico (kill ring), di sistema (wl-copy, xclip, xsel; API di Windows)
   o via OSC 52; copia e taglia la riga intera senza selezione. Lo storico si vede e si sceglie
   in una lista (`Alt+Shift+V`): la voce scelta torna in cima, `Canc` la toglie; solo in memoria.

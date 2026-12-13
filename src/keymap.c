@@ -171,6 +171,7 @@ static const struct {
 } extras[] = {
     { "alt+right", "next_win" }, { "ctrl+tab", "next_win" }, { "ctrl+shift+tab", "prev_win" },
     { "ctrl+pgdn", "next_buffer" }, { "ctrl+pgup", "prev_buffer" },
+    { "f7", "select_mode" },
     { "alt+n", "find_next" }, { "alt+p", "find_prev" },
     { "alt+backspace", "delete_word_left" },
     /* the Markdown headings are Alt+Shift+digit: the character Shift+digit gives on a US
@@ -246,18 +247,24 @@ int keymap_find(const Keymap *m, Key k)
 
 void keymap_label(const Keymap *m, int cmd, char *out, size_t n)
 {
-    size_t i, len = 0;
+    keymap_label_sep(m, cmd, ", ", 0, out, n);
+}
+
+void keymap_label_sep(const Keymap *m, int cmd, const char *sep, size_t max, char *out, size_t n)
+{
+    size_t i, len = 0, got = 0;
 
     out[0] = '\0';
-    for (i = 0; i < m->n; i++) {
+    for (i = 0; i < m->n && (max == 0 || got < max); i++) {
         char one[32];
 
         if (m->b[i].cmd != cmd)
             continue;
         key_format(m->b[i].key, 1, one, sizeof one);
-        if (len + strlen(one) + 3 > n)
+        if (len + strlen(one) + strlen(sep) + 1 > n)
             break;
-        len += (size_t)snprintf(out + len, n - len, "%s%s", len ? ", " : "", one);
+        len += (size_t)snprintf(out + len, n - len, "%s%s", len ? sep : "", one);
+        got++;
     }
 }
 

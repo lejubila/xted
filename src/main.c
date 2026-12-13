@@ -486,6 +486,8 @@ int main(int argc, char **argv)
         return 1;
     }
     e.gfx.term = 1;
+    /* a newer xted on GitHub (update_check), in the background */
+    editor_update_start(&e);
     /* the first xted gets the files opened from the desktop (xted --remote) */
     if (e.cfg.single_instance != 0) {
         intptr_t h = ipc_listen();

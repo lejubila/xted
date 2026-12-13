@@ -1070,20 +1070,23 @@ static void tab_row(SBuf *o, const Editor *e)
     free(wd);
 }
 
-/* Where each status bar shows the encoding, for a click on it (render_status_enc) */
+/* Where each status bar shows the encoding and the new version, for a click on them
+ * (render_status_at) */
 #define ENC_HITS 64
-static struct { const Win *w; int x0, x1; } enc_hits[ENC_HITS];
+static struct { const Win *w; int x0, x1, what; } enc_hits[ENC_HITS];
 static size_t nenc;
 
-int render_status_enc(const Win *w, int x)
+int render_status_at(const Win *w, int x)
 {
     size_t i;
 
     for (i = 0; i < nenc; i++)
         if (enc_hits[i].w == w && x >= enc_hits[i].x0 && x < enc_hits[i].x1)
-            return 1;
+            return enc_hits[i].what;
     return 0;
 }
+
+static void badge_on(SBuf *o, const Editor *e, Rgb back);
 
 static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor *e)
 {
@@ -1095,7 +1098,8 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
     size_t cols = (size_t)w->w, lmax, used = 0, marklen;
     int hint_on, short_right = 0;
     char scope_txt[160] = "";
-    size_t scope_w = 0, name_w = 0, enc0 = 0, enc1 = 0;
+    size_t scope_w = 0, name_w = 0, enc0 = 0, enc1 = 0, updw = 0;
+    char upd[48] = "";
 
     snprintf(mark, sizeof mark, "%s%s", d->buf.modified ? " [+]" : "",
              d->readonly && !d->scratch && !d->img ? " [RO]" : "");
@@ -1138,6 +1142,8 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         if (cols >= 62)
             snprintf(style, sizeof style, d->expand_tab ? tr("  Spaces %d") : "  Tab %d",
                      d->expand_tab ? d->indent_w : d->tabw);
+        if (e->sel_mode && active)
+            sbuf_addf(&right, " %s ", e->sel_mode == 2 ? tr("SEL LINES") : tr("SEL"));
         if (e->overwrite && active)
             sbuf_addf(&right, " %s ", tr("OVR"));
         sbuf_addf(&right, " %s  %s  ", syn_name(d->syn), d->buf.crlf ? "CRLF" : "LF");
@@ -1151,8 +1157,16 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         sbuf_addf(&right, " Ln %zu, Col %zu ", w->view.cy + 1,
                   editor_view_col(&d->buf, &w->view, d->tabw) + 1);
 
+    /* a newer xted: on the active pane, while it leaves room for the name */
+    if (active && e->upd.latest[0] && !e->viewer) {
+        snprintf(upd, sizeof upd, " %s %s ", e->glyphs == GLYPHS_ASCII ? "^" : "\xe2\x86\x91",
+                 e->upd.latest);
+        updw = utf8_cols(upd, strlen(upd), strlen(upd), 8);
+        if (right.len + updw + 24 > cols)
+            updw = 0;
+    }
     /* left part is " name [+]"; the modified mark wins over the name when space is tight */
-    lmax = cols > right.len ? cols - right.len : cols;
+    lmax = cols > right.len + updw ? cols - right.len - updw : cols;
     bar(o, e, active ? BAR_ON : BAR_DIM);
     if (lmax >= 1 + marklen) {
         size_t room = lmax - 1 - marklen, nmax = room;
@@ -1196,10 +1210,21 @@ static void status_row(SBuf *o, const Win *w, int active, int scan, const Editor
         }
     }
     spaces(o, lmax > used ? lmax - used : 0);
+    if (updw && nenc < ENC_HITS) {
+        badge_on(o, e, e->theme->cls[SC_KEYWORD]);
+        sbuf_adds(o, upd);
+        sbuf_adds(o, "\x1b[0m");
+        bar(o, e, BAR_ON);
+        enc_hits[nenc].w = w;
+        enc_hits[nenc].what = STATUS_UPDATE;
+        enc_hits[nenc].x0 = w->x + (int)lmax;
+        enc_hits[nenc++].x1 = w->x + (int)(lmax + updw);
+    }
     if (cols > right.len) {
         sbuf_add(o, right.p, right.len);
         if (enc1 > enc0 && !d->scratch && nenc < ENC_HITS) {
             enc_hits[nenc].w = w;
+            enc_hits[nenc].what = STATUS_ENC;
             enc_hits[nenc].x0 = w->x + (int)(cols - right.len + enc0);
             enc_hits[nenc++].x1 = w->x + (int)(cols - right.len + enc1);
         }
@@ -1461,6 +1486,14 @@ static size_t context_hints(const Editor *e, Hint *h, size_t max)
         n = hint_add(h, n, max, "save", N_("save"));
         n = hint_add(h, n, max, "undo", N_("undo"));
         return hint_key(h, n, max, KEY_ESC, N_("close"));
+    }
+    if (e->sel_mode && !e->picker.on && e->find.mode == FIND_OFF) {
+        n = hint_key(h, n, max, 'y', N_("copy"));
+        n = hint_key(h, n, max, 'd', N_("cut"));
+        n = hint_key(h, n, max, 'p', N_("paste"));
+        n = hint_key(h, n, max, 'V', e->sel_mode == 2 ? N_("characters") : N_("lines"));
+        n = hint_key(h, n, max, KEY_ESC, N_("done"));
+        return hint_key(h, n, max, KEY_DEL, N_("delete"));
     }
     if (e->resize_mode) {
         n = hint_key(h, n, max, KEY_LEFT, "");
@@ -1826,21 +1859,17 @@ static int rgb_light(Rgb c)
     return c.r * 299 + c.g * 587 + c.b * 114 > 140 * 1000;
 }
 
-/* The message as a block that stands out from the keys beside it: bold, on the colour of the
- * theme's keywords (of removed lines for an error), the text the darker or the lighter of the
- * theme's two colours, whichever reads; reverse video without colours. Returns its width. */
-static size_t msg_block(SBuf *o, const Editor *e, size_t cols)
+/* Colours of a block that stands out (the message, the new version on the status bar): bold
+ * on back, the text the darker or the lighter of the theme's two colours, whichever reads;
+ * reverse video without colours. */
+static void badge_on(SBuf *o, const Editor *e, Rgb back)
 {
     const Theme *t = e->theme;
-    size_t used;
 
-    if (cols < 3)
-        return fit_cols(o, e->msg, strlen(e->msg), cols);
     if (e->color_depth == COLOR_NONE) {
         sbuf_adds(o, "\x1b[7m\x1b[1m");
     } else {
-        Rgb back = e->msg_err ? t->git_del : t->cls[SC_KEYWORD], ink;
-        Rgb dark = { 0x10, 0x10, 0x10 }, light = { 0xf0, 0xf0, 0xf0 };
+        Rgb ink, dark = { 0x10, 0x10, 0x10 }, light = { 0xf0, 0xf0, 0xf0 };
 
         if (t->has_bg) {
             int fl = rgb_light(t->fg), bl = rgb_light(t->bg);
@@ -1855,6 +1884,18 @@ static size_t msg_block(SBuf *o, const Editor *e, size_t cols)
         theme_fg(o, e->color_depth, ink);
         sbuf_adds(o, "\x1b[1m");
     }
+}
+
+/* The message as a block that stands out from the keys beside it, on the colour of the theme's
+ * keywords (of removed lines for an error). Returns its width. */
+static size_t msg_block(SBuf *o, const Editor *e, size_t cols)
+{
+    const Theme *t = e->theme;
+    size_t used;
+
+    if (cols < 3)
+        return fit_cols(o, e->msg, strlen(e->msg), cols);
+    badge_on(o, e, e->msg_err ? t->git_del : t->cls[SC_KEYWORD]);
     sbuf_adds(o, " ");
     used = fit_cols(o, e->msg, strlen(e->msg), cols - 2) + 2;
     sbuf_adds(o, " \x1b[0m");
@@ -2985,8 +3026,7 @@ static void menu_drop_row(SBuf *o, const Editor *e, const MenuDrop *d, int r)
     const Theme *t = e->theme;
     int i = e->menu.top + r, sel = i == e->menu.sel, used = 0, on;
     int u = e->glyphs != GLYPHS_ASCII;
-    char name[160], key[64], val[64];
-    Key k;
+    char name[160], key[160], val[64];
 
     sbuf_addf(o, "\x1b[%d;%dH\x1b[0m", d->y + r + 1, d->x + 1);
     menu_on(o, e, sel);
@@ -3009,10 +3049,10 @@ static void menu_drop_row(SBuf *o, const Editor *e, const MenuDrop *d, int r)
         used = 3;
         menu_item_name(e, d->cmd[i], name, sizeof name);
         used += (int)fit_cols(o, name, strlen(name), (size_t)(d->w - used - 1));
-        if (keymap_first(&e->km, d->cmd[i], &k)) {
+        menu_item_keys(e, d, d->cmd[i], key, sizeof key);
+        if (key[0]) {
             int kw;
 
-            key_format(k, 1, key, sizeof key);
             kw = (int)utf8_cols(key, strlen(key), strlen(key), 8);
             if (used + 3 + kw < d->w) {
                 spaces(o, (size_t)(d->w - 1 - kw - used));

@@ -37,6 +37,8 @@ int keymap_find(const Keymap *m, Key k);
 void keymap_bind(Keymap *m, Key k, int cmd);
 /* Every key bound to cmd as a label ("Ctrl+S, F2"), in the order they were bound; empty if none. */
 void keymap_label(const Keymap *m, int cmd, char *out, size_t n);
+/* The same with sep between the keys, at most max keys (0: all of them). */
+void keymap_label_sep(const Keymap *m, int cmd, const char *sep, size_t max, char *out, size_t n);
 /* The first key bound to cmd, in *out. Returns 0 if it has none. */
 int keymap_first(const Keymap *m, int cmd, Key *out);
 /* The i-th key bound to cmd (from 0), in *out. Returns 0 if it has no such key. */

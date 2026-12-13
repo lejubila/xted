@@ -38,8 +38,9 @@ void render_md_print(SBuf *o, const struct Editor *e, const MdPreview *m, const 
  * it is, line ends and last newline as the file has them. */
 void render_src_print(SBuf *o, const struct Editor *e, struct Doc *d, int styled);
 
-/* Is column x of the status bar of w the encoding (a click on it chooses another)? */
-int render_status_enc(const struct Win *w, int x);
+/* What a click at column x of the status bar of w is on: STATUS_ENC, STATUS_UPDATE, 0. */
+enum { STATUS_ENC = 1, STATUS_UPDATE = 2 };
+int render_status_at(const struct Win *w, int x);
 /* The key a click at (x, y) on the message row's buttons stands for. Returns 0 if none. */
 int render_hint_key(int x, int y, Key *k);
 /* The button at (x, y) is held down (drawn in reverse) when on, none when off. */

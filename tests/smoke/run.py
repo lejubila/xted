@@ -66,7 +66,8 @@ class Box:
         # the channel of the single instance is the box's: never the one of a real xted
         # and no graphical session: the copies never reach the clipboard of the desktop
         e = {"XDG_CONFIG_HOME": self.cfg, "XDG_STATE_HOME": self.state,
-             "XTED_IPC": os.path.join(self.dir, ".ipc.sock"), "WAYLAND_DISPLAY": "", "DISPLAY": ""}
+             "XTED_IPC": os.path.join(self.dir, ".ipc.sock"), "WAYLAND_DISPLAY": "", "DISPLAY": "",
+             "XTED_UPDATE_CMD": ""}      # never GitHub: the scenarios give their own answer
         if env:
             e.update(env)
         # the scenarios count the rows from the top without the menu bar, but its own
@@ -700,6 +701,9 @@ def menu_bar():
           lines[1].lstrip().startswith("1 uno") and "Line numbers" in text(), text())
     r.type(ESC)
     check("Esc closes it", "Show invisible" not in text(), text())
+    click(top().index("Search") + 1, 1)
+    check("an item shows every key of its command", "F3 · Alt+N" in text(), text())
+    r.type(ESC)
     click(top().index("Options") + 1, 1)
     item = next(i for i, l in enumerate(r.screen().lines()) if "Menu bar" in l)
     click(top().index("Options") + 3, item + 1)
@@ -2478,6 +2482,62 @@ def save_browse():
           "/docs/drafts/a.txt" in last(), last())
     r.type(ENTER, 0.5)
     check("and the file is written there", b.read("docs/drafts/a.txt") == "alpha\n")
+    quit_(r)
+    b.close()
+
+
+@scenario
+def select_mode():
+    b = Box()
+    b.write("a.txt", "alpha beta\ngamma\nlast\n")
+    r = b.run(["a.txt"], cols=100)
+    t0 = lambda: r.screen().text()
+    r.type("\x00", 0.3)
+    t = t0()
+    check("Ctrl+Space starts the selection mode: SEL and its keys", " SEL " in t and "copy" in t and
+          "lines" in t and "done" in t, t[-600:])
+    r.type("w", "z", 0.2, "y", 0.3)
+    t = t0()
+    check("w selects a word, z does not type, y copies and ends it", " SEL " not in t and
+          "z" not in t.split("\n")[0], t[-600:])
+    r.type(END, ctrl("v"), 0.3)
+    check("Ctrl+V pastes what y copied", "alpha betaalpha" in t0(), t0()[:300])
+    r.type(DOWN, "\x1b[18~", 0.3, "V", 0.3)
+    check("F7 and V select whole lines", "SEL LINES" in t0(), t0()[-600:])
+    r.type("d", 0.3)
+    t = t0()
+    check("d cuts the lines", "gamma" not in t and "last" in t and " SEL" not in t, t[:300])
+    r.type("\x00", "l", 0.2, ESC, 0.3)
+    check("Esc ends it", " SEL " not in t0(), t0()[-600:])
+    quit_(r)
+    b.close()
+
+
+@scenario
+def update_check():
+    b = Box()
+    b.write("a.txt", "uno\n")
+    r = b.run(["a.txt"], cols=100, env={"XTED_UPDATE_CMD": "echo xted-9.9.9-linux-x86_64"})
+    r.type("", 0.8)
+    lines = r.screen().lines()
+    status = lines[-2]
+    check("a newer version: a message and a mark on the status bar",
+          "\u2191 9.9.9" in status and "xted 9.9.9 is available" in lines[-1],
+          "\n".join(lines[-3:]))
+    x = status.index("\u2191")
+    r.type("\x1b[<0;%d;%dM" % (x + 1, len(lines) - 1), "\x1b[<0;%d;%dm" % (x + 1, len(lines) - 1),
+           0.4)
+    t = r.screen().text()
+    check("a click on the mark opens the page of how to update", "[Update]" in t and
+          "install.sh | sh" in t and "install.ps1 | iex" in t, t[:900])
+    quit_(r)
+    r = b.run(["a.txt"], cols=100)
+    r.type("", 0.4)
+    check("the next start knows it without asking", "\u2191 9.9.9" in r.screen().lines()[-2],
+          r.screen().lines()[-2])
+    r.type(alt("x"), "updates at start", 0.3, ENTER, 0.3, ESC, 0.3)
+    check("the palette turns the check off, and the mark goes",
+          "\u2191" not in r.screen().lines()[-2], r.screen().text()[-600:])
     quit_(r)
     b.close()
 

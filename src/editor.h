@@ -58,7 +58,7 @@ enum { KEYBAR_MESSAGE = 0, KEYBAR_LINE = 1, KEYBAR_OFF = 2 };
 enum { PEND_THEME = 1, PEND_MOUSE = 2, PEND_GIT = 4, PEND_CLIP = 8, PEND_LANG = 16, PEND_COLORS = 32,
        PEND_GLYPHS = 64, PEND_KEYBAR = 128, PEND_NUMBERS = 256, PEND_INVIS = 512,
        PEND_SCOPE = 1024, PEND_MENUBAR = 2048, PEND_RECOVER = 4096,
-       PEND_AICHAT = 8192, PEND_IMAGES = 16384 };
+       PEND_AICHAT = 8192, PEND_IMAGES = 16384, PEND_UPDATE = 32768 };
 
 enum { FIND_OFF = 0, FIND_SEARCH, FIND_WITH, FIND_CONFIRM, FIND_FILES };
 
@@ -230,6 +230,18 @@ typedef struct Editor {
 
     int sel_on;             /* a selection runs from the anchor to the cursor */
     size_t ay, ax;          /* selection anchor: line, byte offset */
+    struct {
+        Job job;
+        int on;             /* the check runs */
+        int manual;         /* asked with the command: say how it went */
+        SBuf out;           /* what the command printed */
+        long long t0;       /* when it started (mono_ms) */
+        char latest[32];    /* a version newer than this one, "" if none is known */
+    } upd;
+    int sel_mode;           /* selection mode (Ctrl+Space): 1 characters, 2 whole lines */
+    int sm_g;               /* in it, a first 'g' waits for the second */
+    Doc *sm_doc;            /* the document it was started in */
+    size_t sm_ay, sm_cy, sm_cx; /* line mode: anchor line and the cursor being moved */
 
     Clip clip;
     int clipboard_osc52;    /* also send copies to the system clipboard */
@@ -496,6 +508,7 @@ void editor_cmd_toggle_autosuggest(Editor *e);
 void editor_cmd_toggle_autopair(Editor *e);
 void editor_cmd_toggle_numbers(Editor *e);
 void editor_cmd_toggle_overwrite(Editor *e);
+void editor_cmd_select_mode(Editor *e);
 /* The buffers with no file kept between sessions (keep_unsaved): takes them when no other xted
  * does, and opens them; then writes what changed (force: now, as at exit). */
 void editor_unsaved_start(Editor *e);
@@ -668,6 +681,13 @@ void editor_ai_change(Editor *e, const char *instr, const char *title);
 void editor_ai_send(Editor *e, const char *msg);
 /* The proposal complete: applies it (1) or not (0, with a message). */
 int editor_ai_apply(Editor *e);
+/* The check for a new version (updcmd.c): at start, once a day; the loop of next_key waits
+ * editor_update_timeout ms (-1: nothing runs) and then calls editor_update_pump. */
+void editor_update_start(Editor *e);
+int editor_update_timeout(const Editor *e);
+void editor_update_pump(Editor *e);
+void editor_cmd_check_updates(Editor *e);
+void editor_cmd_toggle_update_check(Editor *e);
 int ai_fd(const Editor *e);
 int ai_timeout(const Editor *e);
 void ai_pump(Editor *e);

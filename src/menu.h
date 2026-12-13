@@ -29,6 +29,7 @@ typedef struct {
     int cmd[MENU_ITEMS_MAX];
     int x, y, w, h;             /* screen cells of the list, h rows of items shown */
     int namew;                  /* width of the names' column */
+    int nkeys;                  /* keys shown per item (all of them while they fit), 0: none */
 } MenuDrop;
 
 /* The number of menus of the table, and the title of one (translated). */
@@ -42,6 +43,8 @@ int menu_bar_shown(const Editor *e);
 void menu_bar_layout(const Editor *e, MenuBar *b);
 /* The list of the open menu; 0 if none is open. */
 int menu_drop_layout(const Editor *e, MenuDrop *d);
+/* The keys of item cmd as the list shows them ("F3 · Alt+N"); empty if it has none. */
+void menu_item_keys(const Editor *e, const MenuDrop *d, int cmd, char *out, size_t n);
 /* Whether a command can be used now (a greyed item, a dimmed button otherwise). */
 int menu_enabled(const Editor *e, int cmd);
 /* The text of an item: its name, with the value of a setting that has one ("Colors: auto"). */

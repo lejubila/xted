@@ -95,6 +95,8 @@ const Command commands[] = {
     { "select_all", N_("Select all"), "ctrl+a", edit_select_all, 0, 0, G_EDIT, ST_NONE },
     { "select_line", N_("Select line"), "alt+l", edit_select_line, 0, 0, G_EDIT, ST_NONE },
     { "select_word", N_("Select word"), "alt+w", edit_select_word, 0, 0, G_EDIT, ST_NONE },
+    { "select_mode", N_("Selection mode"), "ctrl+space", editor_cmd_select_mode, 0, 0, G_EDIT,
+      ST_NONE },
     { "select_home", N_("Select to line start"), "shift+home", editor_cmd_select_home, 0, 0,
       G_EDIT, ST_NONE },
     { "select_end", N_("Select to line end"), "shift+end", editor_cmd_select_end, 0, 0, G_EDIT,
@@ -170,6 +172,8 @@ const Command commands[] = {
       ST_AISIDE },
     { "help", N_("Help"), "f1", editor_cmd_help, 0, 0, G_OTHER, ST_NONE },
     { "about", N_("About xted"), "", editor_cmd_about, 0, 0, G_OTHER, ST_NONE },
+    { "check_updates", N_("Check for updates"), "", editor_cmd_check_updates, 0, 0, G_OTHER,
+      ST_NONE },
     { "json_check", N_("Check JSON"), "", editor_cmd_json_check, 0, 0, G_OTHER, ST_NONE },
     { "json_format", N_("Format JSON"), "", editor_cmd_json_format, 1, 0, G_OTHER, ST_NONE },
     { "json_compact", N_("Compact JSON"), "", editor_cmd_json_compact, 1, 0, G_OTHER, ST_NONE },
@@ -211,6 +215,8 @@ const Command commands[] = {
       ST_MENUBAR },
     { "toggle_recover", N_("Crash recovery copies"), "", editor_cmd_toggle_recover, 0, 0,
       G_SETTINGS, ST_RECOVER },
+    { "toggle_update_check", N_("Check for updates at start"), "", editor_cmd_toggle_update_check,
+      0, 0, G_SETTINGS, ST_UPDATE },
     { "toggle_clipboard", N_("Toggle system clipboard"), "", editor_cmd_toggle_clipboard, 0, 0, G_SETTINGS, ST_CLIP },
     { "indent_tabs", N_("Indentation: tab"), "", editor_cmd_indent_tabs, 0, 0, G_SETTINGS, ST_TABS },
     { "indent_spaces_2", N_("Indentation: 2 spaces"), "", editor_cmd_indent_spaces2, 0, 0, G_SETTINGS, ST_SP2 },
@@ -301,6 +307,7 @@ int command_state(const Editor *e, int idx, char *val, size_t n)
     case ST_WRAP: on = e->doc->wrap; break;
     case ST_MENUBAR: on = e->cfg.menubar != 0; break;
     case ST_RECOVER: on = e->cfg.recover != 0; break;
+    case ST_UPDATE: on = e->cfg.update_check != 0; break;
     case ST_AISIDE: on = e->cfg.ai_side == 1; break;
     case ST_CLIP: on = e->clipboard_osc52; break;
     case ST_TABS: on = !e->doc->expand_tab; break;

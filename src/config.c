@@ -34,6 +34,7 @@ void config_init(Config *c)
     c->single_instance = -1;
     c->keep_unsaved = -1;
     c->recover = -1;
+    c->update_check = -1;
     c->recent_files = -1;
     c->current_function = -1;
     c->menubar = -1;
@@ -500,7 +501,7 @@ int config_parse(Config *c, const char *text, size_t n)
                 } else if (!strcmp(key, "clipboard") || !strcmp(key, "git") ||
                            !strcmp(key, "mouse") || !strcmp(key, "single_instance") ||
                            !strcmp(key, "keep_unsaved") || !strcmp(key, "recent_files") ||
-                           !strcmp(key, "recover") ||
+                           !strcmp(key, "recover") || !strcmp(key, "update_check") ||
                            !strcmp(key, "current_function") || !strcmp(key, "menubar")) {
                     int b = parse_bool(lv);
 
@@ -509,6 +510,8 @@ int config_parse(Config *c, const char *text, size_t n)
                     } else {
                         if (!strcmp(key, "recover"))
                             c->recover = b;
+                        else if (!strcmp(key, "update_check"))
+                            c->update_check = b;
                         else if (key[0] == 'c' && key[1] == 'u')
                             c->current_function = b;
                         else if (key[0] == 'm' && key[1] == 'e')

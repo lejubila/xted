@@ -43,6 +43,8 @@
 #include "tags.h"
 #include "theme.h"
 #include "themeedit.h"
+#include "update.h"
+#include "version.h"
 #include "util.h"
 #include "utf8.h"
 #include "wrap.h"
@@ -2357,6 +2359,96 @@ static void test_save_browse(void)
     rm_rf(dir);
 }
 
+static int clip_is(Editor *e, const char *s)
+{
+    const ClipEntry *c = clip_get(&e->clip, 0);
+
+    return c && c->n == strlen(s) && memcmp(c->text, s, c->n) == 0;
+}
+
+/* The selection mode: Ctrl+Space or F7, the movement keys and the Vim letters select, y/d/p/Del
+ * act and end it, Esc ends it, other letters do not type. */
+static void test_select_mode(void)
+{
+    Editor e;
+    char dir[] = "/tmp/xted-selmode-XXXXXX", p[PATH_MAX], err[256];
+    Key k;
+
+    CHECK(mkdtemp(dir) != NULL);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    put_file(dir, "a.txt", "alpha beta\n  gamma delta\nlast\n");
+    snprintf(p, sizeof p, "%s/a.txt", dir);
+    CHECK(editor_open_doc(&e, p, err, sizeof err) != NULL);
+    CHECK(key_parse("ctrl+space", &k, err, sizeof err) == 0);
+    CHECK(keymap_find(&e.km, k) == command_by_id("select_mode"));
+    CHECK(keymap_find(&e.km, (Key){ KEY_F7, 0 }) == command_by_id("select_mode"));
+
+    play_src(&e, "ctrl+space\nright\nright\ny\n");
+    CHECK(clip_is(&e, "al") && !e.sel_mode && !e.sel_on && e.cy == 0 && e.cx == 0);
+    play_src(&e, "f7\nw\ny\n");
+    CHECK(clip_is(&e, "alpha "));
+    /* w past the end of a line goes to the first word of the next */
+    play_src(&e, "ctrl+space\nw\nw\n");
+    CHECK(e.sel_mode == 1 && e.cy == 1 && e.cx == 2);
+    play_src(&e, "esc\n");
+    CHECK(!e.sel_mode && !e.sel_on && e.cy == 1);
+    /* letters that are not keys of the mode do not replace the selection */
+    play_src(&e, "ctrl+space\nl\nz\nq\n");
+    CHECK(e.sel_mode == 1 && line_is(e.buf, 1, "  gamma delta"));
+    play_src(&e, "ctrl+space\n");
+    CHECK(!e.sel_mode && !e.sel_on);
+    /* gg, G, $, 0, ^, o */
+    play_src(&e, "ctrl+space\ng\ng\n");
+    CHECK(e.cy == 0 && e.cx == 0 && e.ay == 1);
+    play_src(&e, "type G\n");
+    CHECK(e.cy == 2 && e.cx == 4);
+    play_src(&e, "o\n");
+    CHECK(e.cy == 1 && e.cx == 3 && e.ay == 2 && e.ax == 4);
+    play_src(&e, "$\n");
+    CHECK(e.cx == 13);
+    play_src(&e, "^\n");
+    CHECK(e.cx == 2);
+    play_src(&e, "0\nesc\n");
+    CHECK(e.cx == 0 && !e.sel_mode);
+    /* whole lines: V, j, cut */
+    e.cy = 0;
+    e.cx = 3;
+    play_src(&e, "ctrl+space\ntype V\nj\n");
+    CHECK(e.sel_mode == 2 && e.ay == 0 && e.ax == 0 && e.cy == 2 && e.cx == 0);
+    play_src(&e, "d\n");
+    CHECK(!e.sel_mode && clip_is(&e, "alpha beta\n  gamma delta\n") && e.buf->nlines == 1 &&
+          line_is(e.buf, 0, "last"));
+    play_src(&e, "cmd undo\n");
+    CHECK(e.buf->nlines == 3 && line_is(e.buf, 1, "  gamma delta"));
+    /* paste over the selection, delete it */
+    e.cy = 2;
+    e.cx = 0;
+    play_src(&e, "ctrl+space\nl\nl\nl\nl\np\n");
+    CHECK(!e.sel_mode && line_is(e.buf, 2, "alpha beta"));
+    play_src(&e, "cmd undo\n");
+    e.cy = 0;
+    e.cx = 0;
+    play_src(&e, "ctrl+space\ne\ndel\n");
+    CHECK(!e.sel_mode && line_is(e.buf, 0, " beta"));
+    /* another key ends the mode and acts on the selection */
+    play_src(&e, "ctrl+space\nl\nctrl+c\n");
+    CHECK(!e.sel_mode && clip_is(&e, " ") && !e.sel_on);
+    play_src(&e, "ctrl+space\nl\ntab\n");
+    CHECK(!e.sel_mode);
+    /* read-only: copying works, cutting does not */
+    play_src(&e, "esc\n");
+    e.cy = 2;
+    e.cx = 0;
+    e.doc->readonly = 1;
+    play_src(&e, "ctrl+space\nl\nd\ny\n");
+    CHECK(line_is(e.buf, 2, "last") && clip_is(&e, "l") && !e.sel_mode);
+    e.doc->readonly = 0;
+    editor_free(&e);
+    rm_rf(dir);
+}
+
 static void test_mouse_borders(void)
 {
     Editor e;
@@ -2472,6 +2564,134 @@ static int menu_find(const Editor *e, const char *id)
         if (d.cmd[i] >= 0 && strcmp(commands[d.cmd[i]].id, id) == 0)
             return i;
     return -1;
+}
+
+/* Runs the check of a new version to its end. */
+static void upd_wait(Editor *e)
+{
+    struct timespec ts = { 0, 20 * 1000 * 1000 };
+    int i;
+
+    for (i = 0; i < 250 && e->upd.on; i++) {
+        nanosleep(&ts, NULL);
+        editor_update_pump(e);
+    }
+}
+
+/* The new version: the list of a release, versions compared, the state of the last check, the
+ * check at start once a day, the page, the setting. */
+static void test_update(void)
+{
+    char v[32], dir[] = "/tmp/xted-upd-XXXXXX", file[PATH_MAX];
+    const char *sums = "1a  install.sh\n2b  xted-0.9.0-linux-x86_64.tar.gz\n"
+                       "3c  xted-0.10.1-windows-x86_64.zip\n4d  xted-0.10.0-linux-armv6\n";
+    UpdState st;
+    Editor e;
+    Doc *page = NULL;
+    size_t i;
+    char *cmd;
+
+    CHECK(upd_parse(sums, strlen(sums), v, sizeof v) && strcmp(v, "0.10.1") == 0);
+    CHECK(!upd_parse("nothing here\n", 13, v, sizeof v) && v[0] == '\0');
+    CHECK(!upd_parse("1a  xted-.zip\n", 14, v, sizeof v));
+    CHECK(upd_cmp("0.10.0", "0.9.9") > 0 && upd_cmp("0.9.9", "0.10.0") < 0);
+    CHECK(upd_cmp("1.0", "1.0.0") == 0 && upd_cmp("1.0.1", "1.0") > 0);
+    cmd = upd_command("https://example.org/r");
+    CHECK(strstr(cmd, "curl -fsSL --max-time 10 https://example.org/r/releases/latest/download/"
+                      "SHA256SUMS") != NULL && strstr(cmd, "|| wget") != NULL);
+    free(cmd);
+
+    CHECK(mkdtemp(dir) != NULL);
+    snprintf(file, sizeof file, "%s/update", dir);
+    upd_load(file, &st);
+    CHECK(st.checked == 0 && st.latest[0] == '\0');
+    st.checked = 1234567890;
+    strcpy(st.latest, "1.2.3");
+    CHECK(upd_save(file, &st) == 0);
+    memset(&st, 0, sizeof st);
+    upd_load(file, &st);
+    CHECK(st.checked == 1234567890 && strcmp(st.latest, "1.2.3") == 0);
+    remove(file);
+
+    /* at start: GitHub (here echo) says 9.9.9; the state keeps it for a day */
+    setenv("XDG_STATE_HOME", dir, 1);
+    setenv("XTED_UPDATE_CMD", "echo xted-9.9.9-linux-x86_64", 1);
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 100;
+    editor_update_start(&e);
+    CHECK(e.upd.on && !e.upd.latest[0]);
+    upd_wait(&e);
+    CHECK(!e.upd.on && strcmp(e.upd.latest, "9.9.9") == 0 && strstr(e.msg, "9.9.9") != NULL);
+    editor_free(&e);
+    editor_init(&e);
+    setenv("XTED_UPDATE_CMD", "echo xted-9.9.10-linux-x86_64", 1);
+    editor_update_start(&e);
+    CHECK(!e.upd.on && strcmp(e.upd.latest, "9.9.9") == 0 && strstr(e.msg, "9.9.9") != NULL);
+    /* the command: the page of the version known */
+    editor_cmd_check_updates(&e);
+    for (i = 0; i < e.ndocs; i++)
+        if (e.docs[i]->title && strcmp(e.docs[i]->title, "[Update]") == 0)
+            page = e.docs[i];
+    CHECK(page && e.doc == page && page->buf.nlines > 5 &&
+          strncmp(page->buf.lines[0].s, "xted 9.9.9 is available", 23) == 0);
+    /* the setting: off forgets it and checks nothing at start */
+    editor_cmd_toggle_update_check(&e);
+    CHECK(e.cfg.update_check == 0 && !e.upd.latest[0] && (e.pend & PEND_UPDATE));
+    editor_update_start(&e);
+    CHECK(!e.upd.on && !e.upd.latest[0]);
+    editor_free(&e);
+    /* asked by hand: the same version as this one, then a failure */
+    editor_init(&e);
+    setenv("XTED_UPDATE_CMD", "echo xted-" XTED_VERSION "-linux-x86_64", 1);
+    editor_cmd_check_updates(&e);
+    upd_wait(&e);
+    CHECK(!e.upd.latest[0] && strstr(e.msg, "latest version") != NULL);
+    setenv("XTED_UPDATE_CMD", "exit 3", 1);
+    editor_cmd_check_updates(&e);
+    upd_wait(&e);
+    CHECK(!e.upd.on && e.msg_err && strstr(e.msg, "Cannot check") != NULL);
+    setenv("XTED_UPDATE_CMD", "", 1);
+    editor_free(&e);
+    setenv("XDG_STATE_HOME", state_base, 1);
+    rm_rf(dir);
+}
+
+/* A menu item shows every key of its command while the list fits, then fewer. */
+static void test_menu_keys(void)
+{
+    Editor e;
+    MenuDrop d;
+    char key[160];
+    int m, i, item = -1;
+
+    editor_init(&e);
+    e.rows = 30;
+    e.cols = 120;
+    e.glyphs = GLYPHS_UNICODE;
+    for (m = 0; m < menu_count() && item < 0; m++) {
+        e.menu.open = m;
+        item = menu_find(&e, "find_next");
+    }
+    CHECK(item >= 0);
+    CHECK(menu_drop_layout(&e, &d) && d.nkeys >= 2);
+    menu_item_keys(&e, &d, d.cmd[item], key, sizeof key);
+    CHECK(strcmp(key, "F3 \xc2\xb7 Alt+N") == 0);
+    e.glyphs = GLYPHS_ASCII;
+    menu_item_keys(&e, &d, d.cmd[item], key, sizeof key);
+    CHECK(strcmp(key, "F3 / Alt+N") == 0);
+    for (i = 0; i < d.n; i++)
+        if (d.cmd[i] >= 0 && strcmp(commands[d.cmd[i]].id, "find") == 0) {
+            menu_item_keys(&e, &d, d.cmd[i], key, sizeof key);
+            CHECK(strcmp(key, "Ctrl+F") == 0);
+        }
+    /* narrow: one key each, as before */
+    e.cols = 36;
+    CHECK(menu_drop_layout(&e, &d) && d.nkeys == 1 && d.w <= 36);
+    menu_item_keys(&e, &d, d.cmd[item], key, sizeof key);
+    CHECK(strcmp(key, "F3") == 0);
+    e.menu.open = -1;
+    editor_free(&e);
 }
 
 static void test_menu(void)
@@ -11329,10 +11549,13 @@ int main(void)
     test_syntax_parse();
     test_mouse();
     test_menu();
+    test_menu_keys();
+    test_update();
     test_mouse_borders();
     test_pane_buffers();
     test_buffer_numbers();
     test_save_browse();
+    test_select_mode();
     test_resize_mode();
     test_syntax_detect();
     test_syntax_langs();

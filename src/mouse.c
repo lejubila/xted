@@ -403,11 +403,12 @@ static void press_left(Editor *e, const MouseEv *ev, const MouseHit *h)
         if (h->win != e->layout.active)
             editor_focus(e, h->win);
         e->sidebar_focus = 0;
-        if (render_status_enc(h->win, ev->x)) {
+        if (render_status_at(h->win, ev->x)) {
             Key k;
 
             k.code = KEY_CMD;
-            k.mods = command_by_id("save_encoding");
+            k.mods = command_by_id(render_status_at(h->win, ev->x) == STATUS_ENC ?
+                                   "save_encoding" : "check_updates");
             editor_key(e, k);
         } else if (h->node) {
             start_border(e, ev, h->node);

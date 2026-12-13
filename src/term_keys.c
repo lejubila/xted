@@ -335,6 +335,9 @@ void term_read_key(Key *k)
     }
     if (c == 27) {
         parse_escape(k);
+    } else if (c == 0) {
+        k->code = ' ';              /* Ctrl+Space (Ctrl+@) */
+        k->mods = MOD_CTRL;
     } else if (c == 8 && term_bs_ctrl) {
         k->code = KEY_BACKSPACE;
         k->mods = MOD_CTRL;

@@ -272,6 +272,13 @@ xted --hex --diff a b     confronta due file in esadecimale, affiancati
   file, `Canc` scarta la copia. Se lo stesso file è già aperto in un altro xted, aprendolo compare
   un avviso. Si spegne con «Copie per il recupero dopo un crash» nelle Opzioni o `recover = off`
   nel `config`.
+- **Nuova versione**: all'avvio, al più una volta al giorno, xted chiede in background a GitHub
+  (con `curl`, o `wget`) qual è l'ultima release. Se è più nuova lo dice un messaggio, e nella
+  barra di stato resta il segno `↑ 0.22.0`: un clic apre la pagina con le novità e i comandi per
+  aggiornare (`install.sh` su Linux e macOS, `install.ps1` su Windows), come «Controlla
+  aggiornamenti» nel menu Guida, che chiede subito. Senza rete non compare nulla. Si spegne con
+  «Controllo aggiornamenti all'avvio» (menu Opzioni o palette, da conservare con «Salva le
+  impostazioni…») o con `update_check = off` nel `config`.
 - **Istanza unica**: il primo xted avviato resta in ascolto (un socket in `$XDG_RUNTIME_DIR`, o
   in `/tmp/xted-<uid>`, cartella solo dell'utente; su Windows una named pipe dell'utente e della
   sessione). `xted --remote file…` gli passa i file, che si aprono lì come nuovi buffer (anche
@@ -285,7 +292,8 @@ xted --hex --diff a b     confronta due file in esadecimale, affiancati
   scorciatoia (quella in uso, anche se cambiata in `[keys]`); le voci che ora non servono sono in
   grigio (Annulla senza nulla da annullare, Interrompi senza un comando in corso, il JSON fuori da
   un file JSON…) e le impostazioni hanno ✓ quando sono attive: cambiandone una il menu resta
-  aperto. Col mouse un clic su un titolo apre il menu (un altro clic lo chiude, un clic fuori pure)
+  aperto. Accanto a ogni voce ci sono tutti i suoi tasti (`F3 · Alt+N`), meno se lo schermo è
+  stretto. Col mouse un clic su un titolo apre il menu (un altro clic lo chiude, un clic fuori pure)
   e un clic su una voce la esegue; si può anche premere sul titolo e rilasciare sulla voce. Da
   tastiera `F10` apre il menu usato per ultimo (all'inizio File), `←`/`→` cambiano menu, `↑`/`↓`
   scelgono, una lettera porta alla voce che inizia così, `Invio` esegue ed `Esc` chiude. Ogni menu
@@ -418,6 +426,11 @@ Ctrl+C è la scorciatoia per copiare, non interrompe il programma.
 - **Movimento**: frecce, Home/End (con "smart home"), PgUp/PgDn, parola per parola con
   Ctrl+frecce, inizio e fine del file.
 - **Selezione**: Shift+movimento, seleziona tutto, seleziona riga o parola.
+- **Modalità selezione** (`Ctrl+Spazio` o `F7`), per i terminali dove Shift con le frecce non
+  arriva: frecce, Home/Fine e pagine estendono la selezione senza Shift, e valgono i tasti del
+  Visual mode di Vim (`h j k l`, `w b e`, `0 ^ $`, `gg G`, `o`, `V` per le righe intere); `y`
+  copia, `d`/`x` tagliano, `p` incolla, `Canc` cancella, `Esc` esce. Nella barra di stato compare
+  `SEL`.
 - **Copia, taglia, incolla** con una cronologia (kill ring): `Alt+V` incolla la voce
   precedente. Copia e taglia lavorano sulla riga intera se non c'è selezione. Con
   `clipboard = on` (predefinito) le copie vanno anche negli appunti del desktop, e `Ctrl+V`
@@ -839,6 +852,7 @@ appunti, e anche l'incolla del terminale prende la prima riga.
 | `Ctrl+A` | Seleziona tutto |
 | `Alt+L` · `Alt+W` | Seleziona riga · parola |
 | `Shift+Home` · `Shift+Fine` | Seleziona fino a inizio · fine riga |
+| `Ctrl+Spazio` · `F7` | Modalità selezione (per i terminali dove Shift+frecce non arriva) |
 | `Ctrl+C` · `Ctrl+X` · `Ctrl+V` | Copia · Taglia · Incolla |
 | `Alt+V` | Incolla la voce precedente della cronologia |
 | `Alt+Shift+V` | Storico degli appunti |
@@ -995,6 +1009,7 @@ mouse = on
 single_instance = on      # il primo xted riceve i file di xted --remote (icona, «Apri con»)
 keep_unsaved = on         # i buffer senza nome conservati tra una sessione e l'altra
 recover = on              # copie delle modifiche non salvate, per il recupero dopo un crash
+update_check = on         # all'avvio, una volta al giorno, cerca una nuova versione su GitHub
 recent_files = on         # l'elenco dei file recenti (Alt+Shift+P)
 current_function = on     # «dentro Classe::metodo» nella barra di stato
 menubar = on              # la barra dei menu in alto (F10 la apre anche se è spenta)

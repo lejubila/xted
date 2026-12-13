@@ -338,6 +338,9 @@ void editor_free(Editor *e)
     size_t i;
 
     layout_free(&e->layout);
+    if (e->upd.on)
+        shell_close(&e->upd.job);
+    sbuf_free(&e->upd.out);
     editor_ted_free(e);
     editor_cmdlist_free(e);
     doc_free(e->peek);
@@ -935,6 +938,9 @@ static void prepare_frame(Editor *e)
     Win *w[64];
     size_t n, i;
 
+    /* a click, an undo or another document ends the selection mode */
+    if (e->sel_mode && (e->doc != e->sm_doc || !e->sel_on))
+        e->sel_mode = 0;
     theme_preview(e);       /* the wheel of the mouse moves in the list without a key */
     editor_ted_frame(e);    /* a colour being typed in the theme editor */
     relayout(e);
@@ -1102,6 +1108,9 @@ static int next_key(Editor *e, Key *k)
                 timeout = run_timeout(e);
             if (ai_timeout(e) >= 0 && (timeout < 0 || ai_timeout(e) < timeout))
                 timeout = ai_timeout(e);
+            if (editor_update_timeout(e) >= 0 &&
+                (timeout < 0 || editor_update_timeout(e) < timeout))
+                timeout = editor_update_timeout(e);
             /* the buffers with no file, and the copies of the files changed: written a little
              * after they change */
             if (e->unsaved_owner || rec_pending(e)) {
@@ -1121,6 +1130,8 @@ static int next_key(Editor *e, Key *k)
                 run_pump(e);
             if (e->ai.on && !(ev & TERM_EV_KEY))
                 ai_pump(e);
+            if (e->upd.on)
+                editor_update_pump(e);
             if (!ev && e->fscan)
                 files_scan_pump(e);
             if (!ev && e->comp.scanning)
@@ -3744,6 +3755,8 @@ static int handle_plain(Editor *e, Key k, int shift, int ctrl)
     }
     default:
         /* overwrite mode: over the character under the cursor, and no automatic pairs */
+        if (ctrl && k.code == ' ')
+            break;          /* Ctrl+Space with no command */
         if (is_printable(k.code) && e->overwrite)
             edit_overtype_cp(e, k.code);
         else if (is_printable(k.code) && !edit_type(e, k.code))
@@ -3763,6 +3776,254 @@ static int modifies(Key k)
     if (k.code == KEY_ENTER || k.code == KEY_TAB || k.code == 8)
         return 1;
     return k.code == KEY_BACKSPACE || k.code == KEY_DEL || is_printable(k.code);
+}
+
+/* ---- selection mode ----------------------------------------------------- */
+
+/* For the terminals where Shift with the arrows does not arrive: Ctrl+Space (or F7) starts it,
+ * the movement keys then extend the selection and a few keys like Vim's visual mode act on it. */
+
+static void sm_off(Editor *e, int drop)
+{
+    e->sel_mode = 0;
+    e->sm_g = 0;
+    if (drop)
+        e->sel_on = 0;
+}
+
+/* Line mode: the selection covers whole lines, from the anchor line to the cursor line. */
+static void sm_lines(Editor *e)
+{
+    size_t a = e->sm_ay, c = e->sm_cy, last = e->buf->nlines - 1;
+
+    e->sel_on = 1;
+    if (c >= a) {
+        e->ay = a;
+        e->ax = 0;
+        e->cy = c < last ? c + 1 : last;
+        e->cx = c < last ? 0 : e->buf->lines[last].len;
+    } else {
+        e->cy = c;
+        e->cx = 0;
+        e->ay = a < last ? a + 1 : last;
+        e->ax = a < last ? 0 : e->buf->lines[last].len;
+    }
+}
+
+/* Vim's w: the start of the next word, on the next line past the end of this one. */
+static void move_word_start(Editor *e)
+{
+    Line *l = cur_line(e);
+    size_t i = e->cx;
+
+    while (i < l->len && word_at(l, i))
+        i = utf8_next(l->s, l->len, i);
+    while (i < l->len && !word_at(l, i))
+        i = utf8_next(l->s, l->len, i);
+    if (i >= l->len && fold_next(e->buf, e->cy) < e->buf->nlines) {
+        e->cy = fold_next(e->buf, e->cy);
+        l = cur_line(e);
+        i = 0;
+        while (i < l->len && (l->s[i] == ' ' || l->s[i] == '\t'))
+            i++;
+    }
+    e->cx = i;
+}
+
+/* A movement: a key of the cursor (as with Shift) or a Vim letter. Returns 0 if c is not one. */
+static int sm_move(Editor *e, Key k)
+{
+    int vertical = 0, ctrl = (k.mods & MOD_CTRL) != 0;
+    Key m = { 0, 0 };
+
+    if (e->sel_mode == 2) {
+        e->cy = e->sm_cy;
+        e->cx = e->sm_cx;
+    }
+    switch (k.code) {
+    case KEY_UP: case KEY_DOWN: case KEY_LEFT: case KEY_RIGHT:
+    case KEY_HOME: case KEY_END: case KEY_PGUP: case KEY_PGDN:
+        m = k;
+        break;
+    case 'h': m.code = KEY_LEFT; break;
+    case 'l': m.code = KEY_RIGHT; break;
+    case 'j': m.code = KEY_DOWN; break;
+    case 'k': m.code = KEY_UP; break;
+    case '$': m.code = KEY_END; break;
+    case 'b': m.code = KEY_LEFT; ctrl = 1; break;
+    case 'e': m.code = KEY_RIGHT; ctrl = 1; break;
+    case 'G': m.code = KEY_END; ctrl = 1; break;
+    case 'g':
+        if (!e->sm_g) {
+            e->sm_g = 1;
+            return 1;
+        }
+        m.code = KEY_HOME;
+        ctrl = 1;
+        break;
+    case '0':
+        e->cx = 0;
+        break;
+    case '^':
+        e->cx = 0;
+        move_home(e);
+        break;
+    case 'w':
+        move_word_start(e);
+        break;
+    default:
+        if (e->sel_mode == 2) {
+            e->cy = e->sm_cy;
+            sm_lines(e);
+        }
+        return 0;
+    }
+    e->sm_g = 0;
+    if (m.code)
+        vertical = handle_plain(e, m, 1, ctrl);
+    if (!vertical)
+        e->want_col = editor_cursor_col(e);
+    if (e->sel_mode == 2) {
+        e->sm_cy = e->cy;
+        e->sm_cx = e->cx;
+        sm_lines(e);
+    }
+    return 1;
+}
+
+static int sm_writable(Editor *e)
+{
+    if (!e->doc->readonly)
+        return 1;
+    editor_set_err(e, MSG_TTL_MS, tr("File is read-only (Alt+S to save under another name)"));
+    return 0;
+}
+
+/* The keys of the selection mode. Returns 1 if the key was used; any other key ends the mode
+ * and goes on, with the selection, to the usual commands. */
+static int sel_mode_key(Editor *e, Key k)
+{
+    int cmd;
+    const char *id;
+    int plain = !(k.mods & (MOD_ALT | MOD_CTRL));
+
+    if (!e->sel_mode)
+        return 0;
+    if (e->doc != e->sm_doc || !e->sel_on || cur_multi(e)) {
+        sm_off(e, 0);
+        return 0;
+    }
+    cmd = k.code == KEY_CMD ? (k.mods >= 0 && (size_t)k.mods < ncommands ? k.mods : -1)
+                            : keymap_find(&e->km, k);
+    id = cmd >= 0 ? commands[cmd].id : "";
+    if (strcmp(id, "select_mode") == 0)
+        return 0;
+    if (k.code == KEY_ESC && !k.mods) {
+        sm_off(e, 1);
+        return 1;
+    }
+    if (strcmp(id, "copy") == 0 || (plain && k.code == 'y')) {
+        edit_copy(e);
+        edit_sel_collapse(e, 0);
+        sm_off(e, 1);
+        return 1;
+    }
+    if (k.code != KEY_CMD && !(k.mods & MOD_ALT) && sm_move(e, k))
+        return 1;
+    if (plain) {
+        switch (k.code) {
+        case 'd': case 'x':
+            if (sm_writable(e)) {
+                buf_undo_close(e->buf);
+                edit_cut(e);
+                sm_off(e, 1);
+            }
+            return 1;
+        case 'p':
+            if (sm_writable(e)) {
+                buf_undo_close(e->buf);
+                edit_paste(e);
+                buf_undo_close(e->buf);
+                sm_off(e, 1);
+            }
+            return 1;
+        case KEY_DEL: case KEY_BACKSPACE: case 8:
+            if (edit_sel_active(e) && sm_writable(e)) {
+                buf_undo_close(e->buf);
+                edit_delete(e);
+                buf_undo_close(e->buf);
+                sm_off(e, 1);
+            }
+            return 1;
+        case 'o': {
+            size_t y = e->ay, x = e->ax;
+
+            if (e->sel_mode == 2) {
+                y = e->sm_ay;
+                e->sm_ay = e->sm_cy;
+                e->sm_cy = y;
+                e->sm_cx = 0;
+                sm_lines(e);
+            } else {
+                e->ay = e->cy;
+                e->ax = e->cx;
+                e->cy = y;
+                e->cx = x;
+            }
+            e->want_col = editor_cursor_col(e);
+            return 1;
+        }
+        case 'V':
+            if (e->sel_mode == 2) {
+                sm_off(e, 1);
+            } else {
+                e->sel_mode = 2;
+                e->sm_ay = e->ay;
+                e->sm_cy = e->cy;
+                e->sm_cx = e->cx;
+                sm_lines(e);
+            }
+            return 1;
+        case 'v':
+            if (e->sel_mode == 1) {
+                sm_off(e, 1);
+            } else {
+                e->sel_mode = 1;
+                e->cy = e->sm_cy;
+                e->cx = e->sm_cx;
+            }
+            return 1;
+        case KEY_ENTER:
+            return 1;
+        default:
+            if (is_printable(k.code)) {
+                e->sm_g = 0;
+                return 1;       /* a letter must not replace the selection by mistake */
+            }
+            break;
+        }
+    }
+    sm_off(e, 0);
+    return 0;
+}
+
+/* Ctrl+Space, F7: starts the selection mode (from the selection there is, if any), or ends it. */
+void editor_cmd_select_mode(Editor *e)
+{
+    if (e->sel_mode) {
+        sm_off(e, 1);
+        return;
+    }
+    if (!edit_sel_active(e)) {
+        e->sel_on = 1;
+        e->ay = e->cy;
+        e->ax = e->cx;
+    }
+    e->sel_mode = 1;
+    e->sm_g = 0;
+    e->sm_doc = e->doc;
+    editor_set_msg(e, MSG_TTL_MS, "%s",
+                   tr("Selection mode: the arrows select, Esc ends it"));
 }
 
 /* ---- multi-cursor keys -------------------------------------------------- */
@@ -4735,6 +4996,10 @@ static void handle_key_now(Editor *e, Key k)
             run_stop(e);
             return;
         }
+    }
+    if (sel_mode_key(e, k)) {
+        complete_close(&e->comp);
+        return;
     }
     cmd = k.code == KEY_CMD ? (k.mods >= 0 && (size_t)k.mods < ncommands ? k.mods : -1) : keymap_find(&e->km, k);
     mod = cmd >= 0 ? commands[cmd].modifies : modifies(k);
@@ -6160,6 +6425,8 @@ static void project_globals(Editor *e, int live)
         if (live)
             relayout(e);
     }
+    if (c.update_check >= 0)
+        e->cfg.update_check = c.update_check;
     if (c.recover >= 0 && c.recover != (e->cfg.recover != 0)) {
         e->cfg.recover = c.recover;
         rec_apply(e);
@@ -6325,6 +6592,10 @@ static void pending_get(const Editor *e, Pending *p)
         p->gp[p->ng].key = "ai_chat";
         p->gp[p->ng++].value = e->cfg.ai_side == 1 ? "side" : "below";
     }
+    if (e->pend & PEND_UPDATE) {
+        p->gp[p->ng].key = "update_check";
+        p->gp[p->ng++].value = e->cfg.update_check ? "on" : "off";
+    }
     if (e->pend & PEND_RECOVER) {
         p->gp[p->ng].key = "recover";
         p->gp[p->ng++].value = e->cfg.recover ? "on" : "off";
@@ -6429,6 +6700,7 @@ static int proj_sets_globals(const Editor *e, const Pending *p)
             (strcmp(k, "current_function") == 0 && c.current_function >= 0) ||
             (strcmp(k, "menubar") == 0 && c.menubar >= 0) ||
             (strcmp(k, "recover") == 0 && c.recover >= 0) ||
+            (strcmp(k, "update_check") == 0 && c.update_check >= 0) ||
             (strcmp(k, "language") == 0 && c.language[0]) || (strcmp(k, "colors") == 0 && c.colors >= 0) ||
             (strcmp(k, "glyphs") == 0 && c.glyphs >= 0) || (strcmp(k, "keybar") == 0 && c.keybar >= 0) ||
             (strcmp(k, "images") == 0 && c.images >= 0) ||

@@ -326,6 +326,24 @@ riga. Sono anche comandi
 .RB ( select_home ", " select_end )
 del menu Selezione, a cui dare altri tasti in
 .B [keys]
+.TP
+.BR Ctrl+Spazio ", " F7
+Modalità selezione, per i terminali dove Shift con le frecce non arriva: i tasti di movimento
+estendono la selezione senza Shift. Come nel Visual mode di Vim,
+.BR "h j k l" ", " "w b e" ", " "0 ^ $" ", " "gg G"
+si muovono,
+.B o
+scambia i capi,
+.B V
+seleziona righe intere,
+.B y
+copia,
+.BR d " o " x
+tagliano,
+.B p
+incolla sopra la selezione e Canc la cancella; queste chiudono la modalità. Esc la chiude
+togliendo la selezione; le altre lettere non scrivono, gli altri comandi la chiudono e agiscono
+sulla selezione.
 dove il terminale non manda Maiusc con Home e Fine.
 .TP
 .BR Ctrl+C ", " Ctrl+X ", " Ctrl+V
@@ -841,6 +859,15 @@ spesso per i file grandi) e tolta quando il file si salva o xted si chiude; dopo
 riaprendo il file si propone di recuperarle, e \(lqRecupera file\(rq elenca le copie rimaste.
 Un file aperto in un altro xted viene segnalato.
 .TP
+.B update_check
+.BR on " (predefinito) oppure " off :
+all'avvio, al più una volta al giorno, xted chiede a GitHub in background (con
+.BR curl " o " wget )
+la versione dell'ultima release; una più nuova è segnalata da un messaggio e da un segno nella
+barra di stato, che apre la pagina con le istruzioni per aggiornare. Anche \(lqControllo
+aggiornamenti all'avvio\(rq nelle Opzioni e nella palette; \(lqControlla aggiornamenti\(rq
+nella Guida chiede subito.
+.TP
 .B ai
 Il comando che risponde alle richieste dell'AI (F2, Shift+F2), come
 .BR "claude \-p" ,
@@ -1037,6 +1064,9 @@ Il testo dei buffer senza file, e il loro indice.
 .TP
 .B ~/.local/state/xted/recover/
 Le copie delle modifiche non salvate, e i loro lucchetti.
+.TP
+.B ~/.local/state/xted/update
+Quando è stata chiesta l'ultima versione, e qual è.
 .SH AMBIENTE
 .TP
 .B XDG_CONFIG_HOME

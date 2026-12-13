@@ -324,6 +324,23 @@ commands
 .RB ( select_home ", " select_end )
 of the Selection menu, to be given other keys in
 .B [keys]
+.TP
+.BR Ctrl+Space ", " F7
+Selection mode, for the terminals where Shift with the arrows does not arrive: the movement keys
+extend the selection without Shift. As in Vim's visual mode,
+.BR "h j k l" ", " "w b e" ", " "0 ^ $" ", " "gg G"
+move,
+.B o
+swaps the ends,
+.B V
+selects whole lines,
+.B y
+copies,
+.BR d " or " x
+cut,
+.B p
+pastes over the selection and Del deletes it; these end the mode. Esc ends it and drops the
+selection; other letters do not type, other commands end it and act on the selection.
 where the terminal does not send Shift with Home and End.
 .TP
 .BR Ctrl+C ", " Ctrl+X ", " Ctrl+V
@@ -825,6 +842,14 @@ big files) and removed when the file is saved or xted quits; after a crash, open
 again offers to recover them, and \(lqRecover files\(rq lists the copies left.
 A file open in another xted is said.
 .TP
+.B update_check
+.BR on " (default) or " off :
+at start, at most once a day, xted asks GitHub in the background (with
+.BR curl " or " wget )
+for the version of the latest release; a newer one is said by a message and by a mark on the
+status bar, which opens the page of how to update. Also \(lqCheck for updates at start\(rq in
+Options and the palette; \(lqCheck for updates\(rq in Help asks at once.
+.TP
 .B ai
 The command that answers the AI requests (F2, Shift+F2), as
 .BR "claude \-p" ,
@@ -1018,6 +1043,9 @@ The text of the buffers with no file, and their index.
 .TP
 .B ~/.local/state/xted/recover/
 The copies of the changes not saved, and their locks.
+.TP
+.B ~/.local/state/xted/update
+When the latest version was last asked, and which one it is.
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

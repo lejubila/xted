@@ -323,8 +323,14 @@ static void read_records(void)
             const KEY_EVENT_RECORD *k = &rec[i].Event.KeyEvent;
             WORD r;
 
+            /* in VT mode every key is in the characters, but Ctrl+Space may come with none */
+            if (k->bKeyDown && k->uChar.UnicodeChar == 0 && k->wVirtualKeyCode == VK_SPACE &&
+                (k->dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED))) {
+                put("", 1);
+                break;
+            }
             if (!k->bKeyDown || k->uChar.UnicodeChar == 0)
-                break;              /* in VT mode every key is in the characters */
+                break;
             for (r = 0; r < (k->wRepeatCount ? k->wRepeatCount : 1) && r < 8; r++)
                 put_char(k->uChar.UnicodeChar);
             break;

@@ -905,3 +905,24 @@ back	indietro
 Tab browses folders	Tab sfoglia le cartelle
 Enter saves	Invio salva
 Tab browses	Tab sfoglia
+Selection mode	Modalità selezione
+Selection mode: the arrows select, Esc ends it	Modalità selezione: le frecce selezionano, Esc la chiude
+SEL	SEL
+SEL LINES	SEL RIGHE
+characters	caratteri
+lines	righe
+paste	incolla
+Check for updates	Controlla aggiornamenti
+Check for updates at start	Controllo aggiornamenti all'avvio
+Cannot check for updates	Impossibile controllare gli aggiornamenti
+Checking for updates…	Controllo degli aggiornamenti…
+xted %s is available (Help › Check for updates)	Disponibile xted %s (Guida › Controlla aggiornamenti)
+xted %s is the latest version	xted %s è l'ultima versione
+xted %s is available: this is %s.\n\n	È disponibile xted %s: questa è la %s.\n\n
+What is new: %s/releases/tag/v%s\n\n	Novità: %s/releases/tag/v%s\n\n
+To update on Linux and macOS, in a terminal:\n\n	Per aggiornare su Linux e macOS, in un terminale:\n\n
+On Windows, in PowerShell:\n\n	Su Windows, in PowerShell:\n\n
+The check at start can be turned off in Options (update_check = off).\n	Il controllo all'avvio si spegne nelle Opzioni (update_check = off).\n
+[Update]	[Aggiornamento]
+Update check at start on	Controllo aggiornamenti all'avvio attivo
+Update check at start off	Controllo aggiornamenti all'avvio spento

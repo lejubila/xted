@@ -27,9 +27,9 @@ static const char *const m_edit[] = {
     "snippet_copy", NULL
 };
 static const char *const m_select[] = {
-    "select_all", "select_line", "select_word", "select_home", "select_end", "-", "move_up", "move_down", "duplicate_up",
-    "duplicate_down", "delete_lines", "join_lines", "-", "cursor_above", "cursor_below",
-    "cursor_next", "cursor_all", NULL
+    "select_all", "select_line", "select_word", "select_mode", "select_home", "select_end", "-",
+    "move_up", "move_down", "duplicate_up", "duplicate_down", "delete_lines", "join_lines", "-",
+    "cursor_above", "cursor_below", "cursor_next", "cursor_all", NULL
 };
 static const char *const m_search[] = {
     "find", "replace", "find_files", "find_next", "find_prev", "-", "goto_line", "line_start",
@@ -63,13 +63,14 @@ static const char *const m_md[] = {
 };
 static const char *const m_options[] = {
     "toggle_mouse", "toggle_autosuggest", "toggle_autopair", "toggle_overwrite", "toggle_git",
-    "toggle_clipboard", "toggle_menubar", "toggle_recover", "-", "indent_tabs", "indent_spaces_2",
+    "toggle_clipboard", "toggle_menubar", "toggle_recover", "toggle_update_check",
+    "-", "indent_tabs", "indent_spaces_2",
     "indent_spaces_4", "indent_spaces_8", "indent_detect", "indent_to_spaces", "indent_to_tabs",
     "-", "colors", "glyphs", "keybar", "images", "keyboard_shortcuts", "language", "-",
     "save_settings",
     NULL
 };
-static const char *const m_help[] = { "help", "about", NULL };
+static const char *const m_help[] = { "help", "about", "check_updates", NULL };
 
 enum { M_MARKDOWN = 8 };                /* shown only for a Markdown document */
 
@@ -206,11 +207,17 @@ void menu_item_name(const Editor *e, int cmd, char *out, size_t n)
         snprintf(out, n, "%s", tr(commands[cmd].name));
 }
 
+void menu_item_keys(const Editor *e, const MenuDrop *d, int cmd, char *out, size_t n)
+{
+    keymap_label_sep(&e->km, cmd, e->glyphs != GLYPHS_ASCII ? " \xc2\xb7 " : " / ",
+                     (size_t)d->nkeys, out, n);
+}
+
 int menu_drop_layout(const Editor *e, MenuDrop *d)
 {
     MenuBar b;
-    int i, keyw = 0, room;
-    char name[160], key[64];
+    int i, keyw = 0, room, most = 0;
+    char name[160], key[160];
     Key k;
 
     memset(d, 0, sizeof *d);
@@ -226,20 +233,35 @@ int menu_drop_layout(const Editor *e, MenuDrop *d)
     while (keyw > 0 && d->cmd[keyw - 1] == MENU_SEP)
         keyw--;
     d->n = keyw;
-    keyw = 0;
     for (i = 0; i < d->n; i++) {
+        int nk = 0;
+
         if (d->cmd[i] < 0)
             continue;
         menu_item_name(e, d->cmd[i], name, sizeof name);
         if (cols_of(name) > d->namew)
             d->namew = cols_of(name);
-        if (keymap_first(&e->km, d->cmd[i], &k)) {
-            key_format(k, 1, key, sizeof key);
+        while (keymap_nth(&e->km, d->cmd[i], (size_t)nk, &k))
+            nk++;
+        if (nk > most)
+            most = nk;
+    }
+    /* every key of an item while the list fits the screen, then fewer, down to one */
+    for (d->nkeys = most; d->nkeys >= 1; d->nkeys--) {
+        keyw = 0;
+        for (i = 0; i < d->n; i++) {
+            if (d->cmd[i] < 0)
+                continue;
+            menu_item_keys(e, d, d->cmd[i], key, sizeof key);
             if (cols_of(key) > keyw)
                 keyw = cols_of(key);
         }
+        /* " ✓ name   key " */
+        if (d->nkeys == 1 || 3 + d->namew + (keyw ? 3 + keyw : 0) + 1 <= e->cols)
+            break;
     }
-    /* " ✓ name   key " */
+    if (d->nkeys < 0)
+        d->nkeys = 0;
     d->w = 3 + d->namew + (keyw ? 3 + keyw : 0) + 1;
     if (d->w > e->cols)
         d->w = e->cols;
