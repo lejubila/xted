@@ -294,7 +294,7 @@ xted --hex --diff a b     confronta due file in esadecimale, affiancati
   nel `config`.
 - **Nuova versione**: all'avvio, al più una volta al giorno, xted chiede in background a GitHub
   (con `curl`, o `wget`) qual è l'ultima release. Se è più nuova lo dice un messaggio, e nella
-  barra di stato resta il segno `↑ 0.22.0`: un clic apre la pagina con le novità e i comandi per
+  barra di stato resta il segno `↑ 0.22.1`: un clic apre la pagina con le novità e i comandi per
   aggiornare (`install.sh` su Linux e macOS, `install.ps1` su Windows, o quello del pacchetto da
   cui xted è stato installato), come «Controlla
   aggiornamenti» nel menu Guida, che chiede subito. Senza rete non compare nulla. Si spegne con
@@ -1385,7 +1385,7 @@ salvataggio delle impostazioni, comandi e comportamento dell'editor senza termin
 
 ## Stato del progetto
 
-Versione 0.22.0 (`src/version.h`).
+Versione 0.22.1 (`src/version.h`).
 
 Le fasi della roadmap di `SPEC.md` sono completate: nucleo, editing, sintassi, multifile,
 ricerca, produttività, strumenti e, della fase avanzata, mouse e linguaggi aggiuntivi. Restano
@@ -1397,5 +1397,5 @@ xted è distribuito con licenza **MIT**: puoi usarlo, modificarlo e ridistribuir
 anche in programmi chiusi, mantenendo l'avviso di copyright. Il testo completo è nel file
 [`LICENSE`](LICENSE).
 
-Copyright (c) 2026 David Bigagli. La versione attuale è la **0.22.0** (`xted --version`, «Informazioni su
+Copyright (c) 2026 David Bigagli. La versione attuale è la **0.22.1** (`xted --version`, «Informazioni su
 xted» nella palette, l'intestazione della guida `F1`).
