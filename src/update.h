@@ -25,5 +25,9 @@ int upd_save(const char *file, const UpdState *st);
 /* The shell command that prints SHA256SUMS of the latest release of repo (its https address);
  * malloc'ed. */
 char *upd_command(const char *repo);
+/* The shell commands that install version ver of the package xted came from, indented lines;
+ * mark is the line of share/xted/package ("deb xted_@_amd64.deb": format, file with @ for the
+ * version). malloc'ed, NULL if mark is not valid. */
+char *upd_package_cmd(const char *mark, const char *repo, const char *ver);
 
 #endif

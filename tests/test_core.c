@@ -2601,6 +2601,18 @@ static void test_update(void)
                       "SHA256SUMS") != NULL && strstr(cmd, "|| wget") != NULL);
     free(cmd);
 
+    cmd = upd_package_cmd("deb xted_@_amd64.deb", "https://example.org/r", "1.2.3");
+    CHECK(cmd && strcmp(cmd, "    wget https://example.org/r/releases/download/v1.2.3/"
+                             "xted_1.2.3_amd64.deb\n"
+                             "    sudo apt install ./xted_1.2.3_amd64.deb\n") == 0);
+    free(cmd);
+    cmd = upd_package_cmd("archlinux xted-@-1-x86_64.pkg.tar.zst", "https://example.org/r", "2.0");
+    CHECK(cmd && strstr(cmd, "pacman -U ./xted-2.0-1-x86_64.pkg.tar.zst\n") != NULL);
+    free(cmd);
+    CHECK(!upd_package_cmd("", "r", "1") && !upd_package_cmd("deb", "r", "1"));
+    CHECK(!upd_package_cmd("deb xted.deb", "r", "1") && !upd_package_cmd("zip x@", "r", "1"));
+    CHECK(!upd_package_cmd("deb x@;reboot", "r", "1"));
+
     CHECK(mkdtemp(dir) != NULL);
     snprintf(file, sizeof file, "%s/update", dir);
     upd_load(file, &st);

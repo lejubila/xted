@@ -66,6 +66,11 @@ refresh_desktop() {
     return 0
 }
 
+# the files of a package are of its package manager
+if [ -f "$PREFIX/share/xted/package" ]; then
+    die "the xted in $PREFIX comes from a package: use the package manager for it (apt, dnf, apk, pacman)"
+fi
+
 # ---- uninstall ------------------------------------------------------------
 if [ "$uninstall" = 1 ]; then
     # what is left of an install is removed too, with the binary already deleted by hand
@@ -209,6 +214,9 @@ if [ -n "$uhome" ] && ! [ "$uhome/.local" -ef "$PREFIX" ] &&
     say "to remove it, without sudo:"
     printf '\n    curl -fsSL https://github.com/%s/releases/latest/download/install.sh | PREFIX="%s/.local" sh -s -- --uninstall\n\n' \
         "$REPO" "$uhome"
+fi
+if [ -f /usr/share/xted/package ]; then
+    say "warning: xted is installed from a package too, in /usr/bin: the first one in PATH is used."
 fi
 case ":${PATH:-}:" in
 *":$BIN:"*) ;;

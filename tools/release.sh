@@ -3,12 +3,17 @@
 #   xted-<v>-linux-<arch>            the static binary (musl), for x86_64, aarch64, armv7, armv6
 #   xted-<v>-linux-<arch>.tar.gz     with xt, the catalogs and the manual pages (bin/, share/)
 #   xted-<v>-windows-<arch>.zip      xted.exe, the catalogs, README and LICENSE: x86_64, arm64
+#   xted_<v>_<arch>.deb, .apk, xted-<v>-1.<arch>.rpm, xted-<v>-1-<arch>.pkg.tar.zst
+#                                    the packages of the distributions (packaging/nfpm.yaml)
 #   install.sh, install.ps1          the installers
 #   SHA256SUMS
+#   NOTES.md                         the draft of the notes (packaging/NOTES.in.md): the commands
+#                                    to install are ready, the news (TODO) are written by hand
 # The version is src/version.h's. Each binary must stay under the limit of SPEC.md. The ARM
-# binaries of Linux need zig (make ARCH=...).
+# binaries of Linux need zig (make ARCH=...), the packages nfpm (in ~/.local/opt/nfpm, or NFPM=).
 #   tools/release.sh            both systems
 #   tools/release.sh --no-win   Linux only (no MinGW at hand)
+#   tools/release.sh --no-pkg   without the packages (no nfpm at hand)
 set -eu
 
 LIMIT=1048576                       # 1 MB: SPEC.md
@@ -18,12 +23,29 @@ cd "$(dirname "$0")/.."
 V=$(sed -n 's/^#define XTED_VERSION "\(.*\)"$/\1/p' src/version.h)
 [ -n "$V" ] || { echo "release: no XTED_VERSION in src/version.h" >&2; exit 1; }
 win=1
-[ "${1:-}" = "--no-win" ] && win=0
+pkg=1
+for o in "$@"; do
+    case $o in
+    --no-win) win=0 ;;
+    --no-pkg) pkg=0 ;;
+    *) echo "release: unknown option $o" >&2; exit 1 ;;
+    esac
+done
 R=build/release
 
 command -v zig >/dev/null 2>&1 || [ -n "${ZIG:-}" ] || [ -x "$HOME/.local/opt/zig/zig" ] ||
     { echo "release: zig is needed for the ARM binaries (https://ziglang.org/download/)" >&2
       exit 1; }
+
+if [ "$pkg" = 1 ]; then
+    if [ -z "${NFPM:-}" ]; then
+        NFPM=$HOME/.local/opt/nfpm/nfpm
+        [ -x "$NFPM" ] || NFPM=nfpm
+    fi
+    command -v "$NFPM" >/dev/null 2>&1 ||
+        { echo "release: the packages need nfpm (https://nfpm.goreleaser.com), or --no-pkg" >&2
+          exit 1; }
+fi
 
 size_ok() {
     s=$(wc -c < "$1")
@@ -70,6 +92,42 @@ for a in $LINUX_ARCHS; do
     linux_pkg "$a" "build/linux-$a/xted"
 done
 
+# ---- the packages ---------------------------------------------------------
+# package format nfpm-arch binary file: file has @ for the version, as in share/xted/package
+package() {
+    S=$R/stage
+    mkdir -p "$S"
+    cp "$3" "$S/xted"
+    gzip -9nc man/xted.1 > "$S/xted.1.gz"
+    gzip -9nc man/it/xted.1 > "$S/xted.it.1.gz"
+    echo "$1 $4" > "$S/package"
+    PKG_ARCH=$2 PKG_VERSION=$V PKG_STAGE=$S "$NFPM" package -f packaging/nfpm.yaml -p "$1" \
+        -t "$R/$(echo "$4" | sed "s/@/$V/")" >/dev/null
+    rm -rf "$S"
+}
+
+if [ "$pkg" = 1 ]; then
+    SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+    export SOURCE_DATE_EPOCH
+    x64=build/static/xted
+    package deb amd64 "$x64" "xted_@_amd64.deb"
+    package rpm amd64 "$x64" "xted-@-1.x86_64.rpm"
+    package apk amd64 "$x64" "xted_@_x86_64.apk"
+    package archlinux amd64 "$x64" "xted-@-1-x86_64.pkg.tar.zst"
+    a64=build/linux-aarch64/xted
+    package deb arm64 "$a64" "xted_@_arm64.deb"
+    package rpm arm64 "$a64" "xted-@-1.aarch64.rpm"
+    package apk arm64 "$a64" "xted_@_aarch64.apk"
+    package archlinux arm64 "$a64" "xted-@-1-aarch64.pkg.tar.zst"
+    # armhf of Raspberry Pi OS runs on the Pi 1 and Zero too: the armv6 binary
+    package deb arm6 build/linux-armv6/xted "xted_@_armhf.deb"
+    package apk arm6 build/linux-armv6/xted "xted_@_armhf.apk"
+    a7=build/linux-armv7/xted
+    package rpm arm7 "$a7" "xted-@-1.armv7hl.rpm"
+    package apk arm7 "$a7" "xted_@_armv7.apk"
+    package archlinux arm7 "$a7" "xted-@-1-armv7h.pkg.tar.zst"
+fi
+
 # ---- Windows --------------------------------------------------------------
 # win_pkg arch folder: the zip
 win_pkg() {
@@ -99,5 +157,10 @@ fi
 # ---- the installers and the sums ------------------------------------------
 cp install.sh install.ps1 "$R/"
 (cd "$R" && sha256sum -- * > SHA256SUMS)
+# after the sums: the text of the release, not one of its files; it names every file, so only
+# with all of them
+if [ "$win$pkg" = 11 ]; then
+    sed "s/@V@/$V/g" packaging/NOTES.in.md > "$R/NOTES.md"
+fi
 echo "release: $R"
 ls -l "$R"

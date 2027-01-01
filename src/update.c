@@ -121,3 +121,48 @@ char *upd_command(const char *repo)
     sbuf_add(&c, "", 1);
     return sbuf_steal(&c);
 }
+
+char *upd_package_cmd(const char *mark, const char *repo, const char *ver)
+{
+    /* %U is the address of the file, %F its name */
+    static const struct {
+        const char *fmt, *cmd;
+    } how[] = {
+        { "deb", "    wget %U\n    sudo apt install ./%F\n" },
+        { "rpm", "    sudo dnf install %U\n\n"
+                 "    sudo zypper install --allow-unsigned-rpm %U    # openSUSE\n" },
+        { "apk", "    wget %U\n    su -c 'apk add --allow-untrusted ./%F'\n" },
+        { "archlinux", "    curl -fLO %U\n    sudo pacman -U ./%F\n" },
+    };
+    size_t i, l = strcspn(mark, " ");
+    const char *name = mark + l, *at, *p;
+    SBuf f = SBUF_INIT, c = SBUF_INIT;
+
+    if (*name)
+        name++;
+    at = strchr(name, '@');
+    /* the line becomes a command to copy: nothing but a plain file name */
+    if (!at || name[strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                                 "0123456789._-@")])
+        return NULL;
+    for (i = 0; i < sizeof how / sizeof *how; i++)
+        if (strlen(how[i].fmt) == l && memcmp(how[i].fmt, mark, l) == 0)
+            break;
+    if (i == sizeof how / sizeof *how)
+        return NULL;
+    sbuf_addf(&f, "%.*s%s%s", (int)(at - name), name, ver, at + 1);
+    for (p = how[i].cmd; *p; p++) {
+        if (p[0] == '%' && p[1] == 'U')
+            sbuf_addf(&c, "%s/releases/download/v%s/%s", repo, ver, f.p);
+        else if (p[0] == '%' && p[1] == 'F')
+            sbuf_adds(&c, f.p);
+        else {
+            sbuf_add(&c, p, 1);
+            continue;
+        }
+        p++;
+    }
+    sbuf_add(&c, "", 1);
+    sbuf_free(&f);
+    return sbuf_steal(&c);
+}

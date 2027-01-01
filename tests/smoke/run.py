@@ -62,7 +62,7 @@ class Box:
         with open(self.path(name)) as f:
             return f.read()
 
-    def run(self, args, rows=24, cols=80, env=None, replies=None):
+    def run(self, args, rows=24, cols=80, env=None, replies=None, exe=None):
         # the channel of the single instance is the box's: never the one of a real xted
         # and no graphical session: the copies never reach the clipboard of the desktop
         e = {"XDG_CONFIG_HOME": self.cfg, "XDG_STATE_HOME": self.state,
@@ -76,7 +76,7 @@ class Box:
         if "menubar" not in text:
             with open(cfg, "w") as f:
                 f.write("menubar = off\n" + text)
-        return Run(EXE, args, rows, cols, e, cwd=self.dir, replies=replies)
+        return Run(exe or EXE, args, rows, cols, e, cwd=self.dir, replies=replies)
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -2538,6 +2538,21 @@ def update_check():
     r.type(alt("x"), "updates at start", 0.3, ENTER, 0.3, ESC, 0.3)
     check("the palette turns the check off, and the mark goes",
           "\u2191" not in r.screen().lines()[-2], r.screen().text()[-600:])
+    quit_(r)
+    b.close()
+    # installed from a package: its own command, not install.sh
+    b = Box()
+    b.write("usr/share/xted/package", "deb xted_@_amd64.deb\n")
+    os.makedirs(b.path("usr/bin"))
+    shutil.copy(EXE, b.path("usr/bin/xted"))
+    b.write("a.txt", "uno\n")
+    r = b.run(["a.txt"], cols=100, env={"XTED_UPDATE_CMD": "echo xted-9.9.9-linux-x86_64"},
+              exe=b.path("usr/bin/xted"))
+    r.type("", 0.8)
+    r.type(alt("x"), "check for updates", 0.3, ENTER, 0.4)
+    t = r.screen().text()
+    check("an xted from a package gives the command of the package",
+          "apt install ./xted_9.9.9_amd64.deb" in t and "install.sh" not in t, t[:900])
     quit_(r)
     b.close()
 

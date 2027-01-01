@@ -1,0 +1,74 @@
+# The Linux packages (.deb, .rpm, .apk, Arch), built by tools/release.sh with nfpm
+# (https://nfpm.goreleaser.com) from the static binaries: one per architecture, no dependencies.
+# The script sets PKG_ARCH, PKG_VERSION, PKG_STAGE (the files) and SOURCE_DATE_EPOCH.
+name: xted
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+release: "1"
+section: editors
+priority: optional
+maintainer: David Bigagli <david.bigagli@gmail.com>
+description: |
+  Text editor for the terminal
+  A small editor in a single static binary: syntax colours, completion, split
+  panes, multiple cursors, search in the files, Git marks, Markdown preview.
+homepage: https://xted.dev
+license: MIT
+rpm:
+  summary: Text editor for the terminal
+  group: Applications/Editors
+archlinux:
+  packager: David Bigagli <david.bigagli@gmail.com>
+contents:
+  - src: ${PKG_STAGE}/xted
+    dst: /usr/bin/xted
+    expand: true
+    file_info: { mode: 0755 }
+  - src: xted
+    dst: /usr/bin/xt
+    type: symlink
+  - src: lang/it
+    dst: /usr/share/xted/lang/it
+    file_info: { mode: 0644 }
+  # what "Check for updates" reads to give the command of this package
+  - src: ${PKG_STAGE}/package
+    dst: /usr/share/xted/package
+    expand: true
+    file_info: { mode: 0644 }
+  - src: ${PKG_STAGE}/xted.1.gz
+    dst: /usr/share/man/man1/xted.1.gz
+    expand: true
+    file_info: { mode: 0644 }
+  - src: ${PKG_STAGE}/xted.it.1.gz
+    dst: /usr/share/man/it/man1/xted.1.gz
+    expand: true
+    file_info: { mode: 0644 }
+  - src: desktop/xted.desktop
+    dst: /usr/share/applications/xted.desktop
+    file_info: { mode: 0644 }
+  - src: desktop/xted.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/xted.svg
+    file_info: { mode: 0644 }
+  - src: desktop/dolphin-xted.desktop
+    dst: /usr/share/kio/servicemenus/xted.desktop
+    file_info: { mode: 0644 }
+  - src: desktop/xted.nemo_action
+    dst: /usr/share/nemo/actions/xted.nemo_action
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/doc/xted/copyright
+    packager: deb
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/licenses/xted/LICENSE
+    packager: rpm
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/licenses/xted/LICENSE
+    packager: apk
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/licenses/xted/LICENSE
+    packager: archlinux
+    file_info: { mode: 0644 }

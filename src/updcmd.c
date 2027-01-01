@@ -2,6 +2,7 @@
  * (once a day, unless update_check = off) or when asked, and the loop of next_key reads it. */
 #include "editor.h"
 #include "i18n.h"
+#include "sys.h"
 #include "update.h"
 #include "util.h"
 #include "version.h"
@@ -79,17 +80,54 @@ int editor_update_timeout(const Editor *e)
     return e->upd.on ? UPD_POLL_MS : -1;
 }
 
+/* The commands of the package this xted was installed from (share/xted/package next to the
+ * folder of the binary), or NULL. */
+static char *package_cmd(const char *ver)
+{
+    char exe[4096], line[160] = "", *slash;
+    long n = (long)sys_exe_path(exe, sizeof exe - 1);
+    SBuf p = SBUF_INIT;
+    FILE *f;
+
+    if (n <= 0)
+        return NULL;
+    exe[n] = '\0';
+    slash = strrchr(exe, '/');
+    if (!slash)
+        return NULL;
+    *slash = '\0';
+    sbuf_addf(&p, "%s/../share/xted/package", exe);
+    f = fopen(p.p, "r");
+    sbuf_free(&p);
+    if (!f)
+        return NULL;
+    if (!fgets(line, sizeof line, f))
+        line[0] = '\0';
+    fclose(f);
+    line[strcspn(line, "\r\n")] = '\0';
+    return upd_package_cmd(line, XTED_REPO, ver);
+}
+
 /* The page of a new version: what it is and how to install it. */
 static void show_page(Editor *e)
 {
     SBuf t = SBUF_INIT;
+    char *pkg = package_cmd(e->upd.latest);
 
     sbuf_addf(&t, tr("xted %s is available: this is %s.\n\n"), e->upd.latest, XTED_VERSION);
     sbuf_addf(&t, tr("What is new: %s/releases/tag/v%s\n\n"), XTED_REPO, e->upd.latest);
-    sbuf_adds(&t, tr("To update on Linux and macOS, in a terminal:\n\n"));
-    sbuf_addf(&t, "    curl -fsSL %s/releases/latest/download/install.sh | sh\n\n", XTED_REPO);
-    sbuf_adds(&t, tr("On Windows, in PowerShell:\n\n"));
-    sbuf_addf(&t, "    irm %s/releases/latest/download/install.ps1 | iex\n\n", XTED_REPO);
+    if (pkg) {
+        /* install.sh would put a second xted next to the one of the package */
+        sbuf_adds(&t, tr("This xted comes from a package. To update it, in a terminal:\n\n"));
+        sbuf_addf(&t, "%s\n", pkg);
+        free(pkg);
+    } else {
+        sbuf_adds(&t, tr("To update on Linux and macOS, in a terminal:\n\n"));
+        sbuf_addf(&t, "    curl -fsSL %s/releases/latest/download/install.sh | sh\n\n",
+                  XTED_REPO);
+        sbuf_adds(&t, tr("On Windows, in PowerShell:\n\n"));
+        sbuf_addf(&t, "    irm %s/releases/latest/download/install.ps1 | iex\n\n", XTED_REPO);
+    }
     sbuf_adds(&t, tr("The check at start can be turned off in Options (update_check = off).\n"));
     sbuf_add(&t, "", 1);
     editor_info_page(e, tr("[Update]"), t.p);

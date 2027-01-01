@@ -78,7 +78,7 @@ Un editor di testo da terminale, per Linux e per Windows 10/11.
   `curl` (o `wget`) il `SHA256SUMS` dell'ultima release di GitHub e ne legge la versione (in
   `$XDG_STATE_HOME/xted/update` l'ora e l'esito); una più nuova è segnalata da un messaggio e da un
   segno `↑ 0.22.0` nella barra di stato, che apre la pagina «[Aggiornamento]» (versione, note,
-  comandi di `install.sh` e `install.ps1`). Senza rete non dice nulla. `update_check = off` (o
+  comandi di `install.sh` e `install.ps1`, o quello del pacchetto da cui viene xted). Senza rete non dice nulla. `update_check = off` (o
   «Controllo aggiornamenti all'avvio» nelle Opzioni e nella palette) lo spegne; «Controlla
   aggiornamenti» nella Guida chiede subito.
 - **Sessione** per cartella: file aperti e posizione del cursore, pannelli, e la chat dell'AI
@@ -395,7 +395,7 @@ Evidenziazione, indentazione e suggerimenti sono interni: nessun language server
   terminale (`make smoke`); verifica con Valgrind *(da fare)*.
 - Pagine del manuale (`man/xted.1`, `man/it/xted.1`) e `README` con l'elenco dei comandi.
 - Release con `tools/release.sh`: binari, archivi, script di installazione per Linux e Windows,
-  `SHA256SUMS`.
+  pacchetti `.deb`, `.rpm`, `.apk` e Arch (`packaging/nfpm.yaml`, non firmati), `SHA256SUMS`.
 
 ## Roadmap
 

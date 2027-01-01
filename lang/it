@@ -921,6 +921,7 @@ xted %s is the latest version	xted %s è l'ultima versione
 xted %s is available: this is %s.\n\n	È disponibile xted %s: questa è la %s.\n\n
 What is new: %s/releases/tag/v%s\n\n	Novità: %s/releases/tag/v%s\n\n
 To update on Linux and macOS, in a terminal:\n\n	Per aggiornare su Linux e macOS, in un terminale:\n\n
+This xted comes from a package. To update it, in a terminal:\n\n	Questo xted viene da un pacchetto. Per aggiornarlo, in un terminale:\n\n
 On Windows, in PowerShell:\n\n	Su Windows, in PowerShell:\n\n
 The check at start can be turned off in Options (update_check = off).\n	Il controllo all'avvio si spegne nelle Opzioni (update_check = off).\n
 [Update]	[Aggiornamento]

@@ -68,6 +68,26 @@ che avrebbe la precedenza nel menu e nel `PATH`, lo script lo segnala e dice com
 Gli stessi file si scaricano anche a mano dalla pagina delle
 [release](https://github.com/lejubila/xted/releases).
 
+### Pacchetti delle distribuzioni Linux
+
+Ogni release ha anche i pacchetti, senza dipendenze (il binario è statico). Si scarica quello del
+proprio sistema dalla pagina delle [release](https://github.com/lejubila/xted/releases) e si
+installa dalla cartella in cui si trova:
+
+| Distribuzione | File | Comando |
+|---|---|---|
+| Debian, Ubuntu, Mint, Raspberry Pi OS | `xted_<v>_<amd64, arm64, armhf>.deb` | `sudo apt install ./xted_….deb` |
+| Fedora, RHEL | `xted-<v>-1.<x86_64, aarch64, armv7hl>.rpm` | `sudo dnf install ./xted-….rpm` |
+| openSUSE | lo stesso `.rpm` | `sudo zypper install --allow-unsigned-rpm ./xted-….rpm` |
+| Alpine | `xted_<v>_<x86_64, aarch64, armv7, armhf>.apk` | `apk add --allow-untrusted ./xted_….apk` |
+| Arch, Manjaro | `xted-<v>-1-<x86_64, aarch64, armv7h>.pkg.tar.zst` | `sudo pacman -U ./xted-….pkg.tar.zst` |
+
+Installano tutto in `/usr`: `xted` e `xt`, il catalogo italiano, le pagine del manuale e quello che
+serve al desktop, anche in Dolphin e Nemo. Non sono firmati (le somme sono in `SHA256SUMS`) e non
+aggiungono un repository: per aggiornare si installa il pacchetto nuovo, e la pagina «Controlla
+aggiornamenti» di xted dà il comando giusto. Si tolgono con il gestore dei pacchetti (`sudo apt
+remove xted`…). Conviene non tenere insieme il pacchetto e l'installazione di `install.sh`.
+
 #### Desktop Linux
 
 Lo script installa anche quello che serve al desktop (GNOME, KDE, XFCE, Cinnamon, MATE…):
@@ -275,7 +295,8 @@ xted --hex --diff a b     confronta due file in esadecimale, affiancati
 - **Nuova versione**: all'avvio, al più una volta al giorno, xted chiede in background a GitHub
   (con `curl`, o `wget`) qual è l'ultima release. Se è più nuova lo dice un messaggio, e nella
   barra di stato resta il segno `↑ 0.22.0`: un clic apre la pagina con le novità e i comandi per
-  aggiornare (`install.sh` su Linux e macOS, `install.ps1` su Windows), come «Controlla
+  aggiornare (`install.sh` su Linux e macOS, `install.ps1` su Windows, o quello del pacchetto da
+  cui xted è stato installato), come «Controlla
   aggiornamenti» nel menu Guida, che chiede subito. Senza rete non compare nulla. Si spegne con
   «Controllo aggiornamenti all'avvio» (menu Opzioni o palette, da conservare con «Salva le
   impostazioni…») o con `update_check = off` nel `config`.
